@@ -23,9 +23,10 @@ DEFAULT_SDK_STAMP = "epoch=4,darwinTools=1.1.0,oam=1.4.1"
 # HTTP 503 (#404). Every pin since omarchy-apple-dev v0.4.8 contains the fix; this check verifies the build.
 XTOOL_OLD_UA = b"akd/1.0 CFNetwork/808.1.4"
 
-# AUR recipes, each pinned to a commit of its AUR git repo and built as the user (never from the AUR's HEAD).
-# A PKGBUILD at a commit can't change, and it pins its sources with sha256sums. Before moving a pin, read the
-# PKGBUILD at the new commit (git ls-remote https://aur.archlinux.org/<pkg>.git gives HEAD).
+# AUR recipes, each pinned to a commit of its AUR git repo (never the AUR's HEAD). root-tasks.sh holds the same
+# commits with the sha256 of every recipe file, and downloads and checks them itself; the PKGBUILD pins its sources
+# with sha256sums. Before moving a pin, read every file at the new commit (git ls-remote
+# https://aur.archlinux.org/<pkg>.git gives HEAD), then change both places.
 SWIFT_AUR_COMMIT = "f78c5ec6f5be1052fa6ffd3bf78ee44b3fb607a0"       # swift-bin 6.4.2-2
 UXPLAY_AUR_COMMIT = "f387a2cdc0e6f98507f4059f55ed440baf0ac771"      # uxplay 1:1.73.7-1 (Screen mirroring)
 PYTHON312_AUR_COMMIT = "f7df439e17ebed7f3f853b2e7825a7958ee54c66"   # python312 3.12.16-2 (Debugger support)
@@ -58,14 +59,21 @@ SDK_CACHE = HOME / ".cache/xtool"
 APPLE_DEV_CACHE = HOME / ".cache/omarchy-apple-dev"
 APPLE_DEV_LIB = HOME / ".local/lib/omarchy-apple-dev"
 LEGACY_VENV = HOME / "pymobile3-venv"   # omarchy-apple-dev's venv path (its scripts expect it)
-# Fixed under ~/.cache, not $XDG_CACHE_HOME: root-tasks.sh only builds recipes inside ~/.cache/ios-studio/aur/
-# (it can't see the caller's environment through pkexec).
+# Where Swift's download waits for the root step. Fixed under ~/.cache, not $XDG_CACHE_HOME: root-tasks.sh looks in
+# ~/.cache/ios-studio/aur/ (it can't see the caller's environment through pkexec).
 AUR_DIR = HOME / ".cache/ios-studio/aur"
 SETUP_STATE = STATE_DIR / "setup.json"
 OMARCHY_HOOK = HOME / ".config/omarchy/hooks/pre-refresh-pacman.d/ios-studio-hold-swift-bin"
 DESKTOP_FILE = HOME / ".local/share/applications/ios-studio.desktop"
 LAUNCHER = LOCAL_BIN / "ios-studio"
 ROOT_SCRIPT = REPO / "helper/root/root-tasks.sh"
+# The files that run as root. runtime.root_program() refuses any other content; a change to either file needs its
+# new sha256 here (tests/helper/test_setup_root_security.py prints it).
+ROOT_SHA256 = {
+    "root-tasks.sh": "aa7cc0d623101bc720d8c44f808b5bc5787cfde910624c8224705e8d846412cd",
+    "xcspec.py": "3a32266801101de44d2af1764a69c1ceb2f579ad9fabc7dc49ea497ce3101b4d",
+}
+AUR_BUILD_ROOT = Path("/var/tmp")   # root-tasks.sh's AUR_WORK_PARENT
 XCSPEC_PY = REPO / "helper/root/xcspec.py"
 HOOK_SRC = REPO / "helper/root/hold-swift-bin-hook.sh"
 DOWNLOADS = Path(os.environ.get("XDG_DOWNLOAD_DIR", HOME / "Downloads"))

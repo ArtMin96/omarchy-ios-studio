@@ -155,7 +155,7 @@ A one-shot command prints exactly one JSON object and exits 0 (ok), 1 (handled e
 
 Long jobs (installs, builds, sign-in) stream JSON lines: `step`, `progress`, `log`, `notice`, `prompt` and a final `done`. The UI answers a prompt by writing `{"prompt": "<id>", "value": "..."}` to stdin. `Stream.qml` handles this for every service. The Setup-specific events are listed in [setup-steps.md](setup-steps.md).
 
-Root work goes through one `pkexec helper/root/root-tasks.sh <flags>` per step, so the user sees one password prompt. Never `sudo`: there's no terminal. `makepkg` runs as the user. The root script checks itself first (`runtime.trusted_root_script()`), takes only flags and package names (no paths but AUR build folders), and runs the `xcspec.py` next to itself.
+Root work goes through one `pkexec` per step, so the user sees one password prompt. Never `sudo`: there's no terminal. pkexec never gets a path to our files: `runtime.root_program()` checks `helper/root/root-tasks.sh` and `xcspec.py` against `pins.ROOT_SHA256` and passes their text to `/usr/bin/bash -c`. So **after editing either file, put its new sha256 in `pins.ROOT_SHA256`** (`tests/helper/test_setup_root_security.py` prints it). The script takes only flags, package names and pinned AUR recipe names, never paths, and builds AUR packages as `nobody` in a folder the user can't write ([setup-steps.md#safety](setup-steps.md#safety)). `tests/helper/test_setup_root_boundary.py` runs it against a fake root (`tests/support/fake_root.py`).
 
 ## Device daemon
 

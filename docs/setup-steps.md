@@ -24,9 +24,9 @@ counting it against `toolchain_ready`.
 | `platform` | System | This computer | Needs an Arch-based Linux (like Omarchy) on a 64-bit Intel/AMD or ARM computer. | – | – | check only |
 | `packages` | System | System packages | Tools for talking to an iPhone over USB, building software, packaging apps and saving screen recordings (ffmpeg). | yes | 50–150 MB, < 1 min | `pacman -S --needed` |
 | `usbmuxd` | System | USB connection service | Carries the cable connection to the iPhone; starts by itself when you plug it in. | yes | seconds | optional restart drop-in + udev trigger |
-| `swift` | Toolchain | Swift compiler | The Swift toolchain that compiles your apps. | yes | 1 GB download, 3.5 GB, 5–10 min | AUR `swift-bin` pinned to `f78c5ec` (6.4.2-2): tarball downloaded by us with progress, `makepkg` as the user (runuser), `pacman -U`; also holds Swift and fixes xcspec in the same prompt |
+| `swift` | Toolchain | Swift compiler | The Swift toolchain that compiles your apps. | yes | 1 GB download, 3.5 GB, 5–10 min | AUR `swift-bin` pinned to `f78c5ec` (6.4.2-2): tarball downloaded by us with progress, then root checks the recipe, builds it as `nobody` and runs `pacman -U` ([Safety](#safety)); also holds Swift and fixes xcspec in the same prompt |
 | `swift-hold` | Toolchain | Keep Swift on this version | Stops system updates from changing Swift behind your back. | yes | seconds | `IgnorePkg = swift-bin` + Omarchy `pre-refresh-pacman` hook |
-| `xcspec` | Toolchain | Swift build settings fix | Lets localized text files build on Linux. | yes | seconds | `helper/root/xcspec.py apply` |
+| `xcspec` | Toolchain | Swift build settings fix | Lets localized text files build on Linux. | yes | seconds | `helper/root/xcspec.py apply`, passed to root as text |
 | `apple-dev` | Toolchain | iOS build scripts | omarchy-apple-dev, which turns Xcode's SDK into something Linux can build with. | – | few MB | clone `~/.local/share/omarchy-apple-dev` @ the pin (tested: `9f8352fc`, v0.4.8; see [Pins](#pins-and-the-update-channel)). Our checkout at another commit is `broken` with `update: true` and `action.label` "Update" ("You have 79bda71; iOS Studio is tested with 9f8352f. …", on Latest with an applied pin "…; the Latest channel has 1a2b3c4 (untested). …"): fetch + checkout of the pin, then the follow-ups below. A checkout elsewhere (the `appleDevDir` setting) is accepted as is and never moved |
 | `xtool` | Toolchain | xtool | Builds, signs and installs iPhone apps from Linux; compiled on your computer. | – | 1.8 GB build, 410 MB installed, ~14 min | `XTOOL_REPO`/`XTOOL_SHA` from the checkout's `install-toolchain.sh` (v0.4.8: fork `7cc56c3`, which already has the Apple sign-in fix #406 and the release-build fix #432), built as pinned into `~/.local/lib/omarchy-apple-dev/xtool-<sha>` (source `~/.cache/omarchy-apple-dev/xtool-<sha>`, the folders upstream uses); the binary is checked for the old user agent. A Setup build from another commit (also the older `xtool-<sha7>-gsa406` layout) is `broken` once the pin moves; after the new build starts, every other `xtool-*` build and source tree is deleted. Heartbeat progress |
 | `rcodesign` | Toolchain | rcodesign | Signs App Store / TestFlight uploads, and each hot reload patch. | – | 10 MB | GitHub release, sha256-pinned (tested: 0.29.0); download base `IOSSTUDIO_GITHUB_DL` (tests) |
@@ -125,28 +125,40 @@ Setup drops exactly those lines inside that block (`installers.survive_noise`) a
 
 ## Safety
 
-- Root: one `pkexec helper/root/root-tasks.sh <flags>` per step (or per "Install everything"); never sudo;
-  makepkg runs as the user via `runuser`. Every task is a fixed flag; the only values the caller passes are
-  package names (`--packages`/`--deps`, repeatable, the lists add up and duplicates drop; lowercase words only,
-  none starting with `-`, and pacman gets them after `--`) and AUR build folders, which must resolve inside
-  `~/.cache/ios-studio/aur/` and belong to the user. `--xcspec` takes no path: the script runs the
-  `xcspec.py` next to its own real path (`readlink -f "$0"`).
-- Trust model. pkexec always asks for an administrator password: iOS Studio ships no polkit rule or action, so
-  nothing runs as root without that prompt. The root script lives in the app folder, which belongs to you, so
-  anything that runs as you could edit it before the next prompt; the password prompt is the boundary, as for any
-  script you run with pkexec. Before every prompt `runtime.trusted_root_script()` refuses
-  (`untrusted-root-script`, "Reinstall iOS Studio from a fresh download", fix → Setup) when `root-tasks.sh`, the
-  `xcspec.py` next to it or a folder between them and the app folder belongs to someone other than you or root,
-  can be written by the group or others, or is a link that resolves outside the app folder. pkexec gets the
-  checked real path.
-- AUR recipes come from a pinned commit of each package's AUR git repo (`pins.AUR_COMMITS`: `swift-bin`,
-  `uxplay`, `python312`), as the cgit snapshot of that commit, never the AUR's HEAD; each PKGBUILD pins its
-  sources with `sha256sums`. makepkg runs without `--skippgpcheck`: none of the pinned recipes has a
-  signature (`.sig`/`.asc`) source, so a future pin that adds one fails until its key is handled on purpose.
-  These pins aren't on the update channel (Toolchain › Updates only reports a newer swift-bin); move one by
-  reading the PKGBUILD at the new commit (`git ls-remote https://aur.archlinux.org/<pkg>.git`).
-- The recipes unpack into `~/.cache/ios-studio/aur/<pkg>` (`pins.AUR_DIR`), always under `~/.cache` and not
-  `$XDG_CACHE_HOME`, because that is the only folder the root script builds from.
+- Root: one `pkexec /usr/bin/bash -c <program>` per step (or per "Install everything"); never sudo. The password
+  dialog names `/usr/bin/bash`. Every task is a fixed flag; the only values the caller passes are package names
+  (`--packages`, repeatable, the lists add up and duplicates drop; lowercase words only, none starting with `-`,
+  and pacman gets them after `--`) and the name of a pinned AUR recipe (`--aur-build swift-bin|uxplay|python312`,
+  never a path).
+- pkexec never gets the path of a file you can write. `runtime.root_program()` reads `helper/root/root-tasks.sh`
+  and `xcspec.py` once, checks both against `pins.ROOT_SHA256` and passes their text to `/usr/bin/bash` as one
+  argument. That text is fixed before the password prompt opens, and root opens neither file, so replacing one
+  during the prompt changes nothing. A file that doesn't match its pin is refused before the prompt
+  (`untrusted-root-script`, fix → Setup).
+- AUR packages are built from inputs only root and the build user can write. For each recipe, `root-tasks.sh`:
+  1. makes a new folder under `/var/tmp` that you can't list or change;
+  2. has `nobody` download each recipe file at the pinned AUR commit and checks its sha256 against the value in
+     the script (the PKGBUILD then pins its sources with `sha256sums`);
+  3. installs the dependencies that checked `.SRCINFO` lists;
+  4. copies in what the helper downloaded ahead (Swift's 1 GB), reading it as you, never as root; makepkg
+     checks its sha256 like any other source;
+  5. runs makepkg as `nobody` with an empty HOME, so your `makepkg.conf` and environment don't reach the build;
+  6. takes the packages back (root-owned), runs `pacman -U` and removes the folder (also after a failure or an
+     interrupt; a folder left by a killed run is removed by a later build once it is a day old).
+
+  makepkg runs without `--skippgpcheck`: none of the pinned recipes has a signature (`.sig`/`.asc`) source, so a
+  future pin that adds one fails until its key is handled on purpose. These pins aren't on the update channel
+  (Toolchain › Updates only reports a newer swift-bin). To move one, read every recipe file at the new commit
+  (`git ls-remote https://aur.archlinux.org/<pkg>.git`), then change the commit in `pins.AUR_COMMITS` and the
+  commit and sha256 values in `root-tasks.sh`.
+- What this doesn't cover. iOS Studio is installed in your home folder, so a program that already runs as you can
+  change the helper itself before you start it, or open its own password prompt. The checks above stop a file or
+  package from being swapped under a prompt you approve; they can't make your own account trusted. Read a
+  password prompt you didn't expect with care.
+- `~/.cache/ios-studio/aur/swift-bin` (`pins.AUR_DIR`, always under `~/.cache` and not `$XDG_CACHE_HOME`, which
+  root can't see) holds Swift's recipe, read only to learn what to download, and the download itself. Nothing in it
+  is run or installed as root without the checks above. UxPlay's and python312's sources are downloaded during the
+  build.
 - Each edit of `/etc/pacman.conf` (hold, unhold) first copies it to `/etc/pacman.conf.bak-ios-studio-<time>`;
   only the newest 3 copies are kept.
 - `toolchain remove-all` undoes Setup's system changes in its one password prompt: unholds and removes swift-bin

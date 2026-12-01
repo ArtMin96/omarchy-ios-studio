@@ -79,7 +79,8 @@ def sha256_of(p: Path) -> str:
     return h.hexdigest()
 
 
-# ------------------------------------------------------------------ AUR recipes (built as the user)
+# ------------------------------------------------------------------ AUR recipes
+# The helper only reads a recipe to learn what to download ahead. root-tasks.sh never builds from this copy.
 
 def aur_fetch(pkg: str, ref: str, step_id: str) -> Path:
     """Unpack the AUR snapshot of `pkg` at the pinned commit `ref` (pins.AUR_COMMITS) into
@@ -126,11 +127,6 @@ def srcinfo(dir_: Path) -> dict[str, list[str]]:
     except OSError:
         pass
     return out
-
-
-def strip_ver(dep: str) -> str:
-    """'foo>=1.2' -> 'foo'."""
-    return re.split(r"[<>=]", dep, maxsplit=1)[0]
 
 
 def prefetch_swift_sources(d: Path, step_id: str) -> None:

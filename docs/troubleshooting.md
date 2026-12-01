@@ -451,6 +451,10 @@ iOS Studio only edits the lines between `// >>> iOS Studio hot reload` and `// <
 
 iOS Studio pins Swift (the AUR package `swift-bin`) to the version that matches the iOS SDK. The Setup step "Keep Swift on this version" adds `swift-bin` to pacman's `IgnorePkg`, and installs an Omarchy hook that puts it back after `omarchy refresh pacman`. If Swift changed anyway, open Setup: affected steps show Repair. The xtool and "Swift build settings fix" steps often need a repair after a Swift change.
 
+### "iOS Studio didn't ask for your password"
+
+Setup only runs its administrator script when it is exactly the file your version of iOS Studio shipped with. If iOS Studio was updated while Setup was running, try the step again. If it keeps happening, something changed a file in iOS Studio's folder: reinstall it from a fresh download.
+
 ### "Another program is installing system packages right now"
 
 A system update or another install is running. Wait for it to finish, then press the step's button again.
