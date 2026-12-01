@@ -14,9 +14,10 @@ from iosstudio.core.appdirs import HOME, LOCAL_BIN, REPO, VENV_DIR
 from iosstudio.core.output import HelperError, fix
 
 from . import runtime as rt
-from .downloads import aur_fetch, download, prefetch_swift_sources, srcinfo, strip_ver
+from .downloads import aur_fetch, download, prefetch_swift_sources
 from .facts import arch, is_omarchy, load_state, save_state, sdk_ios_versions, swift_hold_hook_present
 from .pins import (
+    AUR_BUILD_ROOT,
     AUR_COMMITS,
     HOOK_SRC,
     IPSW_SHA,
@@ -51,38 +52,30 @@ def avahi_enabled() -> bool:
 
 
 def i_root_bundle(ctx: Ctx, ids: list[str], step_id: str, label: str) -> None:
-    """Collect the root work of several steps and run it with one password prompt. --packages and --deps may
+    """Collect the root work of several steps and run it with one password prompt. --packages and --aur-build may
     repeat: root-tasks.sh adds the lists up."""
     args: list[str] = []
-    a = arch()
     turns_avahi_on = False
     if "packages" in ids:
         miss = ctx.c.get("missing_pkgs") or []
         if miss or ctx.flags.get("force"):
             args += ["--packages", " ".join(miss or PACKAGES)]
     if "swift" in ids and (ctx.state("swift") != "done" or ctx.flags.get("force")):
-        d = aur_fetch("swift-bin", AUR_COMMITS["swift-bin"], step_id)
-        info = srcinfo(d) if not rt.DRY else {}
-        mk = sorted({strip_ver(x) for x in info.get("makedepends", []) + info.get(f"makedepends_{a}", [])} | {"base-devel"})
-        if rt.DRY:
-            mk = ["base-devel", "patchelf"]
-        need_space(HOME, 5_500_000_000, "Swift")
+        d = aur_fetch("swift-bin", AUR_COMMITS["swift-bin"], step_id)    # for the download's URL and checksum
+        need_space(HOME, 1_500_000_000, "Swift's download")
+        need_space(AUR_BUILD_ROOT, 6_500_000_000, "Swift")
         prefetch_swift_sources(d, step_id) if not rt.DRY else log(step_id, "would download the Swift toolchain (about 1 GB) from swift.org")
-        args += ["--deps", " ".join(mk), "--aur-build", str(d)]
+        args += ["--aur-build", "swift-bin"]    # root fetches and checks the recipe itself
         ids = list(ids) + ["swift-hold", "xcspec"]
     if "swift-hold" in ids and ("swift-bin" not in ctx.F["ignore"][1].split() or ctx.flags.get("force")):
         args += ["--hold-swift"]
     if "xcspec" in ids and (ctx.state("xcspec") != "done" or ctx.flags.get("force") or "--aur-build" in args):
-        args += ["--xcspec"]     # root-tasks.sh runs the xcspec.py next to itself
+        args += ["--xcspec"]     # root-tasks.sh has xcspec.py's text; it takes no path
     if "usbmuxd" in ids and ctx.state("usbmuxd") != "done":
         args += ["--usbmuxd-dropin", "--udev-trigger"]
     if "uxplay" in ids:
         if not shutil.which("uxplay") or ctx.flags.get("force"):
-            d = aur_fetch("uxplay", AUR_COMMITS["uxplay"], step_id)
-            info = srcinfo(d) if not rt.DRY else {}
-            deps = sorted({strip_ver(x) for x in info.get("depends", []) + info.get("makedepends", []) +
-                           info.get(f"depends_{a}", []) + info.get(f"makedepends_{a}", [])} | {"base-devel"})
-            args += ["--deps", " ".join(deps), "--aur-build", str(d)]
+            args += ["--aur-build", "uxplay"]
         ux_miss = UXPLAY_RUNTIME if rt.DRY else [x for x in UXPLAY_RUNTIME if probe(["pacman", "-T", x])[0] != 0]
         if ux_miss:
             args += ["--packages", " ".join(ux_miss)]
@@ -98,10 +91,7 @@ def i_root_bundle(ctx: Ctx, ids: list[str], step_id: str, label: str) -> None:
                 raise HelperError("unsupported", f"Your Swift needs {pkg} for the debugger, and this version of iOS "
                                   "Studio has no tested build recipe for it yet. Update iOS Studio, then try again.",
                                   fix("Open Setup", "setup", step="debugger"))
-            d = aur_fetch(pkg, AUR_COMMITS[pkg], step_id)
-            info = srcinfo(d) if not rt.DRY else {}
-            deps = sorted({strip_ver(x) for x in info.get("depends", []) + info.get("makedepends", [])} | {"base-devel"})
-            args += ["--deps", " ".join(deps), "--aur-build", str(d)]
+            args += ["--aur-build", pkg]
     if not args:
         log(step_id, "Nothing needs your password here.")
         return

@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import functools
+import hashlib
 import os
 import re
+import shlex
 import shutil
 import signal
 import sys
@@ -12,10 +14,10 @@ from collections.abc import Callable
 from pathlib import Path
 
 from iosstudio.core import appdirs, fileio, output, subproc
-from iosstudio.core.appdirs import HOME, REPO
+from iosstudio.core.appdirs import HOME
 from iosstudio.core.output import HelperError, event, fix
 
-from .pins import ROOT_SCRIPT
+from .pins import ROOT_SCRIPT, ROOT_SHA256
 
 DRY = False   # --dry-run: every mutating command or file op is logged instead (set by @streaming)
 
@@ -290,62 +292,46 @@ def confirm(message: str, yes_label: str, flags: dict) -> None:
         raise HelperError("cancelled", "Cancelled. Nothing was changed.")
 
 
-def _untrusted(p: Path, app: Path) -> str | None:
-    """Why `p` (a real path) can't be trusted to run as root, or None. Only this user or root may own it, nobody
-    else may write to it, and it must be inside the app folder."""
-    if p != app and not _inside(p, app):
-        return "is a link to a file outside the iOS Studio folder"
-    try:
-        st = os.stat(p)
-    except OSError:
-        return "is missing"
-    if st.st_uid not in (os.getuid(), 0):
-        return "belongs to another user"
-    if st.st_mode & 0o022:
-        return "can be changed by other users"
-    return None
-
-
-def trusted_root_script() -> Path:
-    """The real path of root-tasks.sh, after checking it, the xcspec.py it runs (the one next to it) and the
-    folders above them up to the app folder: a file there that another user could change would run as root."""
-    app = Path(os.path.realpath(REPO))
-    script = Path(os.path.realpath(ROOT_SCRIPT))
-    xcspec = Path(os.path.realpath(script.parent / "xcspec.py"))
-    checks = [(script, script.name), (xcspec, xcspec.name)]
-    d = script.parent
-    while d != app and _inside(d, app):
-        checks.append((d, f"folder {d.name}"))
-        d = d.parent
-    checks.append((app, "folder"))
-    for p, name in checks:
-        why = _untrusted(p, app)
-        if why:
-            what = "iOS Studio's folder" if name == "folder" else f"iOS Studio's {name}"
+def root_program() -> str:
+    """root-tasks.sh and the xcspec.py it runs, as the one program text `bash -c` gets from pkexec. Root never opens
+    a file of ours: both are read once, here, and must match pins.ROOT_SHA256, so what runs is what was read before
+    the password prompt, and a file changed on disk is refused. This can't protect against a program that has
+    already changed the helper's own Python; nothing installed in the user's home can."""
+    texts = {}
+    for name, want in ROOT_SHA256.items():
+        path = ROOT_SCRIPT.parent / name
+        try:
+            data = path.read_bytes()
+        except OSError:
+            data = b""
+        if hashlib.sha256(data).hexdigest() != want:
             raise HelperError("untrusted-root-script",
-                              f"iOS Studio didn't ask for your password: {what} {why}, so another program could "
-                              "change what runs as administrator. Reinstall iOS Studio from a fresh download, then "
-                              "try again.", fix("Open Setup", "setup"), detail=str(p))
-    return script
+                              f"iOS Studio didn't ask for your password: its {name} isn't the file this version "
+                              "shipped with, so it won't run it as administrator. If iOS Studio was just updated, "
+                              "try again. Otherwise reinstall it from a fresh download.",
+                              fix("Open Setup", "setup"), detail=str(path))
+        texts[name] = data.decode()
+    return f"XCSPEC_SOURCE={shlex.quote(texts['xcspec.py'])}\n{texts['root-tasks.sh']}"
 
 
 def run_root(args: list[str], step_id: str, label: str) -> None:
-    """One pkexec call to root-tasks.sh (its real path, after trusted_root_script()). Lines '@@task X' become
-    progress detail."""
+    """One pkexec call: /usr/bin/bash running root_program(), never a script path. Lines '@@task X' become progress
+    detail."""
     if not args:
         return
-    if Path("/var/lib/pacman/db.lck").exists() and any(a in args for a in ("--packages", "--deps", "--aur-build", "--remove-swift")):
+    if Path("/var/lib/pacman/db.lck").exists() and any(a in args for a in ("--packages", "--aur-build", "--remove-swift")):
         raise HelperError("pacman-locked", "Another program is installing system packages right now (maybe a system "
                           "update). Wait for it to finish, then try again.", fix("Try again", "setup", step=step_id))
     if DRY:
-        argv = ["pkexec", str(ROOT_SCRIPT), *args]
-        log(step_id, "would ask for your password once, then run: " + " ".join(shell_quote(a) for a in argv))
-        rc = run_stream(["bash", str(ROOT_SCRIPT), *args, "--dry-run"], step_id, label=label, mutating=False)
+        log(step_id, "would ask for your password once, then run as administrator: root-tasks.sh "
+            + " ".join(shell_quote(a) for a in args))
+        rc = run_stream(["bash", "-c", root_program(), "ios-studio-root", *args, "--dry-run"], step_id, label=label,
+                        mutating=False)
         must(rc, "root-failed", "The root script rejected these arguments (dry run).", step_id)
         return
     if not shutil.which("pkexec"):
         raise HelperError("no-pkexec", "This computer has no way to ask for your password (polkit is missing).")
-    argv = ["pkexec", str(trusted_root_script()), *args]
+    argv = ["pkexec", "/usr/bin/bash", "--noprofile", "--norc", "-c", root_program(), "ios-studio-root", *args]
     log(step_id, "Asking for your password…")
     progress(step_id, None, "Waiting for your password")
     tail: list = []

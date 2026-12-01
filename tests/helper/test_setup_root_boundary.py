@@ -8,11 +8,11 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import pytest
-from support.fake_root import PAYLOAD, PKGBUILD, POISONED, SRCINFO, FakeRoot
 
 from iosstudio.core.output import HelperError
 from iosstudio.features.setup import downloads, installers, pins
 from iosstudio.features.setup import runtime as rt
+from support.fake_root import PAYLOAD, PKGBUILD, POISONED, SRCINFO, FakeRoot
 
 
 @pytest.fixture
@@ -101,6 +101,47 @@ for p in pathlib.Path(sys.argv[1]).rglob("*.pkg.tar"):
     install_swift(root)
     assert PAYLOAD not in root.installed, "the user could replace the package pacman installed"
     assert root.installed == "GENUINE\n"
+
+
+def test_a_recipe_that_isnt_the_reviewed_one_is_not_built(root):
+    cached_recipe(root, PKGBUILD)
+    (root.system / "aur-server/swift-bin/PKGBUILD").write_text(POISONED)     # what the AUR serves differs
+    with pytest.raises(HelperError):
+        install_swift(root)
+    log = root.read("root.log")
+    assert not root.installed and "makepkg" not in log and "pacman -S" not in log
+    assert list((root.system / "var-tmp").iterdir()) == [], "the build folder is removed after a failure too"
+
+
+def test_root_downloads_the_recipe_at_the_pinned_commit_and_removes_its_build_folder(root):
+    cached_recipe(root, PKGBUILD)
+    install_swift(root)
+    log = root.read("root.log")
+    commit = pins.AUR_COMMITS["swift-bin"]
+    for name in ("PKGBUILD", ".SRCINFO"):
+        assert f"curl https://aur.archlinux.org/cgit/aur.git/plain/{name}?h=swift-bin&id={commit}" in log
+    assert "pacman -S --needed --noconfirm --asdeps -- patchelf base-devel" in log
+    assert list((root.system / "var-tmp").iterdir()) == []
+
+
+def test_the_download_made_ahead_is_read_as_the_user_and_given_to_the_build(root):
+    cached_recipe(root, PKGBUILD)
+    (root.aur / "swift-bin/swift.tar.gz").write_text("the toolchain\n")
+    install_swift(root)
+    log = root.read("root.log")
+    assert f"runuser dev head -c 2147483648 -- {root.home}/.cache/ios-studio/aur/swift-bin/swift.tar.gz" in log
+    assert "source swift.tar.gz: the toolchain" in log
+
+
+def test_a_download_swapped_for_a_pipe_cannot_hang_root(root):
+    cached_recipe(root, PKGBUILD)
+    pipe = root.aur / "swift-bin/swift.tar.gz"
+    pipe.write_text("looks like a file\n")
+    # After root's `test -f`, before it reads: a pipe nobody ever writes to.
+    root.before_copy(f"rm -f '{pipe}' && mkfifo '{pipe}'")
+    with pytest.raises(HelperError):
+        install_swift(root)
+    assert not root.installed and list((root.system / "var-tmp").iterdir()) == []
 
 
 def test_the_build_runs_as_neither_the_user_nor_in_their_home(root):

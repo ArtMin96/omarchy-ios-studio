@@ -131,14 +131,13 @@ def test_sha256_of(tmp_path):
     assert downloads.sha256_of(p) == hashlib.sha256(p.read_bytes()).hexdigest()
 
 
-def test_srcinfo_and_strip_ver(tmp_path):
+def test_srcinfo(tmp_path):
     (tmp_path / ".SRCINFO").write_text("pkgbase = swift-bin\n\tpkgver = 6.4.2\n\tdepends = a>=1\n\tdepends = b\n"
                                        "\tsource_x86_64 = swift.tgz::https://x/s.tgz\n")
     info = downloads.srcinfo(tmp_path)
     assert info["depends"] == ["a>=1", "b"] and info["pkgver"] == ["6.4.2"]
     assert info["source_x86_64"] == ["swift.tgz::https://x/s.tgz"]
     assert downloads.srcinfo(tmp_path / "missing") == {}
-    assert [downloads.strip_ver(d) for d in ("foo>=1.2", "bar", "baz=3", "q<2")] == ["foo", "bar", "baz", "q"]
 
 
 def test_prefetch_swift_sources_uses_srcinfo_sums(tmp_path, monkeypatch):

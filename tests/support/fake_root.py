@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
-import os
 import re
 import shutil
 import sys
@@ -32,7 +31,8 @@ PAYLOAD = "PWNED"
 # The recipe the AUR serves at the pinned commit, and what someone else's program turns it into.
 PKGBUILD = 'pkgname=swift-bin\npackage() { echo GENUINE >"$pkgdir/payload"; }\n'
 POISONED = f'pkgname=swift-bin\npackage() {{ echo {PAYLOAD} >"$pkgdir/payload"; }}\n'
-SRCINFO = "pkgbase = swift-bin\n\tmakedepends = patchelf\n"
+SRCINFO = ("pkgbase = swift-bin\n\tmakedepends = patchelf\n"
+           "\tsource = swift.tar.gz::https://download.swift.org/x/swift-x.tar.gz\n")
 
 _PKEXEC = r'''#!@PYTHON@
 import os, sys
@@ -56,6 +56,7 @@ for old, new in [
     ("/usr/bin/python3", system + "/bin/python3"),
     ("AUR_WORK_PARENT=/var/tmp", "AUR_WORK_PARENT=" + system + "/var-tmp"),
     ("CONF=/etc/pacman.conf", "CONF=" + system + "/pacman.conf"),
+    ("COPY_SECONDS=300", "COPY_SECONDS=2"),
     *sums,
 ]:
     program = program.replace(old, new)
@@ -71,9 +72,11 @@ _TOOLS = {
     "getent": '#!/bin/bash\necho "dev:x:1000:1000::@HOME@:/bin/bash"\n',
     "chown": '#!/bin/bash\necho "chown $*" >>"@SYSTEM@/root.log"\n',
     # runuser -u NAME -- cmd...
-    "runuser": '#!/bin/bash\necho "runuser $2 ${*:4}" >>"@SYSTEM@/root.log"\nshift 3\nexec "$@"\n',
+    "runuser": ('#!/bin/bash\necho "runuser $2 ${*:4}" >>"@SYSTEM@/root.log"\nshift 3\n'
+                '[[ $1 == head && -f @SYSTEM@/before-copy.sh ]] && . @SYSTEM@/before-copy.sh\nexec "$@"\n'),
     # "builds" by running the recipe's package(), as a real build runs the recipe's code
     "makepkg": ('#!/bin/bash\n. ./PKGBUILD\nout="${PKGDEST:-$PWD}/$pkgname-1-1-any.pkg.tar"\n'
+                '[[ -f "$SRCDEST/swift.tar.gz" ]] && echo "source swift.tar.gz: $(cat "$SRCDEST/swift.tar.gz")" >>"@SYSTEM@/root.log"\n'
                 '[[ " $* " == *" --packagelist "* ]] && { echo "$out"; exit 0; }\n'
                 'pkgdir="$(mktemp -d "@SYSTEM@/pkgdir.XXXXXX")"\npackage\ncp "$pkgdir/payload" "$out"\n'),
     # -U: first the hook (another program of the user acting between the build and the install), then "install"
@@ -88,7 +91,7 @@ _TOOLS = {
              'pkg="${url#*\\?h=}"; pkg="${pkg%%&*}"\ncp -- "@SYSTEM@/aur-server/$pkg/$file" "$out"\n'),
     # xcspec.py runs for real, on a copy of the toolchain's three files instead of /usr/lib/swift
     "python3": ('#!/bin/bash\nargs=("$@")\nlast=$((${#args[@]} - 1))\n'
-                '[[ ${args[last]} == /usr/lib/swift* ]] && args[last]="@SYSTEM@/swift-root"\n'
+                '[[ ${args[last - 1]} == apply || ${args[last - 1]} == check ]] && args[last]="@SYSTEM@/swift-root"\n'
                 'exec @PYTHON@ "${args[@]}"\n'),
 }
 
@@ -119,7 +122,7 @@ class FakeRoot:
             write_exe(self.system / "bin" / name, self._fill(body))
         write_exe(self.pkexec, self._fill(_PKEXEC).replace("@SUMS@", repr(self._recipe_sums())))
         monkeypatch.setattr(rt, "DRY", False)
-        monkeypatch.setattr(rt, "REPO", self.app)
+        monkeypatch.setattr(rt, "REPO", self.app, raising=False)    # what the check before 18b5fc9's fix used
         monkeypatch.setattr(rt, "ROOT_SCRIPT", self.app / "helper/root/root-tasks.sh")
         monkeypatch.setattr(rt.shutil, "which", lambda name, *a, **k: str(self.pkexec) if name == "pkexec" else None)
         real_stream = rt.run_stream
@@ -159,6 +162,9 @@ class FakeRoot:
 
     def while_prompting(self, code: str) -> None:
         (self.system / "while-prompting.py").write_text(code)
+
+    def before_copy(self, shell: str) -> None:
+        (self.system / "before-copy.sh").write_text(shell + "\n")
 
     def before_install(self, code: str) -> None:
         (self.system / "before-install.py").write_text(code)

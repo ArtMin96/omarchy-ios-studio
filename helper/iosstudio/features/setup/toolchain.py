@@ -165,7 +165,7 @@ def disk_items() -> list[dict]:
              note="Compiler output kept from installing xtool. Only needed to rebuild faster."),
         dict(id="xtool-old", name="Old xtool builds", paths=superseded_libs + superseded_src, cleanable=True, safe=True,
              note="xtool versions that are no longer used."),
-        dict(id="aur", name="Swift download and package", paths=[AUR_DIR] if AUR_DIR.exists() else [], cleanable=True, safe=True,
+        dict(id="aur", name="Swift download", paths=[AUR_DIR] if AUR_DIR.exists() else [], cleanable=True, safe=True,
              note="Kept from installing Swift. Not needed once Swift is installed."),
         dict(id="project-builds", name="Project build folders", paths=project_build_dirs(), cleanable=True, safe=True,
              note="Your apps' .build folders. Safe to delete; the next build takes a few minutes longer."),

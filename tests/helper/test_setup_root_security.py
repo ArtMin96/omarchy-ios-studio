@@ -1,8 +1,10 @@
 """Setup's root work after the security review: the root script's arguments, where it runs from, its pinned AUR
 recipes and what removing the toolchain undoes (helper/root/root-tasks.sh, setup/installers.py, runtime.py,
-toolchain.py). The root script runs here only with --dry-run, which prints each command instead of running it."""
+toolchain.py). The root script runs here only with --dry-run, which prints each command instead of running it;
+test_setup_root_boundary.py runs it against a fake root."""
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -21,23 +23,16 @@ REPO = Path(__file__).resolve().parents[2]
 ROOT_TASKS = REPO / "helper/root/root-tasks.sh"
 
 
-def dry(*args: str, script: Path = ROOT_TASKS, env: dict | None = None) -> subprocess.CompletedProcess:
-    return subprocess.run(["bash", str(script), *args, "--dry-run"], capture_output=True, text=True, timeout=30,
-                          env={**os.environ, **(env or {})})
+def dry(*args: str, env: dict | None = None) -> subprocess.CompletedProcess:
+    return subprocess.run(["bash", "-c", rt.root_program(), "ios-studio-root", *args, "--dry-run"],
+                          capture_output=True, text=True, timeout=30, env={**os.environ, **(env or {})})
 
 
 def commands(out: str) -> list[str]:
     return [line[2:] for line in out.splitlines() if line.startswith("+ ")]
 
 
-# ------------------------------------------------------------------ 1. --packages / --deps add up
-
-SRCINFO = {
-    "swift-bin": "pkgbase = swift-bin\n\tmakedepends = patchelf\n",
-    "uxplay": "pkgbase = uxplay\n\tmakedepends = cmake\n\tdepends = openssl\n\tdepends = avahi\n",
-    "python312": "pkgbase = python312\n\tmakedepends = gdb\n\tmakedepends = tk\n\tdepends = libffi\n",
-}
-
+# ------------------------------------------------------------------ 1. --packages / --aur-build add up
 
 @pytest.fixture
 def bundle(tmp_path, monkeypatch):
@@ -49,7 +44,6 @@ def bundle(tmp_path, monkeypatch):
         fetched.append((pkg, ref))
         d = tmp_path / "aur" / pkg
         d.mkdir(parents=True, exist_ok=True)
-        (d / ".SRCINFO").write_text(SRCINFO[pkg])
         return d
 
     monkeypatch.setattr(rt, "DRY", False)
@@ -75,25 +69,22 @@ def bundle(tmp_path, monkeypatch):
     return run
 
 
-def test_install_everything_keeps_every_steps_packages_and_build_deps(bundle):
+def test_install_everything_keeps_every_steps_packages_and_recipes(bundle):
     args = bundle(["packages", "swift", "uxplay", "debugger", "wireshark"])
-    # Several --packages / --deps flags: no merging in Python any more.
-    assert args.count("--deps") == 3 and args.count("--packages") == 3
+    assert args.count("--aur-build") == 3 and args.count("--packages") == 3     # no merging in Python
+    assert [args[i + 1] for i, a in enumerate(args) if a == "--aur-build"] == ["swift-bin", "uxplay", "python312"]
     r = dry(*args)
     assert r.returncode == 0, r.stdout + r.stderr
     cmds = commands(r.stdout)
     pkgs = next(c for c in cmds if c.startswith("pacman -S --needed --noconfirm -- "))
-    deps = next(c for c in cmds if c.startswith("pacman -S --needed --noconfirm --asdeps -- "))
     assert pkgs.split(" -- ")[1].split() == ["zip", "git", "gst-plugins-bad", "gst-plugin-va", "wireshark-qt"]
-    dep_words = deps.split(" -- ")[1].split()
-    for want in ("patchelf", "cmake", "openssl", "avahi", "gdb", "tk", "libffi", "base-devel"):
-        assert want in dep_words, (want, deps)       # swift's makedepends survive uxplay's and the debugger's
-    assert dep_words.count("base-devel") == 1          # duplicates dropped
-    assert [c for c in cmds if "makepkg" in c] and all("--skippgpcheck" not in c for c in cmds)
+    for pkg, commit in pins.AUR_COMMITS.items():
+        assert f"download the {pkg} recipe at AUR commit {commit} and check each file's sha256" in cmds
+    builds = [c for c in cmds if "makepkg" in c]
+    assert len(builds) == 3 and all(c.startswith("runuser -u nobody -- ") and "--skippgpcheck" not in c for c in builds)
     assert "systemctl enable --now avahi-daemon.service" in cmds
-    # Every recipe comes from its pinned AUR commit.
-    assert bundle.fetched == [("swift-bin", pins.SWIFT_AUR_COMMIT), ("uxplay", pins.UXPLAY_AUR_COMMIT),
-                              ("python312", pins.PYTHON312_AUR_COMMIT)]
+    # The helper only reads Swift's recipe, to download Swift ahead; root fetches the recipes it builds.
+    assert bundle.fetched == [("swift-bin", pins.SWIFT_AUR_COMMIT)]
 
 
 def test_installers_no_longer_merge_package_flags():
@@ -103,19 +94,28 @@ def test_installers_no_longer_merge_package_flags():
 
 # ------------------------------------------------------------------ 4. no option injection
 
-@pytest.mark.parametrize("flag", ["--packages", "--deps"])
 @pytest.mark.parametrize("words", ["zip --config=/tmp/evil.conf", "-x", "zip --dbpath /tmp", "--"])
-def test_package_words_starting_with_a_dash_are_refused(flag, words):
-    r = dry(flag, words)
+def test_package_words_starting_with_a_dash_are_refused(words):
+    r = dry("--packages", words)
     assert r.returncode == 2 and "bad" in r.stderr
     assert "pacman" not in r.stdout
 
 
 def test_package_lists_follow_a_double_dash():
-    r = dry("--packages", "zip", "--deps", "cmake")
-    cmds = commands(r.stdout)
-    assert "pacman -S --needed --noconfirm -- zip" in cmds
-    assert "pacman -S --needed --noconfirm --asdeps -- cmake" in cmds
+    r = dry("--packages", "zip")
+    assert "pacman -S --needed --noconfirm -- zip" in commands(r.stdout)
+
+
+@pytest.mark.parametrize("name", ["/home/me/.cache/ios-studio/aur/swift-bin", "yay", "../swift-bin", "", "swift-bin x"])
+def test_aur_build_takes_only_a_pinned_recipes_name(name):
+    r = dry("--aur-build", name)
+    assert r.returncode == 2 and "no pinned AUR recipe" in r.stderr
+    assert "pacman" not in r.stdout
+
+
+@pytest.mark.parametrize("flag", ["--deps", "--xcspec-source"])
+def test_flags_that_took_the_callers_input_are_gone(flag):
+    assert dry(flag, "cmake").returncode == 2
 
 
 # ------------------------------------------------------------------ 2. xcspec.py is never a caller-given path
@@ -125,16 +125,18 @@ def test_xcspec_takes_no_path():
     assert r.returncode == 2 and "unknown argument '/tmp/evil.py'" in r.stderr
 
 
-def test_xcspec_runs_the_copy_next_to_the_real_script(tmp_path):
-    link = tmp_path / "elsewhere" / "root-tasks.sh"
-    link.parent.mkdir()
-    (link.parent / "xcspec.py").write_text("raise SystemExit('the wrong one')\n")
-    link.symlink_to(ROOT_TASKS)
-    for script in (ROOT_TASKS, link):
-        r = dry("--xcspec", script=script)
-        assert r.returncode == 0, r.stderr
-        run = next(c for c in commands(r.stdout) if "xcspec.py" in c)
-        assert run.startswith(f"/usr/bin/python3 -I {ROOT_TASKS.parent / 'xcspec.py'} apply ")
+def test_the_script_runs_the_xcspec_it_was_given_and_opens_nothing_next_to_itself():
+    r = dry("--xcspec")
+    assert r.returncode == 0, r.stderr
+    assert any(c.startswith("/usr/bin/python3 -I -c <xcspec.py> apply ") for c in commands(r.stdout))
+    code = [line for line in ROOT_TASKS.read_text().splitlines() if not line.lstrip().startswith("#")]
+    assert not [line for line in code if re.search(r"\"\$0\"|BASH_SOURCE|xcspec_py|/xcspec\.py", line)]
+
+
+def test_xcspec_without_its_source_is_refused():
+    r = subprocess.run(["bash", str(ROOT_TASKS), "--xcspec", "--dry-run"], capture_output=True, text=True, timeout=30,
+                       env={k: v for k, v in os.environ.items() if k != "XCSPEC_SOURCE"})
+    assert r.returncode == 2 and "wasn't passed in" in r.stderr
 
 
 def test_install_passes_xcspec_as_a_bare_flag(bundle):
@@ -142,97 +144,59 @@ def test_install_passes_xcspec_as_a_bare_flag(bundle):
     assert args == ["--xcspec"]
 
 
-# ------------------------------------------------------------------ 3. the script pkexec runs
+# ------------------------------------------------------------------ 3. the program pkexec runs
 
-def app_tree(root: Path) -> Path:
-    (root / "helper/root").mkdir(parents=True)
-    for name in ("root-tasks.sh", "xcspec.py"):
-        (root / "helper/root" / name).write_text("#\n")
-    for p in [root, root / "helper", root / "helper/root"]:
-        p.chmod(0o755)
-    for name in ("root-tasks.sh", "xcspec.py"):
-        (root / "helper/root" / name).chmod(0o755 if name.endswith(".sh") else 0o644)
-    return root
+@pytest.mark.parametrize("name", ["root-tasks.sh", "xcspec.py"])
+def test_the_root_files_match_their_pins(name):
+    got = hashlib.sha256((REPO / "helper/root" / name).read_bytes()).hexdigest()
+    assert pins.ROOT_SHA256[name] == got, f"{name} changed: set pins.ROOT_SHA256[{name!r}] = {got!r}"
+    assert set(pins.ROOT_SHA256) == {"root-tasks.sh", "xcspec.py"}
 
 
-@pytest.fixture
-def app(tmp_path, monkeypatch):
-    root = app_tree(tmp_path / "app")
-    monkeypatch.setattr(rt, "REPO", root)
-    monkeypatch.setattr(rt, "ROOT_SCRIPT", root / "helper/root/root-tasks.sh")
-    return root
+def test_the_root_program_is_valid_bash_that_fits_in_one_argument():
+    program = rt.root_program()
+    assert subprocess.run(["bash", "-n", "-c", program], timeout=30).returncode == 0
+    assert len(program.encode()) < 100_000                  # Linux caps one argument at 128 KiB
+    # xcspec.py arrives byte for byte.
+    out = subprocess.run(["bash", "-c", program.split("\n#!/usr/bin/env bash\n")[0] + '\nprintf %s "$XCSPEC_SOURCE"'],
+                         capture_output=True, timeout=30, check=True).stdout
+    assert out == (REPO / "helper/root/xcspec.py").read_bytes()
 
 
-def test_trusted_root_script_returns_the_real_path(app, tmp_path, monkeypatch):
-    assert rt.trusted_root_script() == app / "helper/root/root-tasks.sh"
-    # A link inside the app folder is fine; pkexec gets where it points.
-    (app / "bin").mkdir(mode=0o755)
-    (app / "bin/root").symlink_to(app / "helper/root/root-tasks.sh")
-    monkeypatch.setattr(rt, "ROOT_SCRIPT", app / "bin/root")
-    assert rt.trusted_root_script() == app / "helper/root/root-tasks.sh"
-
-
-@pytest.mark.parametrize("target", ["helper/root/root-tasks.sh", "helper/root/xcspec.py", "helper/root", "helper", "."])
-@pytest.mark.parametrize("bits", [0o020, 0o002])
-def test_group_or_world_writable_files_and_folders_are_refused(app, target, bits):
-    p = app / target
-    p.chmod(p.stat().st_mode | bits)
-    with pytest.raises(HelperError) as e:
-        rt.trusted_root_script()
-    assert e.value.code == "untrusted-root-script"
-    assert "can be changed by other users" in e.value.message and e.value.fix["page"] == "setup"
-
-
-def test_a_link_out_of_the_app_folder_is_refused(app, tmp_path):
-    outside = app_tree(tmp_path / "outside")
-    script = app / "helper/root/root-tasks.sh"
-    script.unlink()
-    script.symlink_to(outside / "helper/root/root-tasks.sh")
-    with pytest.raises(HelperError, match="outside the iOS Studio folder"):
-        rt.trusted_root_script()
-    script.unlink()
-    script.write_text("#\n")
-    script.chmod(0o755)
-    xc = app / "helper/root/xcspec.py"
-    xc.unlink()
-    xc.symlink_to(outside / "helper/root/xcspec.py")
-    with pytest.raises(HelperError, match="xcspec.py is a link to a file outside"):
-        rt.trusted_root_script()
-
-
-def test_files_of_another_user_are_refused(app, monkeypatch):
-    monkeypatch.setattr(rt.os, "getuid", lambda: os.stat(app).st_uid + 12345)
-    if os.stat(app).st_uid == 0:
-        pytest.skip("root owns the test folder: root is always trusted")
-    with pytest.raises(HelperError, match="belongs to another user"):
-        rt.trusted_root_script()
-
-
-def test_run_root_checks_before_pkexec_and_passes_the_real_path(app, monkeypatch):
+def test_run_root_passes_pkexec_the_text_and_no_path_of_ours(monkeypatch):
     ran: list[list[str]] = []
     monkeypatch.setattr(rt, "DRY", False)
     monkeypatch.setattr(rt.shutil, "which", lambda name, *a, **k: "/usr/bin/pkexec")
     monkeypatch.setattr(rt, "run_stream", lambda argv, *a, **kw: ran.append(argv) or 0)
-    monkeypatch.setattr(rt.Path, "exists", lambda self: False if str(self).endswith("db.lck") else os.path.exists(self))
-    link = app / "root-link.sh"
-    link.symlink_to(app / "helper/root/root-tasks.sh")
-    monkeypatch.setattr(rt, "ROOT_SCRIPT", link)
     rt.run_root(["--avahi"], "uxplay", "Installing UxPlay")
-    assert ran == [["pkexec", str(app / "helper/root/root-tasks.sh"), "--avahi"]]
-    (app / "helper/root/root-tasks.sh").chmod(0o777)
-    with pytest.raises(HelperError):
-        rt.run_root(["--avahi"], "uxplay", "Installing UxPlay")
-    assert len(ran) == 1                                # pkexec never ran for the writable script
+    assert ran == [["pkexec", "/usr/bin/bash", "--noprofile", "--norc", "-c", rt.root_program(),
+                    "ios-studio-root", "--avahi"]]
 
 
-def test_the_checkout_itself_passes():
-    """The real checkout (as cloned with the usual umask) is what pkexec runs."""
-    if os.stat(REPO).st_mode & 0o022:
-        pytest.skip("this checkout was cloned group-writable")
-    assert rt.trusted_root_script() == ROOT_TASKS
+def test_a_missing_root_file_is_refused(tmp_path, monkeypatch):
+    monkeypatch.setattr(rt, "ROOT_SCRIPT", tmp_path / "root-tasks.sh")
+    with pytest.raises(HelperError) as e:
+        rt.root_program()
+    assert e.value.code == "untrusted-root-script" and e.value.fix["page"] == "setup"
 
 
 # ------------------------------------------------------------------ 5. pinned AUR recipes
+
+def root_recipes() -> dict[str, tuple[str, list[str]]]:
+    """aur_recipe() of root-tasks.sh: name -> (commit, files whose sha256 it checks)."""
+    body = ROOT_TASKS.read_text().split("aur_recipe() {", 1)[1].split("\n}\n", 1)[0]
+    return {name: (re.search(r"commit=([0-9a-f]{40})", block).group(1),
+                   re.findall(r"[0-9a-f]{64}  ([\w.]+)", block))
+            for name, block in re.findall(r"^    ([\w-]+)\)\n(.*?);;", body, re.S | re.M)}
+
+
+def test_the_root_script_pins_the_same_commits_and_every_recipe_file():
+    recipes = root_recipes()
+    assert {name: commit for name, (commit, _) in recipes.items()} == pins.AUR_COMMITS
+    for name, (_, files) in recipes.items():
+        assert {"PKGBUILD", ".SRCINFO"} <= set(files), name
+    assert "uxplay.desktop" in recipes["uxplay"][1]          # a local file of that PKGBUILD
+
 
 def test_every_aur_recipe_is_pinned():
     assert set(pins.AUR_COMMITS) == {"swift-bin", "uxplay", "python312"}
@@ -362,4 +326,4 @@ def test_aur_dir_is_home_cache_whatever_xdg_cache_home_says(tmp_path):
                          env={**os.environ, "XDG_CACHE_HOME": str(tmp_path / "xdg-cache"),
                               "PYTHONPATH": str(REPO / "helper")}).stdout.strip()
     assert out == str(Path.home() / ".cache/ios-studio/aur")
-    assert '"$home_real/.cache/ios-studio/aur/"*' in ROOT_TASKS.read_text()
+    assert 'cache="$home_real/.cache/ios-studio/aur/$pkg"' in ROOT_TASKS.read_text()
