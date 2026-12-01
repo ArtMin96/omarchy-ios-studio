@@ -7,6 +7,7 @@ tests by folder.
   TMPDIR / tempfile.tempdir do too, so `tempfile.mkdtemp()` in a test lands there instead of loose in /tmp.
 - A run killed with SIGKILL leaves its pytest lock behind, which would keep pytest from rotating that folder for three
   days. Before each run, locks of runs whose process is gone are released, so killed runs rotate out like finished ones.
+- mise's shim folders are taken off PATH, so tests run the real tools wherever the checkout is.
 - IOSSTUDIO_DEMO_DELAY=0 makes the demo's pretend-work sleeps instant (see demo_delay in helper/iosstudio/core/subproc.py).
 - Each test gets os.environ and the machine-wide device state files (device.json, last-device, devices.json) back
   as they were, so a test that runs the real daemon can't leave a "known iPhone" behind for later tests.
@@ -41,6 +42,13 @@ def _release_dead_locks(root: Path) -> None:
             continue
 
 
+def _without_mise(path: str) -> str:
+    """PATH without mise's shims. From a checkout under the real home, a shim run with a test's HOME finds the user's
+    mise config, calls it untrusted and fails the tool it stands for (jq, xtool's python). CI has no mise."""
+    shims = ("/mise/shims", "/mise/command-wrappers/bin")
+    return os.pathsep.join(p for p in path.split(os.pathsep) if not p.rstrip("/").endswith(shims))
+
+
 def _user() -> str:
     from _pytest.tmpdir import get_user
     return get_user() or "unknown"
@@ -68,6 +76,7 @@ def pytest_configure(config):
     (_TMP / "tmp").mkdir(mode=0o700, exist_ok=True)
     os.environ["TMPDIR"] = tempfile.tempdir = str(_TMP / "tmp")
     os.environ["IOSSTUDIO_TESTS_TMP"] = str(_TMP)   # tells support.devtest.isolate() it's already done
+    os.environ["PATH"] = _without_mise(os.environ.get("PATH", ""))
     os.environ.setdefault("IOSSTUDIO_DEMO_DELAY", "0")
     os.environ.pop("IOSSTUDIO_DEMO", None)
 
