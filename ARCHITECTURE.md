@@ -71,7 +71,8 @@ module imports only `core/` and `backends/`, never another tool module.
   deep-links the UI (`page`, `step`, `action` or `url`). The app never says "run X in a terminal". Root
   work goes through one `pkexec` per step, never `sudo`: `/usr/bin/bash` gets the text of
   `helper/root/root-tasks.sh`, checked against `pins.ROOT_SHA256`, never a path the user can write. AUR recipes are
-  pinned by commit and sha256, and built and installed from a folder only root and `nobody` can write.
+  pinned by commit and sha256, built by a throwaway systemd `DynamicUser`, and installed from root-only copies of the
+  packages.
 - **One way to run tools.** Helper code starts external programs through `helper/iosstudio/core/subproc.py`: `tool_env(kind)`
   builds the environment, `Runner` streams output with timeouts, cancel and process-group kill.
 - **One registry per daemon.** Each device feature registers its commands; a module that fails to load is

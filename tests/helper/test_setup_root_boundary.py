@@ -148,8 +148,8 @@ def test_the_build_runs_as_neither_the_user_nor_in_their_home(root):
     """makepkg reads $HOME's makepkg.conf, which is shell code, and the user can tamper with their own processes."""
     cached_recipe(root, PKGBUILD)
     install_swift(root)
-    builds = [line for line in root.read("root.log").splitlines() if line.startswith("runuser ") and "makepkg" in line]
-    assert builds
-    for line in builds:
-        assert not line.startswith("runuser dev "), "built as the calling user"
-        assert f"HOME={root.home} " not in line, "built with the user's HOME"
+    log = root.read("root.log")
+    builds = [line for line in log.splitlines() if line.startswith("systemd-run ")]
+    assert len(builds) == 1 and "-p DynamicUser=yes" in builds[0]
+    assert not any(line.startswith("runuser ") and "makepkg" in line for line in log.splitlines())
+    assert str(root.home) not in builds[0], "the build sees the user's home"
