@@ -14,6 +14,10 @@ import "../../lib/Model.js" as Model
 // Narrow windows: when the tabs don't fit, their padding tightens first; if they still don't fit, the
 // strip scrolls sideways (mouse wheel or drag) with faded edges, and the current tab (also when the page
 // changes it from the keyboard) is scrolled into view. Labels never truncate.
+//
+// Edges: like a bled ListRow, the first tab's glyph starts on the page's content edge (and, scrolled to the
+// end, the last tab's content ends on the right edge); the tab padding and hover wash reach out by `pad` into
+// the page gutter. The underline spans the current tab's content.
 Item {
   id: root
   property var tabs: []
@@ -21,25 +25,21 @@ Item {
   property int cursorIndex: -1
   signal selected(string key)
 
-  readonly property int fullPad: Style.spacing.xxl
-  readonly property int tightPad: Style.spacing.lg
+  readonly property int fullPad: Theme.gapLg
+  readonly property int tightPad: Theme.gapMd
   // Sum of the tab contents (padding-independent), so the fit test doesn't depend on the padding it picks.
-  readonly property real contentSum: {
-    var w = 0
-    for (var i = 0; i < measure.count; i++) {
-      var it = measure.itemAt(i)
-      if (it) w += it.implicitWidth
-    }
-    return w + Math.max(0, measure.count - 1) * row.spacing
-  }
-  readonly property int pad: width <= 0 || contentSum + measure.count * fullPad * 2 <= width ? fullPad : tightPad
+  // (The measuring Row's own width, so it follows the tabs as they load and their badges change.)
+  readonly property real contentSum: measureRow.implicitWidth + Math.max(0, measure.count - 1) * row.spacing
+  // The strip has the outer padding of the first and last tab as extra room (it bleeds into the gutter).
+  readonly property int pad: width <= 0 || contentSum + Math.max(0, measure.count - 1) * fullPad * 2 <= width ? fullPad : tightPad
   readonly property bool overflowing: flick.contentWidth > flick.width + 1
 
   implicitHeight: Style.space(34)
-  implicitWidth: contentSum + measure.count * fullPad * 2
+  implicitWidth: contentSum + Math.max(0, measure.count - 1) * fullPad * 2
 
   // Transparent copies of the tab contents, measured only.
   Row {
+    id: measureRow
     opacity: 0
     enabled: false
     Repeater {
@@ -62,6 +62,8 @@ Item {
   Flickable {
     id: flick
     anchors.fill: parent
+    anchors.leftMargin: -root.pad
+    anchors.rightMargin: -root.pad
     contentWidth: row.width
     contentHeight: height
     flickableDirection: Flickable.HorizontalFlick
@@ -117,8 +119,8 @@ Item {
       }
       property bool ready: false
       visible: target !== null
-      x: target ? target.x + Style.spacing.md : 0
-      width: target ? target.width - Style.spacing.md * 2 : 0
+      x: target ? target.x + root.pad : 0
+      width: target ? target.width - root.pad * 2 : 0
       y: row.height - height
       height: Style.space(2)
       radius: height / 2
@@ -146,7 +148,7 @@ Item {
 
   // Faded edges show there is more to scroll to.
   Rectangle {
-    anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
+    anchors.left: flick.left; anchors.top: parent.top; anchors.bottom: parent.bottom
     anchors.bottomMargin: Style.spacing.hairline
     width: Style.space(48)
     visible: root.overflowing && flick.contentX > 1
@@ -157,7 +159,7 @@ Item {
     }
   }
   Rectangle {
-    anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom
+    anchors.right: flick.right; anchors.top: parent.top; anchors.bottom: parent.bottom
     anchors.bottomMargin: Style.spacing.hairline
     width: Style.space(48)
     visible: root.overflowing && flick.contentX < flick.contentWidth - flick.width - 1
@@ -187,6 +189,8 @@ Item {
   onWidthChanged: Qt.callLater(revealCurrent, false)
   onTabsChanged: Qt.callLater(revealCurrent, false)
   onPadChanged: Qt.callLater(revealCurrent, false)
+  onOverflowingChanged: Qt.callLater(revealCurrent, false)
+  Connections { target: flick; function onContentWidthChanged() { Qt.callLater(root.revealCurrent, false) } }
 
   component TabContent: Row {
     id: tc

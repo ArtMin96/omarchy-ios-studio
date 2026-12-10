@@ -30,6 +30,7 @@ Rectangle {
   property var badge: ""                 // count or short text shown as a pill after the title ("" / 0 hides it)
   property string badgeLevel: ""         // "" = accent pill; ok/warn/error tint it
   property string meta: ""
+  property bool subtitleWrap: false      // true: the subtitle wraps to as many lines as it needs (else 2, then …)
   property bool hasCursor: false
   property bool clickable: false
   property bool hoverChevron: false
@@ -74,7 +75,7 @@ Rectangle {
       id: header
       Layout.fillWidth: true
       visible: root.title !== "" || actionsRow.children.length > 0
-      spacing: Theme.gapMd
+      spacing: Theme.gapLg       // badge → title: the same 12 px as ListRow / QuietNote, so titles share an edge
 
       IconBadge {
         visible: root.glyphBadge && root.glyph !== ""
@@ -98,9 +99,11 @@ Rectangle {
           }
           AppText {
             id: titleText
-            Layout.fillWidth: true
+            // with a badge the spacer after it takes the free room, so the title keeps its full width
+            Layout.fillWidth: !root._hasBadge
             Layout.maximumWidth: root._hasBadge ? implicitWidth : Number.POSITIVE_INFINITY
             text: root.title
+            rightPadding: hoverChev.wanted && !root._hasBadge ? hoverChev.implicitWidth + Theme.gapSm : 0
             size: "title"
             strong: true
             elide: Text.ElideRight
@@ -123,8 +126,11 @@ Rectangle {
             elide: Text.ElideRight
           }
           Item {
-            visible: actionsRow.children.length > 0
+            id: actionsSlot
+            visible: actionsRow.implicitWidth > 0
             Layout.leftMargin: Theme.gapXs
+            // a trailing ghost button's text meets the content edge; not when the fold chevron follows
+            Layout.rightMargin: root.collapsible ? 0 : -Theme.ghostBleed(Theme.lastShown(actionsRow.children))
             implicitWidth: actionsRow.implicitWidth
             implicitHeight: titleText.implicitHeight
             Row {
@@ -134,15 +140,29 @@ Rectangle {
               spacing: Theme.gapXs
             }
           }
+          // The hover chevron of a clickable card takes no room: a zero-width item whose glyph ends at the
+          // content edge, shown only on cards with nothing else there (meta or actions already end the line).
           Icon {
-            visible: root.collapsible || (root.hoverChevron && root.clickable)
-            glyph: root.collapsible ? Model.Glyph.chevronDown : Model.Glyph.chevronRight
+            id: hoverChev
+            readonly property bool wanted: root.hoverChevron && root.clickable && !root.collapsible
+                                           && root.meta === "" && !actionsSlot.visible
+            visible: wanted
+            Layout.preferredWidth: 0
+            Layout.leftMargin: -Theme.gapSm
+            horizontalAlignment: Text.AlignRight
+            glyph: Model.Glyph.chevronRight
             size: Style.font.bodySmall
-            color: root.collapsible ? (headHover.hovered ? Commons.Color.foreground : Theme.dim) : root.edgeColor
-            rotation: root.collapsible && !root.expanded ? -90 : 0
-            opacity: root.collapsible || root.hot ? 1 : 0
-            Behavior on rotation { NumberAnimation { duration: Theme.durBase; easing.type: Easing.OutCubic } }
+            color: root.edgeColor
+            opacity: root.hot ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: Theme.durBase } }
+          }
+          Icon {   // the fold chevron of a collapsible card
+            visible: root.collapsible
+            glyph: Model.Glyph.chevronDown
+            size: Style.font.bodySmall
+            color: headHover.hovered ? Commons.Color.foreground : Theme.dim
+            rotation: root.expanded ? 0 : -90
+            Behavior on rotation { NumberAnimation { duration: Theme.durBase; easing.type: Easing.OutCubic } }
           }
         }
         AppText {
@@ -152,8 +172,8 @@ Rectangle {
           size: "small"
           tone: "dim"
           wrapMode: Text.Wrap
-          maximumLineCount: 2
-          elide: Text.ElideRight
+          maximumLineCount: root.subtitleWrap ? undefined : 2   // undefined resets it: no limit
+          elide: root.subtitleWrap ? Text.ElideNone : Text.ElideRight
         }
       }
       HoverHandler { id: headHover; enabled: root.collapsible; cursorShape: Qt.PointingHandCursor }

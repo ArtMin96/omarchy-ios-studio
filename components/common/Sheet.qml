@@ -10,7 +10,8 @@ import "../../lib/Model.js" as Model
 // In-window modal panel for forms and focused tasks (sign-in, 2FA, pickers).
 // Declare it anywhere in a page; it lifts itself into the window's overlay
 // layer so the scrim covers the whole app. Esc / the close button / a scrim
-// click (if `dismissible`) close it.
+// click (if `dismissible`) close it. Its header is a SheetHeader (badge, title, subtitle, close) and its
+// footer a right-aligned button row, 8 px apart, the primary button last.
 //   Sheet {
 //     id: signIn
 //     title: "Sign in to Apple ID"; subtitle: "Your password goes straight to Apple."; glyph: Model.Glyph.apple
@@ -33,6 +34,7 @@ Item {
   property real preferredWidth: Style.space(480)
   default property alias content: body.data
   property alias footer: footerRow.data
+  property int margin: Style.space(40)      // the least room kept around the panel on a small window
   property Item _home: null
 
   // `opened` is the state; `shown()` / `closed()` are the transitions to hook.
@@ -47,7 +49,7 @@ Item {
   visible: opacity > 0.001
   opacity: opened ? 1 : 0
   enabled: opened
-  Behavior on opacity { NumberAnimation { duration: Theme.durHover; easing.type: Easing.OutCubic } }
+  Behavior on opacity { NumberAnimation { duration: Theme.durBase; easing.type: Easing.Bezier; easing.bezierCurve: Theme.ease } }
 
   Component.onCompleted: {
     if (Host.layer) { root._home = root.parent; root.parent = Host.layer }
@@ -79,19 +81,28 @@ Item {
   FocusScope {
     id: scope
     anchors.centerIn: parent
-    width: Math.min(root.width - Style.spacing.huge * 4, root.preferredWidth)
-    height: Math.min(root.height - Style.spacing.huge * 4, panel.implicitHeight)
+    width: Math.min(root.width - root.margin * 2, root.preferredWidth)
+    height: Math.min(root.height - root.margin * 2, panel.implicitHeight)
     focus: root.opened
     Keys.onEscapePressed: function(event) { root.dismiss(); event.accepted = true }
 
-    transform: Translate { y: root.opened ? 0 : Style.space(12); Behavior on y { NumberAnimation { duration: Theme.durBase; easing.type: Easing.Bezier; easing.bezierCurve: Theme.ease } } }
+    // Enter: a 12 px rise and a slight scale-up from 0.98, both on the conductor ease.
+    transform: [
+      Translate { y: root.opened ? 0 : Style.space(12); Behavior on y { NumberAnimation { duration: Theme.durSlide; easing.type: Easing.Bezier; easing.bezierCurve: Theme.ease } } },
+      Scale {
+        origin.x: scope.width / 2; origin.y: scope.height / 2
+        xScale: root.opened ? 1 : 0.98; yScale: xScale
+        Behavior on xScale { NumberAnimation { duration: Theme.durSlide; easing.type: Easing.Bezier; easing.bezierCurve: Theme.ease } }
+      }
+    ]
 
-    BorderSurface {
+    Rectangle {
       id: panel
       anchors.fill: parent
       radius: Theme.radiusLarge
       color: Commons.Color.popups.background
-      borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.accent, Style.normalBorderWidth)
+      border.width: 1
+      border.color: Theme.hairlineHot
       implicitHeight: layout.implicitHeight + Theme.sheetPadding * 2
       MouseArea { anchors.fill: parent; onWheel: function(wheel) { wheel.accepted = true } }   // swallow clicks and wheels
 
@@ -101,22 +112,20 @@ Item {
         anchors.margins: Theme.sheetPadding
         spacing: Theme.gapXl
 
-        RowLayout {
+        SheetHeader {
           Layout.fillWidth: true
-          spacing: Theme.gapLg
-          IconBadge { visible: root.glyph !== ""; glyph: root.glyph; size: Theme.heroBadgeSize; tint: Commons.Color.accent; bordered: true; Layout.alignment: Qt.AlignTop }
-          ColumnLayout {
-            Layout.fillWidth: true
-            spacing: Theme.gapXs
-            AppText { Layout.fillWidth: true; text: root.title; size: "heading"; strong: true; wrapMode: Text.Wrap }
-            AppText { Layout.fillWidth: true; visible: root.subtitle !== ""; text: root.subtitle; tone: "dim"; wrapMode: Text.Wrap }
-          }
-          IconButton { Layout.alignment: Qt.AlignTop; glyph: Model.Glyph.close; tooltip: "Close (Esc)"; visible: root.dismissible; enabled: !root.busy; onClicked: root.dismiss() }
+          glyph: root.glyph
+          title: root.title
+          subtitle: root.subtitle
+          closable: root.dismissible
+          closeEnabled: !root.busy
+          onCloseRequested: root.dismiss()
         }
 
         ProgressTrack { Layout.fillWidth: true; visible: root.busy; indeterminate: true; thickness: Style.space(2) }
 
         Flickable {
+          id: flick
           Layout.fillWidth: true
           Layout.fillHeight: true
           Layout.preferredHeight: body.implicitHeight
@@ -124,12 +133,14 @@ Item {
           contentWidth: width
           clip: true
           boundsBehavior: Flickable.StopAtBounds
-          ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+          ScrollBar.vertical: ScrollBar { policy: flick.contentHeight > flick.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
           ColumnLayout { id: body; width: parent.width; spacing: Theme.gapLg }
         }
 
+        // Buttons sit at the right content edge, 8 px apart, the primary one last.
         RowLayout {
           Layout.fillWidth: true
+          Layout.topMargin: Theme.gapXs
           visible: footerRow.children.length > 0
           Item { Layout.fillWidth: true }
           Row { id: footerRow; spacing: Theme.buttonGap }

@@ -6,12 +6,17 @@ import qs.Commons as Commons
 // A quiet label that introduces a group, then a hairline rule, with optional trailing items.
 //   SectionHeader { text: "Installed apps"; detail: "12"; trailing: [ ActionButton { kind: "ghost"; compact: true; … } ] }
 //   glyph: an optional glyph before the label (dim)
+//   badge: 12             a count pill after the label, the same pill as Card's `badge` ("" / 0 hides it);
+//                         badgeLevel: "" = accent, "quiet" = dim (counts that only inform), ok/warn/error tint it
 // Sentence case as written (no uppercase): hierarchy comes from size, weight and alpha.
 Item {
   id: root
   property string text: ""
   property string detail: ""
   property string glyph: ""
+  property var badge: ""
+  property string badgeLevel: ""
+  readonly property bool _hasBadge: badge !== undefined && badge !== null && badge !== "" && badge !== 0
   property alias trailing: trail.data
 
   implicitHeight: Math.max(label.implicitHeight, trail.implicitHeight)
@@ -40,6 +45,14 @@ Item {
       text: root.detail
       size: "caption"
       tone: "faint"
+    }
+    Badge {
+      visible: root._hasBadge
+      Layout.leftMargin: Theme.gapSm
+      Layout.alignment: Qt.AlignVCenter
+      text: root._hasBadge ? String(root.badge) : ""
+      quiet: root.badgeLevel === "quiet"
+      level: root.badgeLevel === "" || root.badgeLevel === "quiet" ? "info" : root.badgeLevel
     }
     Rectangle {
       Layout.fillWidth: true

@@ -27,7 +27,7 @@ Item {
   signal action()
   signal secondary()
 
-  implicitHeight: col.implicitHeight + (compact ? Style.spacing.xxl : Style.spacing.huge * 2) * 2
+  implicitHeight: col.implicitHeight + (compact ? Theme.gapLg : Style.spacing.huge * 2) * 2
   implicitWidth: col.implicitWidth
 
   ColumnLayout {

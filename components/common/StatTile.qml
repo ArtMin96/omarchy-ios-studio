@@ -28,7 +28,8 @@ Rectangle {
 
   signal clicked()
 
-  readonly property int pad: compact ? Theme.controlPadXCompact : Theme.tilePadding
+  property real padding: Theme.tilePadding  // inner padding (compact tiles use Theme.controlPadXCompact)
+  readonly property int pad: compact ? Theme.controlPadXCompact : padding
 
   radius: Theme.radius
   color: hot ? Theme.surfaceHover : Theme.surface

@@ -30,8 +30,18 @@ Rectangle {
   border.color: Util.alpha(tint, 0.35)
   Behavior on color { ColorAnimation { duration: Theme.durBase } }
 
+  // Centred on the glyph's ink, not its text box: a Nerd Font icon's ink is wider than its advance and sits
+  // off the line's centre (a check lands ~2 px right, 1 px high in a 28 px badge). The ink box comes from
+  // TextMetrics (relative to the pen and the baseline); the Text centres its advance in its box. Whole pixels,
+  // so the glyph isn't blurred. A spinner keeps the box centre (it turns around it).
+  TextMetrics { id: ink; font: glyphIcon.font; text: root.glyph }
   Icon {
-    anchors.centerIn: parent
+    id: glyphIcon
+    readonly property bool optical: !root.spinning && root.glyph !== "" && ink.tightBoundingRect.width > 0
+    readonly property real inkDx: optical ? ink.tightBoundingRect.x + ink.tightBoundingRect.width / 2 - ink.advanceWidth / 2 : 0
+    readonly property real inkDy: optical ? baselineOffset + ink.tightBoundingRect.y + ink.tightBoundingRect.height / 2 - implicitHeight / 2 : 0
+    x: Math.round((root.width - width) / 2 - inkDx)
+    y: Math.round((root.height - height) / 2 - inkDy)
     visible: root.text === ""
     glyph: root.glyph
     size: root.glyphSize

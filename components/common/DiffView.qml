@@ -40,8 +40,8 @@ Rectangle {
   // averageCharacterWidth makes it re-evaluate when the font changes.
   readonly property real cw: fm.averageCharacterWidth > 0 ? fm.advanceWidth("0") : 0
   readonly property real lineH: Math.ceil(fm.height * 1.25)
-  readonly property real padX: Style.spacing.lg
-  readonly property real gutterW: Math.ceil(numDigits * cw) + Style.spacing.md * 2
+  readonly property real padX: Theme.gapMd
+  readonly property real gutterW: Math.ceil(numDigits * cw) + Theme.gapSm * 2
   readonly property real markW: Math.ceil(cw * 2) + Style.spacing.xs   // "+"/"−", then a gap before the text
   readonly property real textX: gutterW * 2 + markW
   // (plus the vertical bar's lane, so the end of the longest line can scroll out from under it)
@@ -99,16 +99,16 @@ Rectangle {
   // thumb in the theme's foreground, stronger while hovered or dragged. The list keeps a lane free
   // under the horizontal bar (bottomMargin) and past the longest line for the vertical one (contentW),
   // so a bar never covers text.
-  readonly property real barLane: Style.spacing.sm + Style.spacing.xxs * 2
+  readonly property real barLane: Theme.gapXs + Theme.gapXxs * 2
   component DiffScrollBar: ScrollBar {
     id: bar
     readonly property bool needed: size < 1
     policy: needed ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
-    padding: Style.spacing.xxs
+    padding: Theme.gapXxs
     minimumSize: 0.08
     contentItem: Rectangle {
-      implicitWidth: Style.spacing.sm
-      implicitHeight: Style.spacing.sm
+      implicitWidth: Theme.gapXs
+      implicitHeight: Theme.gapXs
       radius: Theme.radius
       color: bar.pressed ? Theme.dim : bar.hovered ? Util.alpha(Theme.fg, 0.45) : Util.alpha(Theme.fg, 0.22)
       Behavior on color { ColorAnimation { duration: Theme.dur(120) } }
@@ -150,7 +150,7 @@ Rectangle {
       readonly property color tint: k === "add" ? Theme.success : k === "del" ? Theme.error : Theme.fg
 
       width: root.contentW
-      height: k === "file" ? root.lineH + Style.spacing.md * 2 : root.lineH
+      height: k === "file" ? root.lineH + Theme.gapSm * 2 : root.lineH
       color: k === "add" ? root.addFill
              : k === "del" ? root.delFill
              : k === "hunk" ? Util.alpha(Commons.Color.accent, 0.07)
@@ -164,7 +164,7 @@ Rectangle {
         visible: line.k === "file"
         x: list.contentX + root.padX     // the path stays in view while scrolled sideways
         anchors.verticalCenter: parent.verticalCenter
-        spacing: Style.spacing.lg      // the icon–text gap of the app's other small glyph + text lines
+        spacing: Theme.gapMd      // the icon–text gap of the app's other small glyph + text lines
         Icon { anchors.verticalCenter: parent.verticalCenter; glyph: Model.Glyph.fileCode; size: Style.font.bodySmall; color: Theme.dim }
         AppText { anchors.verticalCenter: parent.verticalCenter; text: line.modelData.t; size: "small"; strong: true }
       }
@@ -198,7 +198,7 @@ Rectangle {
         // Line numbers and +/- stay put while the text scrolls sideways (opaque, over the text).
         Item {
           x: list.contentX
-          width: root.textX - Style.spacing.xxs   // text scrolled sideways stays clear of the mark
+          width: root.textX - Theme.gapXxs   // text scrolled sideways stays clear of the mark
           height: parent.height
           Rectangle { anchors.fill: parent; color: Commons.Color.popups.background }
           Rectangle { anchors.fill: parent; color: Theme.surface }
@@ -207,13 +207,13 @@ Rectangle {
           // scrolled sideways: a hairline between the gutter and the cut-off text
           Rectangle { visible: list.contentX > 0; anchors.right: parent.right; width: Style.normalBorderWidth; height: parent.height; color: Theme.hairline }
           AppText {
-            x: 0; width: root.gutterW - Style.spacing.md
+            x: 0; width: root.gutterW - Theme.gapSm
             anchors.verticalCenter: parent.verticalCenter
             horizontalAlignment: Text.AlignRight
             text: line.modelData.o; size: "small"; tone: "faint"
           }
           AppText {
-            x: root.gutterW; width: root.gutterW - Style.spacing.md
+            x: root.gutterW; width: root.gutterW - Theme.gapSm
             anchors.verticalCenter: parent.verticalCenter
             horizontalAlignment: Text.AlignRight
             text: line.modelData.n; size: "small"; tone: "faint"

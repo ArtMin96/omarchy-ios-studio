@@ -118,8 +118,16 @@ BorderSurface {
             visible: root.stepState === "optional" || root.stepState === "skipped"
             level: "info"; showGlyph: false; text: root.stepState === "optional" ? "optional" : "skipped"
           }
-          Item { Layout.fillWidth: true }
-          AppText { visible: root.meta !== "" && !root.narrow; text: root.meta; size: "small"; tone: "faint" }
+          // takes the free room and elides there, so a long meta never pushes the action button out
+          AppText {
+            visible: root.meta !== "" && !root.narrow
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            horizontalAlignment: Text.AlignRight
+            elide: Text.ElideRight
+            text: root.meta; size: "small"; tone: "faint"
+          }
+          Item { Layout.fillWidth: true; visible: root.meta === "" || root.narrow }
         }
         AppText { visible: root.meta !== "" && root.narrow; text: root.meta; size: "small"; tone: "faint" }
         AppText { Layout.fillWidth: true; visible: root.description !== ""; text: root.description; tone: "dim"; wrapMode: Text.Wrap; lineHeight: 1.2 }

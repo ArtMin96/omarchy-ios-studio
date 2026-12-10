@@ -54,6 +54,8 @@ Item {
           id: actionsRow
           spacing: Theme.buttonGap
           Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
+          // a trailing ghost button's text / icon meets the content edge (its wash bleeds into the margin)
+          Layout.rightMargin: -Theme.ghostBleed(Theme.lastShown(actionsRow.children))
         }
       }
       AppText {

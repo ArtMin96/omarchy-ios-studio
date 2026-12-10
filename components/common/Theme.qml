@@ -101,6 +101,25 @@ QtObject {
   // when the fill is too close to the background to read.
   function onColor(c) { return Math.abs(_lum(c) - _lum(bg)) > 0.3 ? bg : fg }
 
+  // How far a trailing control's visible ink sits inside its box: a ghost ActionButton's text padding, an
+  // IconButton's space around its glyph. Headers shift their last action out by this much so the ink meets
+  // the content edge (the hover wash then bleeds into the padding, like a row's).
+  function ghostBleed(item) {
+    if (!item || !item.visible || item.width <= 0) return 0
+    if (item.kind === "ghost") return item.compact ? controlPadXCompact : controlPadX
+    if (item.kind === undefined && item.iconSize !== undefined && item.glyph !== undefined)
+      return Math.max(0, Math.floor((item.width - item.iconSize) / 2))
+    return 0
+  }
+  // The last visible child of a row of actions (null when none shows).
+  function lastShown(children) {
+    for (let i = children.length - 1; i >= 0; i--) {
+      const c = children[i]
+      if (c && c.visible && c.width > 0) return c
+    }
+    return null
+  }
+
   // ---------------------------------------------------------------- category hues
   // Named colours from the theme's colors.toml (red, green, blue, cyan, magenta, yellow, orange…), for icon
   // badges and charts only (status uses levelColor). hue(["blue", "cyan"], fallback) takes the first one

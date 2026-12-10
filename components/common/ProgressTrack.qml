@@ -21,7 +21,7 @@ ColumnLayout {
   property color color: level === "" ? Commons.Color.accent : Theme.levelColor(level)
   readonly property color tint: color
 
-  spacing: Style.spacing.sm
+  spacing: Theme.gapXs
 
   Rectangle {
     id: track

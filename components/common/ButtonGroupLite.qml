@@ -47,6 +47,7 @@ Rectangle {
   border.width: Style.normalBorderWidth
   border.color: Theme.hairline
   opacity: enabled ? 1 : 0.45
+  Behavior on opacity { NumberAnimation { duration: Theme.durHover } }
 
   Rectangle {
     id: highlight

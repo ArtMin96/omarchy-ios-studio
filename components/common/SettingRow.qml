@@ -61,7 +61,7 @@ Item {
     anchors.bottomMargin: root._bottom
     spacing: Theme.gapXl
 
-    Icon { visible: root.glyph !== ""; glyph: root.glyph; color: Theme.dim; Layout.alignment: Qt.AlignTop; Layout.topMargin: Style.spacing.xxs }
+    Icon { visible: root.glyph !== ""; glyph: root.glyph; color: Theme.dim; Layout.alignment: Qt.AlignTop; Layout.topMargin: Theme.gapXxs }
     ColumnLayout {
       Layout.fillWidth: true
       spacing: Theme.gapXs

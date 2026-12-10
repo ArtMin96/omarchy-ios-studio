@@ -28,10 +28,10 @@ Rectangle {
 
   ColumnLayout {
     anchors.fill: parent
-    anchors.topMargin: Style.spacing.huge + Style.spacing.md
-    anchors.bottomMargin: Style.spacing.xxl
-    anchors.leftMargin: root.compact ? Style.spacing.md : Style.spacing.xl
-    anchors.rightMargin: (root.compact ? Style.spacing.md : Style.spacing.xl) + Style.spacing.hairline
+    anchors.topMargin: Style.spacing.huge + Theme.gapSm
+    anchors.bottomMargin: Theme.gapLg
+    anchors.leftMargin: root.compact ? Theme.gapSm : Style.spacing.xl
+    anchors.rightMargin: (root.compact ? Theme.gapSm : Style.spacing.xl) + Style.spacing.hairline
     spacing: Theme.gapXs
 
     // wordmark
@@ -39,8 +39,8 @@ Rectangle {
       Layout.leftMargin: root.compact ? 0 : Style.space(4)
       Layout.alignment: root.compact ? Qt.AlignHCenter : Qt.AlignLeft
       Layout.fillWidth: !root.compact
-      Layout.bottomMargin: Style.spacing.huge + Style.spacing.md
-      spacing: Style.spacing.lg
+      Layout.bottomMargin: Style.spacing.huge + Theme.gapSm
+      spacing: Theme.gapMd
       Rectangle {
         implicitWidth: Style.space(32)
         implicitHeight: implicitWidth
@@ -93,12 +93,12 @@ Rectangle {
         Layout.alignment: root.compact ? Qt.AlignHCenter : Qt.AlignLeft
         implicitHeight: root.itemHeight
         // Settings sits apart, under a hairline
-        Layout.topMargin: modelData.key === "settings" ? Style.spacing.lg * 2 + Style.spacing.hairline : 0
+        Layout.topMargin: modelData.key === "settings" ? Theme.gapMd * 2 + Style.spacing.hairline : 0
 
         Rectangle {
           visible: item.modelData.key === "settings"
           anchors.bottom: parent.top
-          anchors.bottomMargin: Style.spacing.lg
+          anchors.bottomMargin: Theme.gapMd
           anchors.left: parent.left
           anchors.right: parent.right
           anchors.leftMargin: root.compact ? 0 : Style.space(6)
@@ -212,7 +212,7 @@ Rectangle {
 
     Item { Layout.fillHeight: true }
 
-    // footer: shortcut hint, a ghost row with a keycap pill
+    // footer: shortcut hint, a ghost row with the same Keycap the shortcut sheet uses
     Rectangle {
       id: foot
       Layout.fillWidth: !root.compact
@@ -224,21 +224,20 @@ Rectangle {
       Behavior on color { ColorAnimation { duration: Theme.durPress } }
       RowLayout {
         anchors.fill: parent
-        anchors.leftMargin: root.compact ? 0 : Style.space(10)
+        // Same columns as the page items: the keycap centred on the icon column, the label on the labels' x.
+        anchors.leftMargin: root.compact ? 0 : Theme.rowPadX
         spacing: Theme.gapMd
-        Rectangle {
+        Item {
           Layout.alignment: root.compact ? Qt.AlignHCenter : Qt.AlignVCenter
-          implicitWidth: Math.max(implicitHeight, k.implicitWidth + Style.spacing.md * 2)
-          implicitHeight: Style.space(20)
-          radius: height / 2
-          color: Util.alpha(Commons.Color.foreground, footHover.hovered ? 0.1 : 0.06)
-          AppText { id: k; anchors.centerIn: parent; text: "?"; size: "caption"; strong: true; tone: footHover.hovered ? "primary" : "dim" }
+          Layout.preferredWidth: root.compact ? keycap.implicitWidth : Style.font.icon * 1.3
+          implicitHeight: keycap.implicitHeight
+          Keycap { id: keycap; anchors.centerIn: parent; text: "?"; hot: footHover.hovered }
         }
         AppText { visible: !root.compact; Layout.fillWidth: true; text: "Keyboard shortcuts"; size: "caption"; tone: footHover.hovered ? "primary" : "faint"; elide: Text.ElideRight }
       }
       HoverHandler { id: footHover; cursorShape: Qt.PointingHandCursor }
       TapHandler { onTapped: if (root.app) root.app.shortcutsOpen = !root.app.shortcutsOpen }
-      PanelToolTip { visible: root.compact && footHover.hovered; text: "Keyboard shortcuts  ?" }
+      PanelToolTip { visible: root.compact && footHover.hovered; text: "Keyboard shortcuts (?)" }
     }
   }
 }

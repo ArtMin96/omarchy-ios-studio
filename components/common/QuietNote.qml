@@ -6,14 +6,18 @@ import qs.Commons as Commons
 // A slim, left-aligned "nothing here yet" line for small dashboard sections,
 // where a full EmptyState would outweigh the lists beside it.
 //   QuietNote { glyph: Model.Glyph.hammer; title: "No builds yet"; text: "Builds you run show up here." }
-// `level` (ok/warn/error) tints the glyph; empty = quiet.
+// `level` (ok/warn/error) tints the glyph; empty = quiet. `bleed: true` lines it up with ListRow { bleed: true }
+// rows in a Card (the glyph on the content edge).
 Item {
   id: root
   property string glyph: ""
   property string title: ""
   property string text: ""
   property string level: ""
+  property bool bleed: false
 
+  Layout.leftMargin: bleed ? -Theme.rowPadX : 0
+  Layout.rightMargin: bleed ? -Theme.rowPadX : 0
   implicitHeight: row.implicitHeight + Theme.gapMd * 2
   implicitWidth: Style.space(280)
 
@@ -21,7 +25,7 @@ Item {
     id: row
     anchors.fill: parent
     anchors.leftMargin: Theme.rowPadX
-    anchors.rightMargin: Theme.gapSm
+    anchors.rightMargin: root.bleed ? Theme.rowPadX : Theme.gapSm
     spacing: Theme.gapLg
     IconBadge {
       visible: root.glyph !== ""
@@ -35,7 +39,7 @@ Item {
       Layout.fillWidth: true
       Layout.alignment: Qt.AlignVCenter
       spacing: Theme.gapXxs
-      AppText { id: titleText; Layout.fillWidth: true; text: root.title; tone: "dim"; wrapMode: Text.Wrap }
+      AppText { id: titleText; Layout.fillWidth: true; visible: root.title !== ""; text: root.title; tone: "dim"; wrapMode: Text.Wrap }
       AppText { Layout.fillWidth: true; visible: root.text !== ""; text: root.text; size: "small"; tone: "faint"; wrapMode: Text.Wrap }
     }
   }

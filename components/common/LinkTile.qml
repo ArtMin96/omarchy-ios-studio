@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import qs.Commons
 import qs.Commons as Commons
+import qs.Ui
 import "../../lib/Model.js" as Model
 
 // A slim tile that goes somewhere: glyph, label, a hint on the right and a chevron. Hover lights the

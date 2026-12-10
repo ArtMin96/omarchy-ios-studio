@@ -10,7 +10,7 @@ import qs.Commons
 //     app: root.app; resource: conditions
 //     errorTitle: "Couldn't read the conditions"
 //     emptyGlyph: Model.Glyph.speed; emptyTitle: "No conditions offered"; emptyText: "…"
-//     skeletonLines: 6; skeletonRowHeight: Style.space(44)
+//     skeletonLines: 6; skeletonRowHeight: Theme.rowHeight
 //     Repeater { model: conditions.data.groups; delegate: … }      // laid out in a ColumnLayout
 //   }
 //
@@ -35,7 +35,7 @@ ColumnLayout {
   property bool errorCompact: false
   property int skeletonLines: 3
   property real skeletonRowHeight: Style.space(40)
-  property real skeletonGap: Style.spacing.md
+  property real skeletonGap: Theme.gapSm
   property alias contentSpacing: body.spacing
 
   default property alias content: body.data
@@ -81,6 +81,6 @@ ColumnLayout {
     id: body
     Layout.fillWidth: true
     visible: root.phase === "ready"
-    spacing: Style.spacing.lg
+    spacing: Theme.gapMd
   }
 }

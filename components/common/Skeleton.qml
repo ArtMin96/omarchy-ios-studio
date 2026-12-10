@@ -6,12 +6,12 @@ import qs.Commons as Commons
 // Shimmering placeholder lines while content loads. Matches the rough shape
 // of what's coming so the layout doesn't jump.
 //   Skeleton { lines: 3 }                         // paragraph
-//   Skeleton { lines: 4; rowHeight: Style.space(36); gap: Style.spacing.md }   // list rows
+//   Skeleton { lines: 4; rowHeight: Style.space(36); gap: Theme.gapSm }   // list rows
 ColumnLayout {
   id: root
   property int lines: 3
   property real rowHeight: Style.font.body
-  property real gap: Style.spacing.lg
+  property real gap: Theme.gapMd
   property bool running: true
 
   spacing: gap

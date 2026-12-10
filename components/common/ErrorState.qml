@@ -19,6 +19,11 @@ Item {
   property string message: Model.errorMessage(error)
   property bool compact: false
   property bool banner: false
+  // Banner in a Card next to ListRow { bleed: true } rows: the strip reaches out by Theme.rowPadX on both sides,
+  // so its glyph sits on the card's content edge and its text in the rows' title column (like QuietNote.bleed).
+  property bool bleed: false
+  Layout.leftMargin: banner && bleed ? -Theme.rowPadX : 0
+  Layout.rightMargin: banner && bleed ? -Theme.rowPadX : 0
   property bool showRetry: true
   property string retryText: "Try again"
   readonly property var fix: error && error.fix ? error.fix : null
@@ -35,7 +40,7 @@ Item {
     else if (root.app && root.fix.page) root.app.nav(root.fix.page, root.fix)
   }
 
-  implicitHeight: banner ? bannerBox.implicitHeight : (col.implicitHeight + (compact ? Style.spacing.xxl : Style.spacing.huge * 2) * 2)
+  implicitHeight: banner ? bannerBox.implicitHeight : (col.implicitHeight + (compact ? Theme.gapLg : Style.spacing.huge * 2) * 2)
   implicitWidth: banner ? bannerBox.implicitWidth : col.implicitWidth
 
   // ----- banner
@@ -49,21 +54,32 @@ Item {
     color: Util.alpha(Theme.errorTint, 0.10)
     border.width: Style.normalBorderWidth
     border.color: Util.alpha(Theme.errorTint, 0.4)
+    // Row anatomy as ListRow: the glyph in a Theme.badgeSize column (ink on its left edge) at Theme.rowPadX,
+    // Theme.gapLg, then the message.
     RowLayout {
       id: bannerRow
       anchors.fill: parent
-      anchors.margins: Theme.gapMd
-      anchors.leftMargin: Theme.tilePadding
+      anchors.topMargin: Theme.gapMd
+      anchors.bottomMargin: Theme.gapMd
+      anchors.leftMargin: Theme.rowPadX
       anchors.rightMargin: Theme.gapMd
-      spacing: Theme.gapMd
+      spacing: Theme.gapLg
       // the glyph centred on the message's first line, not on the whole block (one line: all centred)
       FontMetrics { id: bannerMetrics; font: bannerText.font }
       Item {
         Layout.alignment: bannerText.lineCount > 1 ? Qt.AlignTop : Qt.AlignVCenter
-        Layout.minimumWidth: implicitWidth
-        implicitWidth: bannerIcon.implicitWidth
+        Layout.preferredWidth: Theme.badgeSize
+        Layout.minimumWidth: Theme.badgeSize
         implicitHeight: bannerMetrics.height
-        Icon { id: bannerIcon; anchors.centerIn: parent; glyph: Model.Glyph.error; color: Commons.Color.urgent }
+        TextMetrics { id: bannerInk; font: bannerIcon.font; text: bannerIcon.glyph }
+        Icon {
+          id: bannerIcon
+          x: -Math.round(bannerInk.tightBoundingRect.x)
+          anchors.verticalCenter: parent.verticalCenter
+          glyph: Model.Glyph.error
+          color: Commons.Color.urgent
+          horizontalAlignment: Text.AlignLeft
+        }
       }
       // The message takes what the buttons leave (preferredWidth 0: a long unbroken path or id never
       // pushes the row wider) and wraps anywhere when a word doesn't fit; the buttons never shrink (ActionButton's minimumWidth).
