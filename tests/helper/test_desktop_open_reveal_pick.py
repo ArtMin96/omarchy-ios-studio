@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -177,6 +178,14 @@ class ShowInFolder(Tmp):
     def calls(self) -> list[str]:
         return self.log.read_text().splitlines() if self.log.exists() else []
 
+    def spawned(self, line: str) -> None:
+        """Wait for a detached fake (nautilus, xdg-open) to log `line`: it runs on after show_in_folder returns,
+        and one still writing when the test ends races the temp folder's removal."""
+        deadline = time.monotonic() + 10
+        while line not in self.calls() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertIn(line, self.calls())
+
     def test_gdbus_show_items_selects_a_file(self):
         self.fake("gdbus", 0)
         self.assertEqual(desktop.show_in_folder(self.file), {"via": "file-manager1", "selected": True})
@@ -196,8 +205,10 @@ class ShowInFolder(Tmp):
         self.fake("busctl", 1)
         self.fake("xdg-open", 0)
         self.assertEqual(desktop.show_in_folder(self.file), {"via": "xdg-open", "selected": False})
+        self.spawned(f"xdg-open {self.file.parent}")
         self.fake("nautilus", 0)
         self.assertEqual(desktop.show_in_folder(self.file), {"via": "nautilus", "selected": True})
+        self.spawned(f"nautilus --select {self.file}")
 
     def test_nothing_at_all(self):
         with self.assertRaises(HelperError) as cm:
