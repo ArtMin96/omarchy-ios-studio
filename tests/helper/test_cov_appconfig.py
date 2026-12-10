@@ -51,8 +51,10 @@ def install(monkeypatch, tools: FakeTools) -> FakeTools:
 def test_status_on_empty_config(hypr, capsys):
     assert ac.status({}) == 0
     d = data(capsys)
-    assert d["keybinding"] == {"enabled": False, "key": ac.KEY, "label": "Super + Shift + I", "conflict": ""}
-    assert d["windowRule"] == {"mode": "tile"} and d["opaque"] is False
+    assert d["keybinding"] == {"enabled": False, "key": ac.DEFAULT_KEY, "label": "Super + Alt + I", "combo": "Super+Alt+I",
+                               "conflict": "", "suggested": ac.DEFAULT_KEY, "suggestedLabel": "Super + Alt + I",
+                               "suggestedCombo": "Super+Alt+I"}
+    assert d["windowRule"] == {"mode": "tile"} and d["opaque"] is False and d["titlebarHidden"] is False
 
 
 def test_keybinding_on_off_keeps_the_rest(hypr, capsys):
@@ -60,13 +62,13 @@ def test_keybinding_on_off_keeps_the_rest(hypr, capsys):
     ac.keybinding({"enable": True})
     text = ac.BINDINGS.read_text()
     assert text.startswith("-- mine\no.bind(\"SUPER + A\"")
-    assert f"{ac.BIND_START}\no.bind(\"{ac.KEY}\", \"iOS Studio\", \"{ac.LAUNCHER}\")\n{ac.BIND_END}\n" in text
+    assert f"{ac.BIND_START}\no.bind(\"{ac.DEFAULT_KEY}\", \"iOS Studio\", \"{ac.LAUNCHER}\")\n{ac.BIND_END}\n" in text
     ac.keybinding({"enabled": "yes"})                    # again: still exactly one block
     assert ac.BINDINGS.read_text().count(ac.BIND_START) == 1
     assert len(list(ac.BACKUPS.glob("bindings.lua.*"))) >= 1
     ac.keybinding({"enabled": "off"})
     assert ac.BINDINGS.read_text() == "-- mine\no.bind(\"SUPER + A\", \"x\", \"y\")\n"
-    assert data(capsys) == {"enabled": False, "key": ac.KEY}
+    assert data(capsys) == {"enabled": False, "key": ac.DEFAULT_KEY}
 
 
 def test_window_rule_and_opacity(hypr, capsys):
@@ -142,15 +144,17 @@ def test_clean_validation_keeps_the_change(hypr, monkeypatch):
 
 
 def test_key_conflict(hypr, monkeypatch, capsys):
-    keys = ("SUPER + RETURN  →  Terminal\nSUPER   SHIFT + I  →  Inspector\n")
+    keys = ("SUPER + RETURN  →  Terminal\nSUPER   ALT + I  →  Inspector\n")
     install(monkeypatch, FakeTools(keys=keys))
+    ac.BINDINGS.write_text("-- mine\n")
     assert ac._key_conflict() == "Inspector"
     with pytest.raises(HelperError) as ei:
-        ac.keybinding({"enable": True})
+        ac.keybinding({"enable": True, "key": "SUPER + ALT + I"})
     assert ei.value.code == "key-taken" and "Inspector" in ei.value.message
     ac.status({})
-    assert data(capsys)["keybinding"]["conflict"] == "Inspector"
-    install(monkeypatch, FakeTools(keys="SUPER SHIFT + I → iOS Studio\n"))
+    kb = data(capsys)["keybinding"]
+    assert kb["conflict"] == "" and kb["key"] == kb["suggested"] == "SUPER + CTRL + SHIFT + I"   # the next free one
+    install(monkeypatch, FakeTools(keys="SUPER ALT + I → iOS Studio\n"))
     assert ac._key_conflict() == ""                                    # that's us
 
 

@@ -24,7 +24,6 @@ PageFrame {
   readonly property var integration: integrationRes.data
   readonly property var integrationError: integrationRes.error
   readonly property var about: aboutRes.data
-  property bool keyBusy: false
   property bool windowBusy: false
   property bool opaqueBusy: false
 
@@ -37,21 +36,28 @@ PageFrame {
     var p = params || {}
     if (p.section === "editor") {
       page.app.projects.loadEditors()
-      Qt.callLater(function() {
-        var f = page.flickable
-        var y = editorSection.mapToItem(f.contentItem, 0, 0).y - Style.spacing.lg
-        f.contentY = Math.max(0, Math.min(y, f.contentHeight - f.height))
-      })
+      Qt.callLater(function() { page.scrollToTop(editorSection) })
     }
     if (p.section === "agents" || p.tab === "agents" || String(p.action || "").indexOf("agents") === 0) {
       agents.refresh()
       if (p.action === "agents-repair") agents.prepare(true)
-      Qt.callLater(function() {   // bring the section to the top
-        var f = page.flickable
-        var y = agents.mapToItem(f.contentItem, 0, 0).y - Style.spacing.lg
-        f.contentY = Math.max(0, Math.min(y, f.contentHeight - f.height))
-      })
+      Qt.callLater(function() { page.scrollToTop(agents) })
     }
+    // Settings › Project folders (where to type a folder when the desktop has no chooser):
+    // app.nav("settings", { section: "projects" }), the `projects pick-folder` error's fix.
+    if (p.section === "projects") {
+      Qt.callLater(function() { page.scrollToTop(foldersCard); foldersFlash.restart(); rootField.forceActiveFocus() })
+    }
+    // Settings › General › Toolchain versions (the update channel): app.nav("settings", { section: "updates" })
+    if (p.section === "updates" || p.section === "channel" || p.section === "toolchain") {
+      Qt.callLater(function() { page.scrollToTop(channelRow); channelFlash.restart() })
+    }
+  }
+  // Brings a section to the top of the page (with the page's section gap above it).
+  function scrollToTop(item) {
+    var f = page.flickable
+    var y = item.mapToItem(f.contentItem, 0, 0).y - Theme.pageGap
+    f.contentY = Math.max(0, Math.min(y, f.contentHeight - f.height))
   }
   Component.onCompleted: refresh()
 
@@ -85,12 +91,6 @@ PageFrame {
     })
   }
 
-  function setKeybinding(on) {
-    page.keyBusy = true
-    page.app.cli.call(["app", "keybinding", "--enabled", on ? "true" : "false"], "",
-      function(d) { page.keyBusy = false; page.app.toast(on ? "Super + Shift + I now opens iOS Studio" : "Shortcut removed", "ok"); page.refresh() },
-      function(e) { page.keyBusy = false; page.app.toastError(e); page.refresh() })
-  }
   function setWindowMode(mode) {
     page.windowBusy = true
     page.app.cli.call(["app", "window-rule", "--mode", mode], "",
@@ -101,7 +101,7 @@ PageFrame {
   function setOpaque(on) {
     page.opaqueBusy = true
     page.app.cli.call(["app", "opacity", "--opaque", on ? "on" : "off"], "",
-      function(d) { page.opaqueBusy = false; page.app.setSetting("opaqueWindow", on); page.app.toast(on ? "The window is now solid" : "The window now follows Omarchy's see-through look", "ok"); page.refresh() },
+      function(d) { page.opaqueBusy = false; page.app.setSetting("opaqueWindow", on); page.app.toast(on ? "iOS Studio stays solid when Omarchy makes windows see-through" : "iOS Studio now follows Omarchy's window transparency", "ok"); page.refresh() },
       function(e) { page.opaqueBusy = false; page.app.toastError(e); page.refresh() })
   }
 
@@ -130,73 +130,109 @@ PageFrame {
     })
   }
 
-  Process {
-    id: picker
-    command: ["zenity", "--file-selection", "--directory", "--title=Choose a projects folder"]
-    stdout: StdioCollector { onStreamFinished: { var p = String(text || "").trim(); if (p) page.addRoot(p) } }
+  // Browse…: the desktop's folder chooser (helper `projects pick-folder`, the xdg-desktop-portal first).
+  property bool picking: false
+  function browseRoot() {
+    if (page.picking || !page.app.projects) return
+    page.picking = true
+    var start = rootField.text.trim().replace(/^~(?=\/|$)/, page.app.home)
+    page.app.projects.pickFolder(start, function(d) {
+      page.picking = false
+      if (d && d.path) page.addRoot(d.path)
+    }, function() { page.picking = false })   // the service toasts the error with its fix link
   }
 
   // ---------------------------------------------------------------- projects
+  // Every card here: header → first item 12 px (contentSpacing 0 + SettingRow's own top margin, or
+  // contentSpacing gapLg); rows sit on the card's inner edges; cards are Theme.pageGap apart (PageFrame).
   Card {
+    id: foldersCard
     Layout.fillWidth: true
     title: "Project folders"
     subtitle: "iOS Studio looks for xtool projects (Package.swift + xtool.yml) in these folders."
     glyph: Model.Glyph.folder
-    contentSpacing: Style.spacing.md
+    contentSpacing: Theme.gapLg
 
-    Repeater {
-      model: page.roots()
-      delegate: ListRow {
-        required property var modelData
-        required property int index
-        Layout.fillWidth: true
-        // bleed into the card padding so the folder icon lines up with the card's own content
-        Layout.leftMargin: -Style.spacing.rowPaddingX
-        Layout.rightMargin: -Style.spacing.md
-        glyph: Model.Glyph.folderOpen
-        title: String(modelData).replace(page.app.home, "~")
-        subtitle: String(modelData).indexOf(page.app.home + "/") === 0 ? "In your home folder" : String(modelData)
-        hasCursor: rowHover.hovered
-        HoverHandler { id: rowHover }
-        onClicked: page.app.openPath(modelData)
-        trailing: [
-          IconButton { glyph: Model.Glyph.openExternal; tooltip: "Open folder"; onClicked: page.app.openPath(modelData) },
-          IconButton { glyph: Model.Glyph.trash; tooltip: "Remove from list"; danger: true; onClicked: page.removeRoot(String(modelData)) }
-        ]
+    // Rows bleed into the card padding (ListRow.bleed), so the badges and the buttons sit on the card's
+    // content edges; open and remove show on hover.
+    ColumnLayout {
+      Layout.fillWidth: true
+      visible: page.roots().length > 0
+      spacing: 0
+      Repeater {
+        model: page.roots()
+        delegate: ListRow {
+          required property var modelData
+          required property int index
+          Layout.fillWidth: true
+          bleed: true
+          glyph: Model.Glyph.folderOpen
+          glyphBadge: true
+          glyphColor: Theme.hueProjects
+          title: String(modelData).replace(page.app.home, "~")
+          subtitle: String(modelData).indexOf(page.app.home + "/") === 0 ? "In your home folder" : String(modelData)
+          hasCursor: rowHover.hovered
+          trailingOnHover: true
+          HoverHandler { id: rowHover }
+          onClicked: page.app.openPath(modelData)
+          trailing: [
+            IconButton { glyph: Model.Glyph.openExternal; tooltip: "Open folder"; onClicked: page.app.openPath(modelData) },
+            IconButton { glyph: Model.Glyph.trash; tooltip: "Remove from list"; danger: true; onClicked: page.removeRoot(String(modelData)) }
+          ]
+        }
       }
     }
     AppText {
       visible: page.roots().length === 0
       text: "No folders yet. Add the folder where you keep your code."
-      tone: "dim"
+      size: "small"; tone: "dim"
     }
     RowLayout {
       Layout.fillWidth: true
-      Layout.topMargin: Style.spacing.sm
-      spacing: Style.spacing.md
-      TextField {
+      spacing: Theme.buttonGap
+      AppTextField {
         id: rootField
         Layout.fillWidth: true
-        placeholderText: "~/Developer"
+        placeholderText: "Add a folder, e.g. ~/Developer"
         onAccepted: { page.addRoot(text); text = "" }
       }
-      ActionButton { text: "Add"; glyph: Model.Glyph.plus; enabled: rootField.text.trim() !== ""; onClicked: { page.addRoot(rootField.text); rootField.text = "" } }
-      ActionButton { text: "Browse…"; glyph: Model.Glyph.folderPlus; kind: "ghost"; onClicked: if (!picker.running) picker.running = true }
+      // Add appears once there is something to add; Browse… picks a folder instead of typing it.
+      ActionButton { visible: rootField.text.trim() !== ""; text: "Add"; glyph: Model.Glyph.plus; onClicked: { page.addRoot(rootField.text); rootField.text = "" } }
+      ActionButton { text: "Browse…"; glyph: Model.Glyph.folderPlus; enabled: !page.picking; onClicked: page.browseRoot() }
+    }
+  }
+
+  // The deep-link highlight on the Project folders card: an accent ring over the card's border that fades.
+  Rectangle {
+    id: foldersGlow
+    parent: foldersCard
+    z: 10
+    anchors.fill: parent
+    radius: foldersCard.radius
+    color: Theme.tintFill(Commons.Color.accent, true)
+    border.width: Style.normalBorderWidth
+    border.color: Theme.tintBorder(Commons.Color.accent, true)
+    opacity: 0
+    SequentialAnimation {
+      id: foldersFlash
+      NumberAnimation { target: foldersGlow; property: "opacity"; to: 1; duration: Theme.durBase }
+      PauseAnimation { duration: Theme.dur(1400) }
+      NumberAnimation { target: foldersGlow; property: "opacity"; to: 0; duration: Theme.dur(600) }
     }
   }
 
   // ---------------------------------------------------------------- general
   Card {
+    id: generalCard
     Layout.fillWidth: true
     title: "General"
     glyph: Model.Glyph.gear
     contentSpacing: 0
 
     SettingRow {
-      separator: false
       title: "Default iPhone"
       description: "Used for Run when more than one iPhone is connected."
-      Dropdown {
+      AppSelect {
         showLabel: false
         width: Style.space(240)
         value: page.app.settings.defaultDevice || ""
@@ -217,7 +253,7 @@ PageFrame {
     SettingRow {
       title: "Notifications"
       description: "Desktop notifications when a build finishes, your iPhone connects or signing is about to expire — only while you're in another window."
-      ToggleSwitch {
+      AppSwitch {
         checked: page.app.settings.notifications !== false
         onToggled: page.app.setSetting("notifications", !checked)
       }
@@ -226,10 +262,44 @@ PageFrame {
       title: "Re-sign apps automatically"
       description: "Free Apple IDs sign apps for 7 days. When an installed app is about to expire and your iPhone is connected, iOS Studio rebuilds and reinstalls it."
       note: page.app.settings.autoRenew ? "Renews " + (page.app.settings.autoRenewDays || 2) + " days before expiry" : ""
-      ToggleSwitch {
+      AppSwitch {
         checked: !!page.app.settings.autoRenew
         onToggled: page.app.setSetting("autoRenew", !checked)
       }
+    }
+    // The toolchain update channel (machine-wide, so it lives here; Toolchain › Updates shows what it offers).
+    // Deep link: app.nav("settings", { section: "updates" }).
+    SettingRow {
+      id: channelRow
+      title: "Toolchain versions"
+      description: "Tested: the versions this iOS Studio release was tested with. Latest: the newest releases of Swift, xtool and the iPhone tools, not tested with iOS Studio yet."
+      ButtonGroupLite {
+        options: [{ value: "tested", label: "Tested" }, { value: "latest", label: "Latest" }]
+        value: page.app.toolchain.channel
+        enabled: !page.app.toolchain.applying
+        onPicked: function(v) { page.app.toolchain.setChannel(v) }
+      }
+    }
+  }
+
+  // The deep-link highlight on the channel row: an accent wash (bleeding like a row's hover wash) that fades.
+  Rectangle {
+    id: channelGlow
+    parent: channelRow
+    z: -1
+    anchors.fill: parent
+    anchors.leftMargin: -Theme.rowPadX
+    anchors.rightMargin: -Theme.rowPadX
+    radius: Theme.radiusSmall
+    color: Theme.tintFill(Commons.Color.accent, true)
+    border.width: Style.normalBorderWidth
+    border.color: Theme.tintBorder(Commons.Color.accent, true)
+    opacity: 0
+    SequentialAnimation {
+      id: channelFlash
+      NumberAnimation { target: channelGlow; property: "opacity"; to: 1; duration: Theme.durBase }
+      PauseAnimation { duration: Theme.dur(1400) }
+      NumberAnimation { target: channelGlow; property: "opacity"; to: 0; duration: Theme.dur(600) }
     }
   }
 
@@ -248,20 +318,13 @@ PageFrame {
     contentSpacing: 0
     actions: [ IconButton { glyph: Model.Glyph.refresh; tooltip: "Re-check"; onClicked: page.refresh() } ]
 
-    ErrorState { Layout.fillWidth: true; visible: !!page.integrationError; banner: true; app: page.app; error: page.integrationError; onRetry: page.refresh() }
+    ErrorState { Layout.fillWidth: true; Layout.topMargin: Theme.gapLg; visible: !!page.integrationError; banner: true; app: page.app; error: page.integrationError; onRetry: page.refresh() }
 
-    SettingRow {
-      separator: false
-      title: "Open with Super + Shift + I"
-      description: "Adds a keyboard shortcut to " + (page.integration ? page.integration.paths.bindings.replace(page.app.home, "~") : "~/.config/hypr/bindings.lua") + "."
-      note: page.integration && page.integration.keybinding.conflict ? "Already used for “" + page.integration.keybinding.conflict + "”, so it can't be added." : ""
-      noteLevel: "warn"
-      ToggleSwitch {
-        checked: page.integration ? page.integration.keybinding.enabled : false
-        busy: page.keyBusy || !page.integration
-        interactive: !!page.integration && !(page.integration.keybinding.conflict && !page.integration.keybinding.enabled)
-        onToggled: page.setKeybinding(!checked)
-      }
+    // Pick the keys by pressing them; checked against Hyprland's bindings (components/settings/LauncherShortcutRow.qml).
+    LauncherShortcutRow {
+      app: page.app
+      status: page.integration ? page.integration.keybinding : null
+      onChanged: page.refresh()
     }
     SettingRow {
       title: "Window"
@@ -275,9 +338,9 @@ PageFrame {
       }
     }
     SettingRow {
-      title: "Opaque window"
-      description: "Keep iOS Studio solid so text stays easy to read. Turn off to use Omarchy's slightly see-through windows."
-      ToggleSwitch {
+      title: "Keep the window solid"
+      description: "Omarchy can make windows see-through (Window Transparency › Glassy, or Super + Backspace). This keeps iOS Studio solid, so text stays easy to read."
+      AppSwitch {
         checked: page.integration ? page.integration.opaque === true : true
         busy: page.opaqueBusy || !page.integration
         interactive: !!page.integration && !page.opaqueBusy
@@ -290,8 +353,9 @@ PageFrame {
   Card {
     Layout.fillWidth: true
     title: "About iOS Studio"
-    subtitle: "Version " + page.app.version + (page.about && page.about.commit ? " · " + page.about.commit : "")
+    meta: "Version " + page.app.version + (page.about && page.about.commit ? " · " + page.about.commit : "")
     glyph: Model.Glyph.info
+    contentSpacing: Theme.gapLg
 
     KeyValueList {
       Layout.fillWidth: true
@@ -304,9 +368,10 @@ PageFrame {
       ]
       onCopied: function(v) { page.app.toast("Copied") }
     }
+    // footer: quiet pills, 8 px apart
     Flow {
       Layout.fillWidth: true
-      spacing: Style.spacing.md
+      spacing: Theme.buttonGap
       ActionButton { text: "Run setup again"; glyph: Model.Glyph.rocket; onClicked: page.app.nav("setup") }
       ActionButton { text: "Open settings folder"; glyph: Model.Glyph.folderOpen; kind: "ghost"; onClicked: page.app.openPath(page.app.configDir) }
       ActionButton { text: "Keyboard shortcuts"; glyph: Model.Glyph.keyboard; kind: "ghost"; onClicked: page.app.shortcutsOpen = true }
@@ -314,44 +379,30 @@ PageFrame {
   }
 
   // ---------------------------------------------------------------- danger zone
-  BorderSurface {
+  Card {
     Layout.fillWidth: true
-    Layout.topMargin: Style.spacing.xxl
-    radius: Style.cornerRadius
-    color: Util.alpha(Commons.Color.urgent, 0.04)
-    borderSpec: Border.flat(Util.alpha(Commons.Color.urgent, 0.35), Style.normalBorderWidth)
-    implicitHeight: uz.implicitHeight + Style.spacing.panelPadding * 2
-
-    RowLayout {
-      id: uz
-      anchors.fill: parent
-      anchors.margins: Style.spacing.panelPadding
-      spacing: Style.spacing.huge
-      ColumnLayout {
-        Layout.fillWidth: true
-        spacing: Style.spacing.xs
-        AppText { text: "Uninstall iOS Studio"; size: "title"; strong: true }
-        AppText {
-          Layout.fillWidth: true
-          text: "Removes the launcher entry, the ios-studio command and iOS Studio's Hyprland rules, then quits. Your projects, settings and the iOS toolchain stay."
-          tone: "dim"; wrapMode: Text.Wrap; lineHeight: 1.2
-        }
-        ActionButton {
-          Layout.topMargin: Style.spacing.sm
-          text: "Remove the toolchain first…"
-          glyph: Model.Glyph.arrowRight
-          kind: "ghost"
-          onClicked: page.app.nav("toolchain", { action: "remove-all" })
-        }
-      }
+    prominent: true
+    accent: Theme.errorTint
+    title: "Uninstall iOS Studio"
+    subtitle: "Removes the launcher entry, the ios-studio command and iOS Studio's Hyprland rules, then quits. Your projects, settings and the iOS toolchain stay."
+    glyph: Model.Glyph.trash
+    contentSpacing: Theme.gapLg
+    actions: [
       ActionButton {
-        Layout.alignment: Qt.AlignTop
         text: "Uninstall"
         glyph: Model.Glyph.trash
         kind: "danger"
         busy: page.uninstalling
         enabled: !page.uninstalling
         onClicked: page.askUninstall()
+      }
+    ]
+    Flow {
+      Layout.fillWidth: true
+      ActionButton {
+        text: "Remove the toolchain first…"
+        glyph: Model.Glyph.arrowRight
+        onClicked: page.app.nav("toolchain", { action: "remove-all" })
       }
     }
   }

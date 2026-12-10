@@ -63,11 +63,12 @@ uninstall() {
   [[ -f $ICON_PATH ]] && rm -f "$ICON_PATH" && say "removed $ICON_PATH"
   [[ -f $HOOK ]] && rm -f "$HOOK" && say "removed $HOOK"
   remove_legacy
-  # Hyprland blocks iOS Studio added (keybinding, window rule, opacity rule); each is a marked block.
+  # Hyprland blocks iOS Studio added (keybinding, window, opacity and titlebar rules); each is a marked block.
   if [[ -x $REPO/bin/iosstudio-helper ]]; then
     "$REPO/bin/iosstudio-helper" app keybinding --enabled false >/dev/null 2>&1 || true
     "$REPO/bin/iosstudio-helper" app window-rule --mode tile >/dev/null 2>&1 || true
     "$REPO/bin/iosstudio-helper" app opacity --opaque off >/dev/null 2>&1 || true
+    "$REPO/bin/iosstudio-helper" app titlebar --hide off >/dev/null 2>&1 || true
     say "removed iOS Studio's Hyprland keybinding / window rules (if any)"
     # The daily re-sign timer (a systemd user unit) and AI agent registrations point into this folder.
     "$REPO/bin/iosstudio-helper" projects autorenew --disable >/dev/null 2>&1 || true
@@ -152,6 +153,12 @@ if [[ ${1:-} == "--update" && $REPO != "$PLUGINS_DIR"/* ]]; then
 fi
 
 if [[ $REPO == "$PLUGINS_DIR"/* ]]; then
+  # An app folder that is (or links to) a plugin folder would hand over to itself, and the install below would
+  # link Commons/Ui inside the plugin folder.
+  if [[ -e $APP_HOME && $(readlink -f "$APP_HOME") == "$PLUGINS_DIR"/* ]]; then
+    echo "$APP_HOME points into the Omarchy plugin folder. Move it aside, then install again." >&2
+    exit 1
+  fi
   if [[ ${1:-} == "--update" ]]; then
     update_from_plugin
     set --   # then install / repair from the updated app folder
@@ -173,7 +180,13 @@ echo "Installing iOS Studio"
 [[ -d $OMARCHY_PATH/shell/Commons && -d $OMARCHY_PATH/shell/Ui ]] || { echo "Omarchy shell not found at $OMARCHY_PATH/shell" >&2; exit 1; }
 command -v qs >/dev/null 2>&1 || { echo "Quickshell (qs) not found" >&2; exit 1; }
 
-# 1. Omarchy UI kit
+# 1. Omarchy UI kit. Never inside the plugin folder: Omarchy refuses a plugin with any symlink in it (4.6's
+#    omarchy-plugin-validate), and the next `omarchy plugin update` would fail. The plugin folder installs by copying
+#    itself to $APP_HOME above, so getting here from it means that hand-over didn't happen.
+if [[ $REPO == "$PLUGINS_DIR"/* ]]; then
+  echo "iOS Studio can't be installed inside the Omarchy plugin folder ($REPO)." >&2
+  exit 1
+fi
 ln -sfn "$OMARCHY_PATH/shell/Commons" "$REPO/Commons"
 ln -sfn "$OMARCHY_PATH/shell/Ui" "$REPO/Ui"
 say "linked Commons/ and Ui/ from $OMARCHY_PATH/shell"
@@ -249,21 +262,29 @@ if command -v hyprctl >/dev/null 2>&1; then
   "$REPO/bin/iosstudio-helper" app migrate >/dev/null 2>&1 || say "couldn't update iOS Studio's older Hyprland rules; re-apply them in Settings"
 fi
 
-# 8. solid window (Omarchy makes windows slightly see-through by default, which hurts
-#    readability). Skipped when you turned "Opaque window" off in Settings.
+# 8. solid window: Omarchy can make windows see-through (Window Transparency › Glassy, the transparency key, or the
+#    default-opacity tag on Omarchy 4.0), which makes text harder to read. This keeps iOS Studio solid then.
+#    Skipped when you turned "Keep the window solid" off in Settings.
 settings="$HOME/.config/ios-studio/settings.json"
 opt_out=0
 if [[ -f $settings ]] && command -v jq >/dev/null 2>&1; then
-  [[ $(jq -r '.opaqueWindow // true' "$settings" 2>/dev/null) == "false" ]] && opt_out=1
+  # (not `.opaqueWindow // true`: jq's // also replaces false, so the opt-out was never seen)
+  [[ $(jq -r '.opaqueWindow == false' "$settings" 2>/dev/null) == "true" ]] && opt_out=1
 fi
 if (( opt_out )); then
-  say "left the window see-through (Opaque window is off in Settings)"
+  say "left the window to Omarchy's transparency (Keep the window solid is off in Settings)"
 elif command -v hyprctl >/dev/null 2>&1; then
   if "$REPO/bin/iosstudio-helper" app opacity --opaque on >/dev/null 2>&1; then
-    say "made the iOS Studio window opaque (Settings → Opaque window)"
+    say "kept the iOS Studio window solid (Settings › Keep the window solid)"
   else
-    say "couldn't add the opaque window rule; you can turn it on in Settings"
+    say "couldn't add the solid window rule; you can turn it on in Settings"
   fi
+fi
+
+# 9. no second header: Omarchy 4.6 puts a titlebar on floating windows, over iOS Studio's own header. The rule
+#    only applies where Omarchy's titlebars are loaded, so older Omarchy versions skip it.
+if command -v hyprctl >/dev/null 2>&1; then
+  "$REPO/bin/iosstudio-helper" app titlebar --hide on >/dev/null 2>&1 || say "couldn't add the titlebar rule"
 fi
 
 refresh_icons

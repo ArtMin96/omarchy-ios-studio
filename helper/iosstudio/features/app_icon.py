@@ -42,7 +42,7 @@ import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from iosstudio.core import appdirs, fileio, output, subproc, xtool_yml
+from iosstudio.core import appdirs, desktop, fileio, output, subproc, xtool_yml
 from iosstudio.core.output import HelperError, fix
 
 SIZE = 1024
@@ -536,30 +536,14 @@ def cmd_icon(flags: dict) -> int:
 
 # ================================================================ file picker
 
-def picker_argv(title: str, start: str, tool: str) -> list[str]:
-    pats = " ".join(f"*.{e} *.{e.upper()}" for e in IMAGE_EXTS)
-    if tool == "zenity":
-        return [tool, "--file-selection", f"--title={title}", f"--filename={start.rstrip('/')}/",
-                f"--file-filter=Images | {pats}", "--file-filter=All files | *"]
-    return [tool, "--getopenfilename", start, f"{pats}|Images", "--title", title]
-
-
 def cmd_pick_file(flags: dict) -> int:
-    """Native file chooser (zenity/kdialog) for a picture. {"path": str|None} (None = cancelled)."""
+    """The desktop's file chooser (portal, zenity, kdialog) for a picture. {"path": str|None} (None = cancelled)."""
     pictures = appdirs.HOME / "Pictures"
     start = os.path.expanduser(str(flags.get("start") if isinstance(flags.get("start"), str) else
                                    (pictures if pictures.is_dir() else appdirs.HOME)))
     title = str(flags.get("title")) if isinstance(flags.get("title"), str) else "Choose a picture"
-    tool = next((t for t in ("zenity", "kdialog") if subproc.which(t)), None)
-    if not tool:
-        raise HelperError("no-picker", "No file chooser is installed. Type the picture's path instead.")
-    try:
-        r = subprocess.run(picker_argv(title, start, tool), capture_output=True, text=True, timeout=600,
-                           stdin=subprocess.DEVNULL)
-    except (subprocess.TimeoutExpired, OSError):
-        return output.ok({"path": None})
-    path = r.stdout.strip() if r.returncode == 0 else ""
-    return output.ok({"path": path or None})
+    path, _ = desktop.choose(title, start, extensions=IMAGE_EXTS, what="file")
+    return output.ok({"path": path})
 
 
 # ================================================================ demo mode

@@ -589,9 +589,17 @@ Item {
                  function(e) { if (onFail) onFail(e); else app.toastError(e) })
   }
 
-  function pickFolder(start, onDone) {
+  function pickFolder(start, onDone, onError) {
     app.cli.call(["projects", "pick-folder"].concat(start ? ["--start", start] : []), "", onDone,
-                 function(e) { app.toast(Model.errorMessage(e), "warn") }, { timeout: 600000 })
+                 function(e) {
+                   if (typeof onError === "function") onError(e)
+                   // No chooser on this desktop: the error's fix deep-links where to type the path instead.
+                   var fix = e && e.fix && e.fix.label && (e.fix.page || e.fix.url) ? e.fix : null
+                   app.toast(Model.errorMessage(e), "warn", fix ? { action: { text: fix.label, onClick: function() {
+                     if (fix.url) Qt.openUrlExternally(fix.url)
+                     else app.nav(fix.page, fix)
+                   } } } : undefined)
+                 }, { timeout: 600000 })
   }
 
   function remove(p) {
