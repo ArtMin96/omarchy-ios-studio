@@ -5,11 +5,13 @@ import qs.Commons as Commons
 // Compact segmented control (filters and sort in toolbars): one track, a highlight that slides to the
 // chosen option. For forms prefer qs.Ui ButtonGroup.
 //   ButtonGroupLite { options: [{value: "", label: "All"}, {value: "error", label: "Errors"}]; value: v; onPicked: function(v) { … } }
-// An option may also carry `glyph` and `color` (its own hue for the highlight and glyph).
+// An option may also carry `glyph` and `color` (its own hue for the highlight and glyph). 28 px tall (`compact`
+// 24), like the buttons. Tab focuses it (accent ring); ←/→ (h/l) pick the neighbour.
 Rectangle {
   id: root
   property var options: []
   property string value: ""
+  property bool compact: false
   signal picked(string value)
 
   readonly property int pad: Style.space(3)
@@ -21,7 +23,25 @@ Rectangle {
   readonly property color _selColor: selectedIndex >= 0 && options[selectedIndex] && options[selectedIndex].color ? options[selectedIndex].color : Commons.Color.accent
 
   implicitWidth: row.implicitWidth + pad * 2
-  implicitHeight: Math.max(Theme.controlHeight, row.implicitHeight + pad * 2)
+  implicitHeight: compact ? Theme.controlHeightCompact : Theme.controlHeight
+  activeFocusOnTab: true
+  Keys.onPressed: function(event) {
+    const step = event.key === Qt.Key_Left || event.text === "h" ? -1 : (event.key === Qt.Key_Right || event.text === "l" ? 1 : 0)
+    if (step === 0 || options.length === 0) return
+    const i = Math.max(0, Math.min(options.length - 1, (selectedIndex < 0 ? 0 : selectedIndex) + step))
+    if (i !== selectedIndex) picked(options[i].value)
+    event.accepted = true
+  }
+
+  Rectangle {   // focus ring
+    anchors.fill: parent
+    anchors.margins: -Style.space(3)
+    radius: height / 2
+    color: "transparent"
+    border.width: Style.space(2)
+    border.color: Util.alpha(Commons.Color.accent, 0.22)
+    visible: root.activeFocus
+  }
   radius: height / 2
   color: Theme.trackSubtle
   border.width: Style.normalBorderWidth
@@ -59,14 +79,20 @@ Rectangle {
         required property var modelData
         required property int index
         readonly property bool sel: root.selectedIndex === index
-        implicitWidth: content.implicitWidth + Style.spacing.xl * 2
-        implicitHeight: content.implicitHeight + Style.spacing.xs * 2
+        implicitWidth: content.implicitWidth + (root.compact ? Theme.controlPadXCompact : Theme.controlPadX) * 2
+        implicitHeight: content.implicitHeight
         height: row.height
         width: implicitWidth
+        Rectangle {
+          anchors.fill: parent
+          radius: height / 2
+          color: h.hovered && !cell.sel ? Theme.hoverWash : "transparent"
+          Behavior on color { ColorAnimation { duration: Theme.dur(120) } }
+        }
         Row {
           id: content
           anchors.centerIn: parent
-          spacing: Style.space(5)
+          spacing: Theme.iconGap
           Icon {
             visible: !!cell.modelData.glyph
             anchors.verticalCenter: parent.verticalCenter

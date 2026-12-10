@@ -34,12 +34,12 @@ Item {
     id: col
     anchors.centerIn: parent
     width: Math.min(parent.width - Style.spacing.huge * 2, Style.space(440))
-    spacing: Style.spacing.lg
+    spacing: Theme.gapMd
 
     IconBadge {
       visible: root.glyph !== ""
       Layout.alignment: Qt.AlignHCenter
-      Layout.bottomMargin: Style.spacing.sm
+      Layout.bottomMargin: Theme.gapXs
       size: root.compact ? Style.space(48) : Style.space(64)
       glyph: root.glyph
       tint: root.level !== "" ? Theme.levelColor(root.level) : Commons.Color.foreground
@@ -67,9 +67,9 @@ Item {
     }
     Row {
       Layout.alignment: Qt.AlignHCenter
-      Layout.topMargin: Style.spacing.md
+      Layout.topMargin: Theme.gapSm
       visible: root.actionText !== "" || root.secondaryText !== ""
-      spacing: Style.spacing.md
+      spacing: Theme.buttonGap
       ActionButton { visible: root.actionText !== ""; text: root.actionText; glyph: root.actionGlyph; kind: root.actionKind; onClicked: root.action() }
       ActionButton { visible: root.secondaryText !== ""; text: root.secondaryText; glyph: root.secondaryGlyph; kind: "ghost"; onClicked: root.secondary() }
     }

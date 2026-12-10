@@ -44,7 +44,7 @@ Rectangle {
   readonly property color _label: _solid ? Theme.onColor(_tint) : (_danger ? Commons.Color.urgent : _fg)
 
   implicitHeight: compact ? Theme.controlHeightCompact : Theme.controlHeight
-  implicitWidth: row.implicitWidth + (compact ? Style.space(20) : Style.space(26))
+  implicitWidth: row.implicitWidth + (compact ? Theme.controlPadXCompact : Theme.controlPadX) * 2
   // In a RowLayout next to a filling text, never squeezed below its label (the text wraps instead).
   Layout.minimumWidth: root.implicitWidth
   radius: height / 2
@@ -65,7 +65,7 @@ Rectangle {
   Row {
     id: row
     anchors.centerIn: parent
-    spacing: Style.space(6)
+    spacing: Theme.iconGap
     Icon {
       visible: root.busy || root.glyph !== ""
       anchors.verticalCenter: parent.verticalCenter

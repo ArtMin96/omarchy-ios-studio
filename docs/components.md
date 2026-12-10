@@ -260,7 +260,7 @@ calm motion, and colour used sparingly.
 - **Geometry.** Surfaces (cards, tiles, log boxes) use `Theme.radius`, which stays rounded (8 px) when Hyprland's
   rounding is 0. Nested things (rows, fields, tab hovers) use `Theme.radiusSmall`; sheets, dialogs and toasts
   `Theme.radiusLarge`. Buttons, pills, chips, badges, meters and segmented controls are pills (`radius:
-  height / 2`). Give every `ToggleSwitch` `rounded: true` (the kit only rounds it when Hyprland rounding is on).
+  height / 2`). Switches are `AppSwitch` (the kit `ToggleSwitch` is square when Hyprland rounding is off).
 - **Depth.** No shadows. A surface is `Theme.surface` (fg at 0.035) with a `Theme.hairline` border (0.08); hover
   lifts it to `Theme.surfaceHover` (0.06) and lights the border in the item's own hue (`Theme.hotBorder(c)`, 0.45).
   Text alphas: primary 1, `Theme.dim` 0.62, `Theme.faint` 0.42. Disabled is opacity 0.45.
@@ -278,6 +278,16 @@ calm motion, and colour used sparingly.
   tiles), `durHover` 140 (colours), `durBase` 180 (borders, reveals, chevrons), `durSlide` 220 (sliding
   highlights, with `easing.type: Easing.Bezier; easing.bezierCurve: Theme.ease`), `durEnter` 200 (a page
   fades in and rises 6 px). `Theme.dur(ms)` for anything else.
+- **Spacing.** One scale: `Theme.gapXxs` 2, `gapXs` 4 (icon buttons side by side, label → control), `gapSm` 6
+  (icon → text in buttons, pills, tabs; = `iconGap`), `gapMd` 8 (buttons in a row; = `buttonGap`), `gapLg` 12
+  (row glyph → text, stacked rows), `gapXl` 16 (card padding, sections in a card), `gapXxl` 24. Text insets
+  in controls `controlPadX` 12 / `controlPadXCompact` 10; list rows `rowHeight` 44 and `rowPadX` 12; sheets and
+  dialogs `sheetPadding` 20. A row of buttons is `spacing: Theme.buttonGap`; don't add a Layout margin inside a
+  Card on top of its padding.
+- **Form controls.** Use the themed wrappers, not the kit controls: `AppSwitch` (for `ToggleSwitch`),
+  `AppTextField` (for `TextField`), `AppSelect` (for `Dropdown`), `AppNumberField` (for `NumberField`),
+  `AppCheckbox`, `ButtonGroupLite` (segmented) and `FilterField`. They share the button height (28, `compact`
+  24), rounded wells or pills, hover and disabled (0.45) states and an accent focus ring.
 - **Sizes.** `Theme.controlHeight` 28 / `controlHeightCompact` 24 (buttons, segmented, icon buttons),
   `badgeSize` 28 / `heroBadgeSize` 40 (IconBadge), `cardPadding` 16, `tilePadding` 12, `pageGap` 16 (between page
   sections), `gridGap` 10 (between tiles).
@@ -299,6 +309,7 @@ calm motion, and colour used sparingly.
 | `Theme.hue(names, fallback)`, `Theme.named` | First readable named colour from colors.toml (`Model.pickNamedHue`), else `fallback` (accent) |
 | `Theme.blue`, `cyan`, `magenta`, `yellow`, `orange`; `hueDevice`, `hueAccount`, `hueProjects`, `hueLogs`, `hueToolchain` | Category hues for icon badges and charts |
 | `Theme.radius`, `radiusSmall`, `radiusLarge` | Surfaces; nested rows/fields/tabs; sheets, dialogs, toasts |
+| `Theme.gapXxs` … `gapXxl`, `iconGap`, `buttonGap`, `controlPadX`, `controlPadXCompact`, `rowHeight`, `rowPadX`, `sheetPadding` | Spacing (see Design language) |
 | `Theme.controlHeight`, `controlHeightCompact`, `badgeSize`, `heroBadgeSize`, `cardPadding`, `tilePadding`, `pageGap`, `gridGap` | Sizes |
 | `Theme.dur(ms)`, `durPress`, `durHover`, `durBase`, `durSlide`, `durEnter`, `ease`, `pressScale`, `pressScaleTile` | Motion (reduce-motion aware) |
 | `Theme.scrim`, `Theme.isDark` | |
@@ -527,13 +538,38 @@ PageTabs { Layout.fillWidth: true; tabs: [{key: "live", label: "Live"}, {key: "c
 
 ## ButtonGroupLite
 
-Compact segmented filter, 28 px pill track with a highlight that slides to the chosen option:
+Compact segmented filter, 28 px (`compact` 24) pill track, focusable (←/→ pick), with a highlight that slides to the chosen option:
 `options: [{value, label, glyph?, color?}]` (`color` tints that option's highlight and glyph), `value`;
 `picked(value)`. (For forms, `qs.Ui` `ButtonGroup` also works.)
 
+## Form controls: AppSwitch, AppTextField, AppSelect, AppNumberField, AppCheckbox
+
+Themed drop-ins for the kit controls (`qs.Ui` `ToggleSwitch`, `TextField`, `Dropdown`, `NumberField`), which are
+square when Hyprland rounding is 0. Each is 28 px tall (`compact: true`: 24), has hover, focus (an accent
+ring) and disabled states, and keeps the kit control's API, so switching is a rename.
+
+- **AppSwitch**: `checked`, `busy` (swallows clicks), `interactive`, `hasCursor`, `compact`; `toggled()`,
+  `hovered(bool)`. A pill track (accent when on) with a round knob that slides. Space/Enter toggles when focused.
+  `rounded`, `cursorRing` (false) and `cursorPad` (0) remain for old call sites: drop the
+  `Layout.leftMargin: cursorRing ? -cursorPad : 0` workaround when you switch.
+- **AppTextField**: everything `qs.Ui TextField` has (`text`, `placeholderText`, `password`, `revealed`,
+  `trailingPadding`, `accepted()`, validators…) plus `compact`, `error` (urgent border) and `leadingInset` /
+  `trailingInset` (room for an icon drawn over it). `verticalPadding` no longer changes the height.
+- **AppSelect**: `options` (strings or `{value, label, glyph?}`), `value`, `label` + `showLabel`, `placeholder`,
+  `compact`, `hasCursor`, `rowHeight`, `popupRowHeight`; `changed(value)`, `hovered(bool)`; `open()`, `close()`,
+  `toggle()`, `popupOpen`. The popup is a rounded panel; the chosen row is accent-tinted with a check.
+- **AppNumberField**: `value`, `from`, `to`, `stepSize`, `label`, `fieldWidth`, `compact`, `field`; `modified(int)`.
+  − and + buttons around the field; ↑/↓ step.
+- **AppCheckbox**: `checked`, `text`, `compact`, `hasCursor`; `toggled()`. The whole row is the hit target.
+```qml
+SettingRow { title: "Notifications"; AppSwitch { checked: s.notify; onToggled: app.setSetting("notifications", !checked) } }
+AppTextField { Layout.fillWidth: true; placeholderText: "Apple ID email"; onAccepted: sheet.submit() }
+AppSelect { Layout.preferredWidth: Style.space(220); showLabel: false; options: page.devices; value: v; onChanged: function(v) { … } }
+```
+
 ## FilterField
 
-A rounded well (fg 0.04, hairline, accent border while typing). `text`, `placeholder`, `field` (the TextField), `editing`; `focusField()`, `clear()`; signals
+An `AppTextField` with a magnifier and a clear button (28 px; `compact` 24). `text`, `placeholder`, `field` (the AppTextField), `editing`, `compact`; `focusField()`, `clear()`; signals
 `accepted(text)`, `cleared()`. Esc clears, and a second Esc hands focus back to the page.
 ```qml
 FilterField { id: search; placeholder: "Filter apps" }

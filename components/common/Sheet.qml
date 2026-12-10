@@ -14,7 +14,7 @@ import "../../lib/Model.js" as Model
 //   Sheet {
 //     id: signIn
 //     title: "Sign in to Apple ID"; subtitle: "Your password goes straight to Apple."; glyph: Model.Glyph.apple
-//     TextField { Layout.fillWidth: true; placeholderText: "Apple ID email" }      // body (ColumnLayout)
+//     AppTextField { Layout.fillWidth: true; placeholderText: "Apple ID email" }      // body (ColumnLayout)
 //     footer: [
 //       ActionButton { text: "Cancel"; kind: "ghost"; onClicked: signIn.close() },
 //       ActionButton { text: "Sign in"; kind: "primary"; onClicked: … }
@@ -92,22 +92,22 @@ Item {
       radius: Theme.radiusLarge
       color: Commons.Color.popups.background
       borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.accent, Style.normalBorderWidth)
-      implicitHeight: layout.implicitHeight + Style.spacing.panelPadding * 2
+      implicitHeight: layout.implicitHeight + Theme.sheetPadding * 2
       MouseArea { anchors.fill: parent; onWheel: function(wheel) { wheel.accepted = true } }   // swallow clicks and wheels
 
       ColumnLayout {
         id: layout
         anchors.fill: parent
-        anchors.margins: Style.spacing.panelPadding
-        spacing: Style.spacing.xxl
+        anchors.margins: Theme.sheetPadding
+        spacing: Theme.gapXl
 
         RowLayout {
           Layout.fillWidth: true
-          spacing: Style.spacing.xxl
+          spacing: Theme.gapLg
           IconBadge { visible: root.glyph !== ""; glyph: root.glyph; size: Theme.heroBadgeSize; tint: Commons.Color.accent; bordered: true; Layout.alignment: Qt.AlignTop }
           ColumnLayout {
             Layout.fillWidth: true
-            spacing: Style.spacing.xs
+            spacing: Theme.gapXs
             AppText { Layout.fillWidth: true; text: root.title; size: "heading"; strong: true; wrapMode: Text.Wrap }
             AppText { Layout.fillWidth: true; visible: root.subtitle !== ""; text: root.subtitle; tone: "dim"; wrapMode: Text.Wrap }
           }
@@ -125,14 +125,14 @@ Item {
           clip: true
           boundsBehavior: Flickable.StopAtBounds
           ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
-          ColumnLayout { id: body; width: parent.width; spacing: Style.spacing.xl }
+          ColumnLayout { id: body; width: parent.width; spacing: Theme.gapLg }
         }
 
         RowLayout {
           Layout.fillWidth: true
           visible: footerRow.children.length > 0
           Item { Layout.fillWidth: true }
-          Row { id: footerRow; spacing: Style.spacing.md }
+          Row { id: footerRow; spacing: Theme.buttonGap }
         }
       }
     }

@@ -93,7 +93,7 @@ Item {
     id: card
     anchors.centerIn: parent
     width: Math.min(parent.width - Style.spacing.huge * 4, Style.space(420))
-    implicitHeight: col.implicitHeight + Style.spacing.panelPadding * 2
+    implicitHeight: col.implicitHeight + Theme.sheetPadding * 2
     height: implicitHeight
     radius: Theme.radiusLarge
     color: Commons.Color.popups.background
@@ -104,23 +104,23 @@ Item {
     ColumnLayout {
       id: col
       anchors.fill: parent
-      anchors.margins: Style.spacing.panelPadding
-      spacing: Style.spacing.xl
+      anchors.margins: Theme.sheetPadding
+      spacing: Theme.gapXl
 
       RowLayout {
-        spacing: Style.spacing.xxl
+        spacing: Theme.gapLg
         Layout.fillWidth: true
         IconBadge { glyph: root.glyph; size: Theme.heroBadgeSize; tint: root.destructive ? Theme.errorTint : Commons.Color.accent; glyphColor: root.destructive ? Commons.Color.urgent : Commons.Color.accent; bordered: true; Layout.alignment: Qt.AlignTop }
         ColumnLayout {
           Layout.fillWidth: true
-          spacing: Style.spacing.md
+          spacing: Theme.gapXs
           AppText { Layout.fillWidth: true; text: root.title; size: "heading"; strong: true; wrapMode: Text.Wrap }
           AppText { Layout.fillWidth: true; visible: root.message !== ""; text: root.message; tone: "dim"; wrapMode: Text.Wrap; lineHeight: 1.25 }
         }
       }
       RowLayout {
         Layout.fillWidth: true
-        Layout.topMargin: Style.spacing.md
+        spacing: Theme.buttonGap
         Item { Layout.fillWidth: true }
         ActionButton {
           text: root.cancelText; kind: "ghost"

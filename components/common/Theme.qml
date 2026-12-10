@@ -51,7 +51,23 @@ QtObject {
   readonly property int radiusSmall: Math.max(Style.space(4), radius - Style.space(3))            // nested: rows, fields, tabs
   readonly property int radiusLarge: radius + Style.space(4)                                      // sheets, dialogs, toasts
 
-  // ---------------------------------------------------------------- sizes
+  // ---------------------------------------------------------------- spacing
+  // One scale for every gap in the app. Named uses on the right; reach for these before Style.spacing.*.
+  readonly property int gapXxs: Style.space(2)
+  readonly property int gapXs: Style.space(4)     // icon buttons side by side, label → control
+  readonly property int gapSm: Style.space(6)     // icon → text inside buttons, pills, chips, tabs
+  readonly property int gapMd: Style.space(8)     // buttons in a row, card header items, title → subtitle blocks
+  readonly property int gapLg: Style.space(12)    // row glyph → text, stacked rows in a card
+  readonly property int gapXl: Style.space(16)    // card padding, sections inside a card
+  readonly property int gapXxl: Style.space(24)   // between unrelated blocks
+  readonly property int iconGap: gapSm
+  readonly property int buttonGap: gapMd
+  readonly property int controlPadX: Style.space(12)        // text inset in buttons, fields, selects
+  readonly property int controlPadXCompact: Style.space(10)
+  readonly property int rowHeight: Style.space(44)          // ListRow minimum
+  readonly property int rowPadX: Style.space(12)            // ListRow / QuietNote inset (the wash bleeds this far)
+  readonly property int sheetPadding: Style.space(20)       // Sheet, ConfirmHost, ShortcutSheet
+
   readonly property int controlHeight: Style.space(28)
   readonly property int controlHeightCompact: Style.space(24)
   readonly property int badgeSize: Style.space(28)        // IconBadge in rows and card headers

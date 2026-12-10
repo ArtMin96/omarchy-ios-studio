@@ -23,8 +23,8 @@ Rectangle {
   color: hot ? Theme.surfaceHover : Theme.surface
   border.width: Style.normalBorderWidth
   border.color: hot ? Theme.hotBorder(tint) : Theme.hairline
-  implicitHeight: Style.space(36)
-  implicitWidth: row.implicitWidth + Style.space(22)
+  implicitHeight: Theme.controlHeight + Theme.gapMd
+  implicitWidth: row.implicitWidth + Theme.tilePadding + Theme.gapMd
   scale: tap.pressed ? 0.99 : 1
   opacity: enabled ? 1 : 0.45
   Behavior on color { ColorAnimation { duration: Theme.durHover } }
@@ -35,8 +35,8 @@ Rectangle {
     id: row
     anchors.fill: parent
     anchors.leftMargin: Theme.tilePadding
-    anchors.rightMargin: Style.space(10)
-    spacing: Style.space(7)
+    anchors.rightMargin: Theme.gapMd
+    spacing: Theme.gapMd
     Icon { visible: root.glyph !== ""; glyph: root.glyph; color: root.tint; size: Style.font.icon }
     AppText { Layout.fillWidth: true; text: root.label; size: "small"; tone: root.hot ? "primary" : "dim"; elide: Text.ElideRight }
     AppText { visible: root.hint !== ""; text: root.hint; size: "caption"; tone: root.hot ? "dim" : "faint"; elide: Text.ElideRight; Layout.maximumWidth: root.width * 0.45 }

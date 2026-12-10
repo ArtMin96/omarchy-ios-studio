@@ -25,7 +25,7 @@ Item {
   BorderSurface {
     anchors.centerIn: parent
     width: Math.min(parent.width - Style.spacing.huge * 4, Style.space(620))
-    height: col.implicitHeight + Style.spacing.panelPadding * 2
+    height: col.implicitHeight + Theme.sheetPadding * 2
     radius: Theme.radiusLarge
     color: Commons.Color.popups.background
     borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.accent, Style.normalBorderWidth)
@@ -34,8 +34,8 @@ Item {
     ColumnLayout {
       id: col
       anchors.fill: parent
-      anchors.margins: Style.spacing.panelPadding
-      spacing: Style.spacing.xxl
+      anchors.margins: Theme.sheetPadding
+      spacing: Theme.gapXl
 
       RowLayout {
         spacing: Style.spacing.lg

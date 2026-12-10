@@ -28,7 +28,7 @@ Rectangle {
 
   signal clicked()
 
-  readonly property int pad: compact ? Style.space(10) : Theme.tilePadding
+  readonly property int pad: compact ? Theme.controlPadXCompact : Theme.tilePadding
 
   radius: Theme.radius
   color: hot ? Theme.surfaceHover : Theme.surface
@@ -46,11 +46,11 @@ Rectangle {
     x: root.pad
     y: root.pad
     width: root.width - root.pad * 2
-    spacing: Style.space(3)
+    spacing: Theme.gapXs
 
     RowLayout {
       Layout.fillWidth: true
-      spacing: Style.space(6)
+      spacing: Theme.iconGap
       Icon { visible: root.glyph !== ""; glyph: root.glyph; color: root.tint; size: Style.font.bodySmall }
       AppText { Layout.fillWidth: true; text: root.label; size: "caption"; tone: "dim"; elide: Text.ElideRight }
       Icon {
@@ -64,7 +64,7 @@ Rectangle {
     }
     RowLayout {
       Layout.fillWidth: true
-      spacing: Style.space(4)
+      spacing: Theme.gapXs
       AppText {
         Layout.fillWidth: root.unit === ""
         text: root.value
@@ -80,13 +80,13 @@ Rectangle {
     AppText { Layout.fillWidth: true; visible: root.sub !== ""; text: root.sub; size: "caption"; tone: "dim"; elide: Text.ElideRight }
     ProgressTrack {
       Layout.fillWidth: true
-      Layout.topMargin: Style.space(5)
+      Layout.topMargin: Theme.gapXs
       visible: root.meter >= 0
       value: Math.max(0, root.meter)
       marker: root.marker
       color: root.tint
     }
-    ColumnLayout { id: extraCol; Layout.fillWidth: true; visible: children.length > 0; spacing: Style.space(6) }
+    ColumnLayout { id: extraCol; Layout.fillWidth: true; visible: children.length > 0; spacing: Theme.gapSm }
   }
 
   HoverHandler { id: hover; enabled: root.clickable; cursorShape: Qt.PointingHandCursor }

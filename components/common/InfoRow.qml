@@ -27,14 +27,14 @@ Item {
 
   RowLayout {
     anchors.fill: parent
-    spacing: Style.spacing.lg
+    spacing: Theme.gapMd
 
     RowLayout {
       // fixed width: a long value must not squeeze the label column, or values stop lining up
       Layout.preferredWidth: root.labelWidth
       Layout.minimumWidth: root.labelWidth
       Layout.maximumWidth: root.labelWidth
-      spacing: Style.spacing.md
+      spacing: Theme.iconGap
       Icon { visible: root.glyph !== ""; glyph: root.glyph; color: Theme.faint; size: Style.font.bodySmall }
       AppText { Layout.fillWidth: true; text: root.label; tone: "dim"; elide: Text.ElideRight }
     }
@@ -51,7 +51,7 @@ Item {
       tone: root.level !== "" && root.level !== "info" ? root.level : (root.value === "" ? "faint" : "primary")
       elide: Text.ElideMiddle
     }
-    Row { id: trail; spacing: Style.spacing.xs }
+    Row { id: trail; spacing: Theme.gapXs }
     IconButton {
       id: copyBtn
       visible: root.copyable && root.value !== ""

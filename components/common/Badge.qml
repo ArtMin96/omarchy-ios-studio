@@ -16,8 +16,8 @@ Rectangle {
   property color tint: level === "info" && text !== "" ? Commons.Color.accent : Theme.levelColor(Model.level(level))
 
   readonly property int dot: Style.space(6)
-  implicitWidth: text === "" ? dot : Math.max(label.implicitWidth + Style.spacing.md * 2, implicitHeight)
-  implicitHeight: text === "" ? dot : Math.round(label.implicitHeight + Style.space(4))
+  implicitWidth: text === "" ? dot : Math.max(label.implicitWidth + Theme.gapSm * 2, implicitHeight)
+  implicitHeight: text === "" ? dot : Math.round(label.implicitHeight + Theme.gapXs)
   radius: height / 2
   color: quiet ? (text === "" ? Theme.faint : Util.alpha(Commons.Color.foreground, 0.07))
                : (text === "" ? tint : Util.alpha(tint, 0.2))

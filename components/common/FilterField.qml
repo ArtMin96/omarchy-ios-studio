@@ -5,7 +5,7 @@ import qs.Commons as Commons
 import qs.Ui
 import "../../lib/Model.js" as Model
 
-// Filter box (a rounded well) with a magnifier and a clear button. Esc clears, then gives
+// Filter box (an AppTextField well, 28 px; `compact` 24) with a magnifier and a clear button. Esc clears, then gives
 // focus back to the page (the global `/` key calls `focusField()`).
 //   FilterField { id: search; placeholder: "Filter apps"; onTextChanged: list.filter = text }
 //   function focusSearch() { search.focusField() }      // page hook for `/`
@@ -15,6 +15,7 @@ Item {
   property string placeholder: "Search"
   property alias field: input
   readonly property bool editing: input.activeFocus
+  property bool compact: false
 
   signal accepted(string text)
   signal cleared()
@@ -25,21 +26,14 @@ Item {
   implicitWidth: Style.space(260)
   implicitHeight: input.implicitHeight
 
-  TextField {
+  AppTextField {
     id: input
     anchors.fill: parent
+    compact: root.compact
     placeholderText: root.placeholder
-    leftPadding: Style.spacing.controlPaddingX + Style.font.icon + Style.spacing.md
-    rightPadding: Style.spacing.controlPaddingX + (input.text !== "" ? Style.font.icon + Style.spacing.md : 0)
+    leadingInset: Style.font.icon + Theme.iconGap
+    trailingInset: input.text !== "" ? Style.font.icon + Theme.iconGap : 0
     onAccepted: root.accepted(input.text)
-    // A rounded quiet well instead of the kit's control box: accent border while typing.
-    background: Rectangle {
-      radius: Theme.radiusSmall
-      color: input.activeFocus ? Util.alpha(Commons.Color.foreground, 0.05) : (input.hovered ? Theme.surfaceHover : Theme.trackSubtle)
-      border.width: Style.normalBorderWidth
-      border.color: input.activeFocus ? Util.alpha(Commons.Color.accent, 0.5) : (input.hovered ? Theme.hairlineHot : Theme.hairline)
-      Behavior on border.color { ColorAnimation { duration: Theme.durHover } }
-    }
     Keys.onEscapePressed: function(event) {
       if (input.text !== "") { root.clear(); event.accepted = true }
       else { input.focus = false; event.accepted = false }
@@ -47,19 +41,21 @@ Item {
   }
   Icon {
     anchors.left: parent.left
-    anchors.leftMargin: Style.spacing.controlPaddingX
+    anchors.leftMargin: input.horizontalPadding
     anchors.verticalCenter: parent.verticalCenter
+    width: Style.font.icon
     glyph: Model.Glyph.search
-    size: Style.font.icon
+    size: root.compact ? Style.font.bodySmall : Style.font.icon
     color: input.activeFocus ? Commons.Color.accent : Theme.faint
   }
   Icon {
     visible: input.text !== ""
     anchors.right: parent.right
-    anchors.rightMargin: Style.spacing.controlPaddingX
+    anchors.rightMargin: input.horizontalPadding
     anchors.verticalCenter: parent.verticalCenter
+    width: Style.font.icon
     glyph: Model.Glyph.close
-    size: Style.font.icon
+    size: root.compact ? Style.font.bodySmall : Style.font.icon
     color: clearHover.hovered ? Commons.Color.foreground : Theme.faint
     HoverHandler { id: clearHover; cursorShape: Qt.PointingHandCursor }
     TapHandler { onTapped: root.clear() }

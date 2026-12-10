@@ -25,7 +25,7 @@ Item {
   RowLayout {
     id: outer
     anchors.fill: parent
-    spacing: Style.spacing.xxl
+    spacing: Theme.gapLg
 
     IconBadge {
       visible: root.glyph !== ""
@@ -38,21 +38,21 @@ Item {
 
     ColumnLayout {
       Layout.fillWidth: true
-      spacing: Style.spacing.xs
+      spacing: Theme.gapXs
       RowLayout {
         Layout.fillWidth: true
-        spacing: Style.spacing.lg
+        spacing: Theme.gapMd
         AppText {
           text: root.title
           size: "display"
           strong: true
         }
-        Item { id: statusSlot; implicitWidth: childrenRect.width; implicitHeight: childrenRect.height; Layout.alignment: Qt.AlignVCenter; Layout.leftMargin: Style.spacing.sm; visible: children.length > 0 }
+        Item { id: statusSlot; implicitWidth: childrenRect.width; implicitHeight: childrenRect.height; Layout.alignment: Qt.AlignVCenter; Layout.leftMargin: Theme.gapXs; visible: children.length > 0 }
         Item { Layout.fillWidth: true }
         // A RowLayout (not a Row) so mixed actions (text, icon and labelled buttons) share one centre line.
         RowLayout {
           id: actionsRow
-          spacing: Style.spacing.md
+          spacing: Theme.buttonGap
           Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
         }
       }

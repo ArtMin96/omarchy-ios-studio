@@ -56,7 +56,12 @@ APIs: [docs/components.md](../../docs/components.md). Wiring: [docs/development.
   or `Theme.*` (`Theme.levelColor(level)` for ok/warn/error/info/busy). No hard-coded pixels, ms or hex colours.
 - Radii: `Theme.radius` (surfaces), `Theme.radiusSmall` (nested rows, fields, tab hovers), `Theme.radiusLarge`
   (sheets, dialogs); pills (`height / 2`) for buttons, chips, badges, meters. Never `Style.cornerRadius` (0 when
-  Hyprland rounding is off). `rounded: true` on every `ToggleSwitch`.
+  Hyprland rounding is off).
+- Form controls: `AppSwitch`, `AppTextField`, `AppSelect`, `AppNumberField`, `AppCheckbox`, `ButtonGroupLite`,
+  `FilterField` from components/common, never the kit's `ToggleSwitch` / `TextField` / `Dropdown` / `NumberField`
+  directly. Controls and buttons share 28 px (`compact` 24).
+- Spacing from `Theme.gap*` (`gapXs` 4 … `gapXxl` 24): `Theme.buttonGap` between buttons in a row,
+  `Theme.iconGap` from an icon to its text; don't stack a Layout margin on a Card's padding.
 - Durations via `Theme.dur*` (`durPress`, `durHover`, `durBase`, `durSlide`, `durEnter`, `dur(ms)`), never raw
   ms, so reduce-motion works; sliding things use `Easing.Bezier` with `Theme.ease`.
 - Depth from alpha layers (`Theme.surface`/`surfaceHover`, `hairline`, `tintFill`/`tintBorder`), no shadows.

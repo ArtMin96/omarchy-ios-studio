@@ -32,7 +32,7 @@ Rectangle {
     anchors.bottomMargin: Style.spacing.xxl
     anchors.leftMargin: root.compact ? Style.spacing.md : Style.spacing.xl
     anchors.rightMargin: (root.compact ? Style.spacing.md : Style.spacing.xl) + Style.spacing.hairline
-    spacing: Style.space(3)
+    spacing: Theme.gapXs
 
     // wordmark
     RowLayout {
@@ -118,9 +118,9 @@ Rectangle {
         RowLayout {
           visible: !root.compact
           anchors.fill: parent
-          anchors.leftMargin: Style.spacing.xl
-          anchors.rightMargin: Style.spacing.lg
-          spacing: Style.spacing.lg
+          anchors.leftMargin: Theme.rowPadX
+          anchors.rightMargin: Theme.gapMd
+          spacing: Theme.gapMd
           Icon {
             glyph: item.modelData.glyph
             size: Style.font.icon
@@ -225,7 +225,7 @@ Rectangle {
       RowLayout {
         anchors.fill: parent
         anchors.leftMargin: root.compact ? 0 : Style.space(10)
-        spacing: Style.spacing.md
+        spacing: Theme.gapMd
         Rectangle {
           Layout.alignment: root.compact ? Qt.AlignHCenter : Qt.AlignVCenter
           implicitWidth: Math.max(implicitHeight, k.implicitWidth + Style.spacing.md * 2)

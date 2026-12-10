@@ -73,7 +73,7 @@ Item {
     Row {
       id: row
       height: flick.height
-      spacing: Style.spacing.xs
+      spacing: Theme.gapXs
 
       Repeater {
         id: tabRepeater
@@ -192,7 +192,7 @@ Item {
     id: tc
     property var tabData: ({})
     property bool selected: false
-    spacing: Style.spacing.md
+    spacing: Theme.iconGap
     Icon { visible: !!tc.tabData.glyph; glyph: tc.tabData.glyph || ""; size: Style.font.iconSmall; color: tc.selected ? Commons.Color.accent : Theme.dim; anchors.verticalCenter: parent.verticalCenter }
     AppText { text: tc.tabData.label || ""; size: "body"; strong: tc.selected; tone: tc.selected ? "primary" : "dim"; anchors.verticalCenter: parent.verticalCenter }
     Badge {

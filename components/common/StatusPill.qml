@@ -25,8 +25,8 @@ Rectangle {
   readonly property color tint: Theme.levelColor(_lv)
   readonly property bool _loud: _lv === "warn" || _lv === "error"
 
-  implicitWidth: row.implicitWidth + (quiet ? 0 : (compact ? Style.spacing.md : Style.space(10)) * 2)
-  implicitHeight: quiet ? row.implicitHeight : Math.max(row.implicitHeight + Style.space(4), compact ? Style.space(18) : Style.space(22))
+  implicitWidth: row.implicitWidth + (quiet ? 0 : (compact ? Theme.gapSm : Theme.controlPadXCompact) * 2)
+  implicitHeight: quiet ? row.implicitHeight : Math.max(row.implicitHeight + Theme.gapXs, compact ? Style.space(18) : Style.space(22))
   radius: height / 2
   color: quiet ? "transparent" : Util.alpha(tint, _lv === "info" ? 0.08 : 0.14)
   border.width: quiet ? 0 : Style.normalBorderWidth
@@ -38,7 +38,7 @@ Rectangle {
   Row {
     id: row
     anchors.centerIn: parent
-    spacing: root.dot ? Style.space(6) : Style.space(5)
+    spacing: Theme.iconGap
 
     Rectangle {
       visible: root.dot && root.showGlyph

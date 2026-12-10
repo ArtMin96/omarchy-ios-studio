@@ -39,7 +39,7 @@ Rectangle {
   property color accent: Commons.Color.accent
   property bool accentEdge: false
   property color edgeColor: Commons.Color.accent
-  property real contentSpacing: Style.spacing.lg
+  property real contentSpacing: Theme.gapMd
   property real padding: Theme.cardPadding
   property alias actions: actionsRow.data
   property alias trailing: actionsRow.data
@@ -74,7 +74,7 @@ Rectangle {
       id: header
       Layout.fillWidth: true
       visible: root.title !== "" || actionsRow.children.length > 0
-      spacing: Style.spacing.lg
+      spacing: Theme.gapMd
 
       IconBadge {
         visible: root.glyphBadge && root.glyph !== ""
@@ -86,10 +86,10 @@ Rectangle {
       // the subtitle starts on the card's content edge, like the body below it.
       ColumnLayout {
         Layout.fillWidth: true
-        spacing: Style.space(2)
+        spacing: Theme.gapXxs
         RowLayout {
           Layout.fillWidth: true
-          spacing: Style.spacing.md
+          spacing: Theme.gapSm
           Icon {
             visible: root.glyph !== "" && !root.glyphBadge
             glyph: root.glyph
@@ -97,6 +97,7 @@ Rectangle {
             size: Style.font.icon
           }
           AppText {
+            id: titleText
             Layout.fillWidth: true
             Layout.maximumWidth: root._hasBadge ? implicitWidth : Number.POSITIVE_INFINITY
             text: root.title
@@ -110,6 +111,39 @@ Rectangle {
             level: root.badgeLevel === "" ? "info" : root.badgeLevel
           }
           Item { visible: root._hasBadge; Layout.fillWidth: true }
+          // Meta, actions and the chevron sit on the title's line; the actions may be taller than it
+          // (28 px buttons) and overflow it evenly instead of pushing the subtitle down.
+          AppText {
+            visible: root.meta !== ""
+            Layout.leftMargin: Theme.gapXs
+            Layout.maximumWidth: root.width * 0.35
+            text: root.meta
+            size: "small"
+            tone: "faint"
+            elide: Text.ElideRight
+          }
+          Item {
+            visible: actionsRow.children.length > 0
+            Layout.leftMargin: Theme.gapXs
+            implicitWidth: actionsRow.implicitWidth
+            implicitHeight: titleText.implicitHeight
+            Row {
+              id: actionsRow
+              anchors.verticalCenter: parent.verticalCenter
+              anchors.right: parent.right
+              spacing: Theme.gapXs
+            }
+          }
+          Icon {
+            visible: root.collapsible || (root.hoverChevron && root.clickable)
+            glyph: root.collapsible ? Model.Glyph.chevronDown : Model.Glyph.chevronRight
+            size: Style.font.bodySmall
+            color: root.collapsible ? (headHover.hovered ? Commons.Color.foreground : Theme.dim) : root.edgeColor
+            rotation: root.collapsible && !root.expanded ? -90 : 0
+            opacity: root.collapsible || root.hot ? 1 : 0
+            Behavior on rotation { NumberAnimation { duration: Theme.durBase; easing.type: Easing.OutCubic } }
+            Behavior on opacity { NumberAnimation { duration: Theme.durBase } }
+          }
         }
         AppText {
           Layout.fillWidth: true
@@ -122,32 +156,6 @@ Rectangle {
           elide: Text.ElideRight
         }
       }
-      AppText {
-        visible: root.meta !== ""
-        Layout.alignment: Qt.AlignVCenter
-        Layout.maximumWidth: root.width * 0.35
-        text: root.meta
-        size: "small"
-        tone: "faint"
-        elide: Text.ElideRight
-      }
-      Row {
-        id: actionsRow
-        Layout.alignment: Qt.AlignVCenter
-        spacing: Style.spacing.xs
-      }
-      Icon {
-        visible: root.collapsible || (root.hoverChevron && root.clickable)
-        Layout.alignment: Qt.AlignVCenter
-        glyph: root.collapsible ? Model.Glyph.chevronDown : Model.Glyph.chevronRight
-        size: Style.font.bodySmall
-        color: root.collapsible ? (headHover.hovered ? Commons.Color.foreground : Theme.dim) : root.edgeColor
-        rotation: root.collapsible && !root.expanded ? -90 : 0
-        opacity: root.collapsible || root.hot ? 1 : 0
-        Behavior on rotation { NumberAnimation { duration: Theme.durBase; easing.type: Easing.OutCubic } }
-        Behavior on opacity { NumberAnimation { duration: Theme.durBase } }
-      }
-
       HoverHandler { id: headHover; enabled: root.collapsible; cursorShape: Qt.PointingHandCursor }
       TapHandler { enabled: root.collapsible; onTapped: { root.expanded = !root.expanded; root.toggled(root.expanded) } }
     }

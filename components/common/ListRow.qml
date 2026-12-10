@@ -39,7 +39,7 @@ Rectangle {
   // Narrow rows put the meta text under the subtitle so the title keeps its room.
   readonly property bool narrow: width > 0 && width < Style.space(560)
 
-  implicitHeight: Math.max(Style.space(44), row.implicitHeight + Style.spacing.lg * 2)
+  implicitHeight: Math.max(Theme.rowHeight, row.implicitHeight + Theme.gapMd * 2)
   implicitWidth: Style.space(320)
   radius: Theme.radiusSmall
   color: hasCursor ? Theme.hoverWash : (current ? Util.alpha(Commons.Color.accent, 0.10) : "transparent")
@@ -50,9 +50,9 @@ Rectangle {
   RowLayout {
     id: row
     anchors.fill: parent
-    anchors.leftMargin: Style.spacing.rowPaddingX
-    anchors.rightMargin: Style.spacing.md
-    spacing: Style.spacing.xxl
+    anchors.leftMargin: Theme.rowPadX
+    anchors.rightMargin: Theme.gapSm
+    spacing: Theme.gapLg
 
     Item { id: lead; implicitWidth: childrenRect.width; implicitHeight: childrenRect.height; visible: children.length > 0 }
     IconBadge {
@@ -71,10 +71,10 @@ Rectangle {
     }
     ColumnLayout {
       Layout.fillWidth: true
-      spacing: Style.spacing.xxs
+      spacing: Theme.gapXxs
       RowLayout {
         Layout.fillWidth: true
-        spacing: Style.spacing.md
+        spacing: Theme.gapMd
         AppText { Layout.fillWidth: true; text: root.title; elide: Text.ElideRight; strong: true }
         Badge { visible: root.badgeLevel !== ""; level: root.badgeLevel; Layout.alignment: Qt.AlignVCenter }
         AppText {
@@ -89,7 +89,7 @@ Rectangle {
     }
     Row {
       id: trail
-      spacing: Style.spacing.xxs
+      spacing: Theme.gapXs
       Layout.alignment: Qt.AlignVCenter
       opacity: !root.trailingOnHover || root.hot ? 1 : 0
       enabled: opacity > 0.01

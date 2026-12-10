@@ -14,15 +14,15 @@ Item {
   property string text: ""
   property string level: ""
 
-  implicitHeight: row.implicitHeight + Style.spacing.lg * 2
+  implicitHeight: row.implicitHeight + Theme.gapMd * 2
   implicitWidth: Style.space(280)
 
   RowLayout {
     id: row
     anchors.fill: parent
-    anchors.leftMargin: Style.spacing.rowPaddingX
-    anchors.rightMargin: Style.spacing.md
-    spacing: Style.spacing.xl
+    anchors.leftMargin: Theme.rowPadX
+    anchors.rightMargin: Theme.gapSm
+    spacing: Theme.gapLg
     IconBadge {
       visible: root.glyph !== ""
       Layout.alignment: Qt.AlignVCenter
@@ -34,7 +34,7 @@ Item {
     ColumnLayout {
       Layout.fillWidth: true
       Layout.alignment: Qt.AlignVCenter
-      spacing: Style.spacing.xxs
+      spacing: Theme.gapXxs
       AppText { id: titleText; Layout.fillWidth: true; text: root.title; tone: "dim"; wrapMode: Text.Wrap }
       AppText { Layout.fillWidth: true; visible: root.text !== ""; text: root.text; size: "small"; tone: "faint"; wrapMode: Text.Wrap }
     }

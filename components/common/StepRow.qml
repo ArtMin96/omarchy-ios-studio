@@ -70,7 +70,7 @@ BorderSurface {
   radius: Theme.radius
   color: hasCursor ? Theme.surfaceHover : (_running ? Util.alpha(Commons.Color.accent, 0.05) : Theme.surface)
   borderSpec: Border.flat(_running ? Util.alpha(Commons.Color.accent, 0.45) : (_failed ? Util.alpha(Commons.Color.urgent, 0.4) : (hasCursor ? Theme.hairlineHot : Theme.hairline)), Style.normalBorderWidth)
-  implicitHeight: col.implicitHeight + Style.spacing.xxl * 2
+  implicitHeight: col.implicitHeight + Theme.cardPadding * 2
   implicitWidth: Style.space(560)
   Behavior on color { ColorAnimation { duration: Theme.durHover } }
 
@@ -79,13 +79,12 @@ BorderSurface {
   ColumnLayout {
     id: col
     anchors.fill: parent
-    anchors.margins: Style.spacing.xxl
-    anchors.leftMargin: Style.spacing.huge
-    spacing: Style.spacing.lg
+    anchors.margins: Theme.cardPadding
+    spacing: Theme.gapMd
 
     RowLayout {
       Layout.fillWidth: true
-      spacing: Style.spacing.xxl
+      spacing: Theme.gapLg
 
       // state disc
       Rectangle {
@@ -110,10 +109,10 @@ BorderSurface {
 
       ColumnLayout {
         Layout.fillWidth: true
-        spacing: Style.spacing.xs
+        spacing: Theme.gapXs
         RowLayout {
           Layout.fillWidth: true
-          spacing: Style.spacing.lg
+          spacing: Theme.gapMd
           AppText { text: root.title; size: "title"; strong: true; tone: root.stepState === "skipped" ? "dim" : "primary"; elide: Text.ElideRight; Layout.maximumWidth: col.width * 0.6 }
           StatusPill {
             visible: root.stepState === "optional" || root.stepState === "skipped"
@@ -125,9 +124,9 @@ BorderSurface {
         AppText { visible: root.meta !== "" && root.narrow; text: root.meta; size: "small"; tone: "faint" }
         AppText { Layout.fillWidth: true; visible: root.description !== ""; text: root.description; tone: "dim"; wrapMode: Text.Wrap; lineHeight: 1.2 }
         AppText { Layout.fillWidth: true; visible: root._failed && root.errorText !== ""; text: root.errorText; tone: "error"; wrapMode: Text.Wrap }
-        ColumnLayout { id: extraSlot; Layout.fillWidth: true; visible: children.length > 0; spacing: Style.spacing.md }
+        ColumnLayout { id: extraSlot; Layout.fillWidth: true; visible: children.length > 0; spacing: Theme.gapSm }
         ActionButton {
-          Layout.topMargin: Style.spacing.sm
+          Layout.topMargin: Theme.gapXs
           visible: root.actionText !== "" && root.narrow
           text: root.actionText
           glyph: root.actionGlyph
@@ -152,7 +151,7 @@ BorderSurface {
 
     ProgressTrack {
       Layout.fillWidth: true
-      Layout.leftMargin: Style.font.heading * 1.9 + Style.spacing.xxl
+      Layout.leftMargin: Style.font.heading * 1.9 + Theme.gapLg
       visible: root.progress >= 0 || root.progressIndeterminate
       value: root.progress
       indeterminate: root.progressIndeterminate
@@ -162,9 +161,9 @@ BorderSurface {
 
     // log expander
     RowLayout {
-      Layout.leftMargin: Style.font.heading * 1.9 + Style.spacing.xxl
+      Layout.leftMargin: Style.font.heading * 1.9 + Theme.gapLg
       visible: root.logCount > 0
-      spacing: Style.spacing.sm
+      spacing: Theme.iconGap
       Icon {
         glyph: Model.Glyph.chevronDown; size: Style.font.bodySmall; color: Theme.dim
         rotation: root.expanded ? 0 : -90
@@ -177,7 +176,7 @@ BorderSurface {
     LogView {
       id: stepLog
       Layout.fillWidth: true
-      Layout.leftMargin: Style.font.heading * 1.9 + Style.spacing.xxl
+      Layout.leftMargin: Style.font.heading * 1.9 + Theme.gapLg
       Layout.preferredHeight: Style.space(180)
       visible: root.expanded && root.logCount > 0
       maxLines: root.maxLogLines

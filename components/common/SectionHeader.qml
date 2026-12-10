@@ -22,7 +22,7 @@ Item {
     spacing: 0
     Icon {
       visible: root.glyph !== ""
-      Layout.rightMargin: Style.spacing.md
+      Layout.rightMargin: Theme.iconGap
       glyph: root.glyph
       size: Style.font.bodySmall
       color: Theme.dim
@@ -35,7 +35,7 @@ Item {
     }
     AppText {
       visible: root.detail !== ""
-      Layout.leftMargin: Style.spacing.md
+      Layout.leftMargin: Theme.gapSm
       Layout.alignment: Qt.AlignBaseline
       text: root.detail
       size: "caption"
@@ -44,11 +44,11 @@ Item {
     Rectangle {
       Layout.fillWidth: true
       Layout.alignment: Qt.AlignVCenter
-      Layout.leftMargin: Style.spacing.xl
+      Layout.leftMargin: Theme.gapMd
       height: Style.spacing.hairline
       color: Theme.hairline
     }
     // No gap while nothing trails, so the rule runs to the right edge like the content below it.
-    Row { id: trail; spacing: Style.spacing.xs; Layout.alignment: Qt.AlignVCenter; Layout.leftMargin: implicitWidth > 0 ? Style.spacing.md : 0 }
+    Row { id: trail; spacing: Theme.gapXs; Layout.alignment: Qt.AlignVCenter; Layout.leftMargin: implicitWidth > 0 ? Theme.gapMd : 0 }
   }
 }

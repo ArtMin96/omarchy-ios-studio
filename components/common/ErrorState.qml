@@ -44,7 +44,7 @@ Item {
     visible: root.banner
     anchors.left: parent.left
     anchors.right: parent.right
-    implicitHeight: bannerRow.implicitHeight + Style.space(10) * 2
+    implicitHeight: bannerRow.implicitHeight + Theme.gapMd * 2
     radius: Theme.radius
     color: Util.alpha(Theme.errorTint, 0.10)
     border.width: Style.normalBorderWidth
@@ -52,9 +52,10 @@ Item {
     RowLayout {
       id: bannerRow
       anchors.fill: parent
-      anchors.margins: Style.space(10)
+      anchors.margins: Theme.gapMd
       anchors.leftMargin: Theme.tilePadding
-      spacing: Style.spacing.lg
+      anchors.rightMargin: Theme.gapMd
+      spacing: Theme.gapMd
       // the glyph centred on the message's first line, not on the whole block (one line: all centred)
       FontMetrics { id: bannerMetrics; font: bannerText.font }
       Item {
@@ -85,11 +86,11 @@ Item {
     visible: !root.banner
     anchors.centerIn: parent
     width: Math.min(parent.width - Style.spacing.huge * 2, Style.space(460))
-    spacing: Style.spacing.lg
+    spacing: Theme.gapMd
 
     IconBadge {
       Layout.alignment: Qt.AlignHCenter
-      Layout.bottomMargin: Style.spacing.sm
+      Layout.bottomMargin: Theme.gapXs
       size: root.compact ? Style.space(48) : Style.space(64)
       glyph: Model.Glyph.warn
       tint: Theme.errorTint
@@ -100,8 +101,8 @@ Item {
     AppText { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: root.message; size: "small"; tone: "dim"; wrapMode: Text.Wrap; lineHeight: 1.2 }
     Row {
       Layout.alignment: Qt.AlignHCenter
-      Layout.topMargin: Style.spacing.md
-      spacing: Style.spacing.md
+      Layout.topMargin: Theme.gapSm
+      spacing: Theme.buttonGap
       ActionButton { visible: !!root.fix; text: root.fix ? root.fix.label : ""; glyph: Model.Glyph.wrench; kind: "primary"; onClicked: root.runFix() }
       ActionButton { visible: root.showRetry; text: root.retryText; glyph: Model.Glyph.refresh; kind: root.fix ? "ghost" : "secondary"; onClicked: root.retry() }
     }
@@ -117,7 +118,7 @@ Item {
     Rectangle {
       Layout.fillWidth: true
       visible: root._showDetail && root.detail !== ""
-      implicitHeight: detailText.implicitHeight + Style.spacing.lg * 2
+      implicitHeight: detailText.implicitHeight + Theme.gapMd * 2
       radius: Theme.radiusSmall
       color: Theme.surface
       border.width: Style.normalBorderWidth
@@ -125,7 +126,7 @@ Item {
       TextEdit {
         id: detailText
         anchors.fill: parent
-        anchors.margins: Style.spacing.lg
+        anchors.margins: Theme.gapMd
         text: root.detail
         readOnly: true
         selectByMouse: true
