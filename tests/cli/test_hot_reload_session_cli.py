@@ -26,6 +26,14 @@ from support.hot_reload_setup import FAKE_SWIFT
 DEMO_PROJECT = "/home/me/Developer/WeatherGlance"
 
 
+def alive(pid: int) -> bool:
+    """The process runs (a zombie waiting for its parent to reap it has ended)."""
+    try:
+        return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
+    except (OSError, IndexError):
+        return False
+
+
 class Stream:
     """A `hotreload run` process and the JSON lines it printed (read in a thread)."""
 
@@ -357,24 +365,26 @@ class RealCli(unittest.TestCase):
             self.assertTrue(s.done()["ok"])
 
     def test_stop_kills_the_running_build(self):
+        # The build's own xtool writes its pid once it starts; matching "xtool" by name would also catch the
+        # short `xtool auth status` / `xtool devices` checks that run first.
+        pidfile = self.tmp / "xtool-build.pid"
         with self.w.deviced():
-            s = self.start(dict(self.env, FAKE_XTOOL_SECONDS="60"))
+            s = self.start(dict(self.env, FAKE_XTOOL_SECONDS="60", FAKE_XTOOL_PIDFILE=str(pidfile)))
             s.state("building", 30)
-            xtool = str(self.tmp / "xtool")
-            running = lambda: subprocess.run(["pgrep", "-f", xtool], capture_output=True,  # noqa: E731
-                                             text=True, timeout=10).stdout.strip()
-            deadline = time.monotonic() + 20
-            while not running() and time.monotonic() < deadline:
-                time.sleep(0.1)
-            self.assertTrue(running(), "the fake xtool never ran")
+            deadline = time.monotonic() + 30
+            while not pidfile.exists() and time.monotonic() < deadline:
+                time.sleep(0.05)
+            self.assertTrue(pidfile.exists(), "the fake xtool's build never started")
+            pid = int(pidfile.read_text())
+            self.assertTrue(alive(pid), "the fake xtool's build ended on its own")
             t0 = time.monotonic()
             self.assertTrue(self.hr("stop", "--project", str(self.w.proj))["data"]["stopped"])
             self.assertLess(time.monotonic() - t0, 10)
             s.done()
             deadline = time.monotonic() + 10
-            while running() and time.monotonic() < deadline:
+            while alive(pid) and time.monotonic() < deadline:
                 time.sleep(0.1)
-            self.assertFalse(running(), "the build's xtool outlived the session")
+            self.assertFalse(alive(pid), "the build's xtool outlived the session")
 
     def test_disable_stops_the_session_first(self):
         env = dict(self.env, IOSSTUDIO_SWIFT=str(FAKE_SWIFT))
