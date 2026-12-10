@@ -249,6 +249,7 @@ ShellRoot {
         anchors.fill: parent
         z: 150
         opened: app.shortcutsOpen
+        currentPage: app.page
         onDismissed: app.shortcutsOpen = false
       }
 
