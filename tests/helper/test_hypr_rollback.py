@@ -165,11 +165,17 @@ def test_a_failed_restore_says_where_the_backup_is(hypr, monkeypatch):
 
 
 def test_two_backups_in_the_same_second_do_not_collide(hypr, monkeypatch):
-    monkeypatch.setattr(ac.time, "strftime", lambda fmt: "20261211-120000")
-    monkeypatch.setattr(ac.time, "time_ns", lambda: 42)
+    monkeypatch.setattr(ac.time, "time_ns", lambda: 1_796_990_400_000_000_042)   # the very same instant twice
     a = ac._backup(ac.HYPRLAND, b"first")
     b = ac._backup(ac.HYPRLAND, b"second")
     assert a != b and a.read_bytes() == b"first" and b.read_bytes() == b"second"
+
+
+def test_backup_names_sort_by_time_across_a_second(hypr, monkeypatch):
+    ticks = iter([1_796_990_400_999_999_999, 1_796_990_401_000_000_001])   # the second ends between two backups
+    monkeypatch.setattr(ac.time, "time_ns", lambda: next(ticks))
+    first, second = ac._backup(ac.HYPRLAND, b"1"), ac._backup(ac.HYPRLAND, b"2")
+    assert sorted([second.name, first.name]) == [first.name, second.name]
 
 
 def test_backups_are_pruned(hypr):

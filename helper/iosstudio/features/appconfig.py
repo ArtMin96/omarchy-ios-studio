@@ -93,7 +93,8 @@ def _backup(path: Path, data: bytes) -> Path:
     """Keep `data` (the file before our edit) as BACKUPS/<name>.<time>.<random>: unique even for two edits in the
     same second, written and fsynced before the edit. Only the newest KEEP_BACKUPS per file stay."""
     BACKUPS.mkdir(parents=True, exist_ok=True)
-    stamp = time.strftime("%Y%m%d-%H%M%S") + f"-{time.time_ns() % 1_000_000_000:09d}"
+    ns = time.time_ns()                     # one clock read, so the seconds and the fraction always agree
+    stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(ns // 1_000_000_000)) + f"-{ns % 1_000_000_000:09d}"
     fd, name = tempfile.mkstemp(prefix=f"{path.name}.{stamp}.", dir=BACKUPS)
     try:
         os.write(fd, data)
