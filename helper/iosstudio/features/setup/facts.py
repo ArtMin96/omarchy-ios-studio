@@ -80,10 +80,12 @@ def xtool_built_from(real: Path) -> str | None:
     return (m.group(1) or m.group(2)) if m else None
 
 
-# What install_darwin_tools (install-toolchain.sh) builds or copies into the SDK, relative to the checkout.
+# What install_darwin_tools and install_oam (install-toolchain.sh --repair) build or copy into the SDK, relative to
+# the checkout. install_oam applies the macro server's patch (v0.4.10: @State on a backticked property).
 DARWIN_TOOLS_INPUTS = ("tools/darwin-tools/Package.swift", "tools/darwin-tools/Package.resolved",
                        "tools/darwin-tools/Sources", "tools/ibtool", "tools/ibmac.py", "tools/xcstringstool",
-                       "tools/xcstrings_symbols.py", "tools/momc", "tools/nibarchive.py", "tools/keyorder.py")
+                       "tools/xcstrings_symbols.py", "tools/momc", "tools/nibarchive.py", "tools/keyorder.py",
+                       "patches/OpenAppleMacros-backticked-state.patch")
 ACTOOL_IN_SDK = "Developer/Platforms/iPhoneOS.platform/Developer/usr/bin/actool"
 
 

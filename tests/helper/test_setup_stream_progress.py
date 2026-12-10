@@ -105,7 +105,8 @@ def test_estimate_alone_still_stops_at_95_percent():
     assert bar.reading(600.0)[0] == 0.95
 
 
-# ------------------------------------------------------------------ survive_status (install-toolchain.sh 9f8352f)
+# ------------------------------------------------------------------ survive_status (install-toolchain.sh 9f8352f;
+# acc1ece's lines are in test_setup_apple_dev_0410.py)
 
 HOME = "/home/someone"
 SURVIVE_MISSING = ["-- Survive status --",

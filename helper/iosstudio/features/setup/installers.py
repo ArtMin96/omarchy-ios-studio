@@ -278,13 +278,16 @@ def _build_env() -> dict:
     return subproc.tool_env("setup", {"PATH": f"{os.path.dirname(os.path.realpath('/usr/bin/swift'))}:/usr/bin:{LOCAL_BIN}:/bin"})
 
 
-# install-toolchain.sh's survive_status lines that are wrong for iOS Studio: it looks for the Apple sign-in in
-# ~/.local/share/xtool (xtool keeps it in ~/.config/xtool/data), for pairing records in one folder only, and tells
-# you to run a terminal command. Setup's own Apple ID and iPhone rows say how those stand.
+# install-toolchain.sh's survive_status pairing and sign-in lines, kept out of the log: it looks for pairing records
+# in one folder only, tells you to run a terminal command, and (before v0.4.10) looked for the Apple sign-in in
+# ~/.local/share/xtool. Since v0.4.10 it reads ~/.config/xtool/data/XTLAuthToken and calls a left-over
+# ~/.local/share/xtool an older xtool's sign-in. Setup's own Apple ID and iPhone rows say how those stand.
 SURVIVE_HEADER = "-- Survive status --"
 SURVIVE_WRONG = re.compile(r"pairing: intact at .+/\.pymobiledevice3"
                            r"|pairing: no records yet \(plug the iPhone once; nothing is lost here by a swap\)"
                            r"|auth: present at .+/\.local/share/xtool"
+                           r"|auth: token file at .+/\.config/xtool/data/XTLAuthToken"
+                           r"|auth: .+/\.local/share/xtool is an older xtool's sign-in, not read by this one"
                            r"|auth: missing — run: .+/xtool auth")
 
 

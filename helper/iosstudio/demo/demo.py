@@ -299,7 +299,7 @@ def _tested() -> dict[str, dict]:
     return out
 
 
-OLD_APPLE_DEV = "79bda716"     # the pin before v0.4.8: what IOSSTUDIO_DEMO_APPLE_DEV=outdated pretends is checked out
+OLD_APPLE_DEV = "9f8352fc"     # the pin before v0.4.10: what IOSSTUDIO_DEMO_APPLE_DEV=outdated pretends is checked out
 
 
 def apple_dev_outdated() -> bool:

@@ -32,7 +32,7 @@ from iosstudio.features.setup import pins
 
 CHANNELS = ("tested", "latest")
 DAY = 86400.0
-APPLE_DEV_TAG = "v0.4.8"  # the release tag of the pinned build scripts (real: the newest release's tag)
+APPLE_DEV_TAG = "v0.4.10"  # the release tag of the pinned build scripts (real: the newest release's tag)
 STEP_PAUSE = 0.35       # seconds per pretend stage (IOSSTUDIO_DEMO_DELAY scales it)
 SLICE = 0.05            # cancel is checked at least this often while pausing
 

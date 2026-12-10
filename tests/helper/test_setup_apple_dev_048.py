@@ -32,7 +32,7 @@ def steps_of(evs: list[dict]) -> list[tuple[str, str]]:
 # ================================================================ pins
 
 def test_pins_follow_apple_dev_v048():
-    assert pins.APPLE_DEV_COMMIT == "9f8352fc353d9d4f4112a454a81eb5769812387a"
+    # APPLE_DEV_COMMIT has moved on since (test_setup_apple_dev_0410.py); what v0.4.8 brought is still pinned
     assert pins.DEFAULT_XTOOL_SHA == "7cc56c391a67652e86d164eddbbd62065a26599f"
     assert pins.DEFAULT_SDK_STAMP == "epoch=4,darwinTools=1.1.0,oam=1.4.1"
     assert pins.IPSW_VERSION == "3.1.743"

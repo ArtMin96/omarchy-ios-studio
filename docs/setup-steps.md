@@ -27,8 +27,8 @@ counting it against `toolchain_ready`.
 | `swift` | Toolchain | Swift compiler | The Swift toolchain that compiles your apps. | yes | 1 GB download, 3.5 GB, 5–10 min | AUR `swift-bin` pinned to `f78c5ec` (6.4.2-2): tarball downloaded by us with progress, then root checks the recipe, builds it as a throwaway user and installs a root-only copy with `pacman -U` ([Safety](#safety)); also holds Swift and fixes xcspec in the same prompt |
 | `swift-hold` | Toolchain | Keep Swift on this version | Stops system updates from changing Swift behind your back. | yes | seconds | `IgnorePkg = swift-bin` + Omarchy `pre-refresh-pacman` hook |
 | `xcspec` | Toolchain | Swift build settings fix | Lets localized text files build on Linux. | yes | seconds | `helper/root/xcspec.py apply`, passed to root as text |
-| `apple-dev` | Toolchain | iOS build scripts | omarchy-apple-dev, which turns Xcode's SDK into something Linux can build with. | – | few MB | clone `~/.local/share/omarchy-apple-dev` @ the pin (tested: `9f8352fc`, v0.4.8; see [Pins](#pins-and-the-update-channel)). Our checkout at another commit is `broken` with `update: true` and `action.label` "Update" ("You have 79bda71; iOS Studio is tested with 9f8352f. …", on Latest with an applied pin "…; the Latest channel has 1a2b3c4 (untested). …"): fetch + checkout of the pin, then the follow-ups below. A checkout elsewhere (the `appleDevDir` setting) is accepted as is and never moved |
-| `xtool` | Toolchain | xtool | Builds, signs and installs iPhone apps from Linux; compiled on your computer. | – | 1.8 GB build, 410 MB installed, ~14 min | `XTOOL_REPO`/`XTOOL_SHA` from the checkout's `install-toolchain.sh` (v0.4.8: fork `7cc56c3`, which already has the Apple sign-in fix #406 and the release-build fix #432), built as pinned into `~/.local/lib/omarchy-apple-dev/xtool-<sha>` (source `~/.cache/omarchy-apple-dev/xtool-<sha>`, the folders upstream uses); the binary is checked for the old user agent. A Setup build from another commit (also the older `xtool-<sha7>-gsa406` layout) is `broken` once the pin moves; after the new build starts, every other `xtool-*` build and source tree is deleted. Heartbeat progress |
+| `apple-dev` | Toolchain | iOS build scripts | omarchy-apple-dev, which turns Xcode's SDK into something Linux can build with. | – | few MB | clone `~/.local/share/omarchy-apple-dev` @ the pin (tested: `acc1ece4`, v0.4.10; see [Pins](#pins-and-the-update-channel)). Our checkout at another commit is `broken` with `update: true` and `action.label` "Update" ("You have 9f8352f; iOS Studio is tested with acc1ece. …", on Latest with an applied pin "…; the Latest channel has 1a2b3c4 (untested). …"): fetch + checkout of the pin, then the follow-ups below. A checkout elsewhere (the `appleDevDir` setting) is accepted as is and never moved |
+| `xtool` | Toolchain | xtool | Builds, signs and installs iPhone apps from Linux; compiled on your computer. | – | 1.8 GB build, 410 MB installed, ~14 min | `XTOOL_REPO`/`XTOOL_SHA` from the checkout's `install-toolchain.sh` (v0.4.8 and v0.4.10: fork `7cc56c3`, which already has the Apple sign-in fix #406 and the release-build fix #432), built as pinned into `~/.local/lib/omarchy-apple-dev/xtool-<sha>` (source `~/.cache/omarchy-apple-dev/xtool-<sha>`, the folders upstream uses); the binary is checked for the old user agent. A Setup build from another commit (also the older `xtool-<sha7>-gsa406` layout) is `broken` once the pin moves; after the new build starts, every other `xtool-*` build and source tree is deleted. Heartbeat progress |
 | `rcodesign` | Toolchain | rcodesign | Signs App Store / TestFlight uploads, and each hot reload patch. | – | 10 MB | GitHub release, sha256-pinned (tested: 0.29.0); download base `IOSSTUDIO_GITHUB_DL` (tests) |
 | `pymobiledevice3` | Toolchain | iPhone connection tools | Talks to your iPhone over USB or Wi-Fi. | – | 335 MB, 1–2 min | venv `~/.local/share/ios-studio/venv`, `pymobiledevice3==<pin>` (tested: 11.49.0); links `~/pymobile3-venv` to it if absent |
 | `ipsw` | Toolchain | ipsw (debugger helper, optional) | Extracts system libraries from your iPhone so the debugger shows readable stack traces. iPhone › Debug needs it to unpack the debug symbols download. | – | 40 MB | GitHub release, sha256-pinned (tested: 3.1.743, the same pin as `install-toolchain.sh`); download base `IOSSTUDIO_GITHUB_DL` (tests) |
@@ -56,10 +56,12 @@ downloaded fresh next to an older xtool build). A follow-up whose dependency sti
 - **The SDK's darwin tools** (actool, ibtool, momc, xcstringstool) when their inputs changed. `install-toolchain.sh`
   rebuilds them on every `--repair` (`install_darwin_tools` runs `swift build` in `tools/darwin-tools` and copies
   the tools in) but has no staleness check of its own, and the SDK stamp (`darwinTools=1.1.0`) did not change for
-  v0.4.8's AssetKit bump. Setup compares mtimes instead: git rewrites only the files a commit changes and the
-  install gives actool a fresh mtime, so any of `tools/darwin-tools/{Package.swift,Package.resolved,Sources/}`,
-  `tools/{ibtool,ibmac.py,xcstringstool,xcstrings_symbols.py,momc,nibarchive.py,keyorder.py}` newer than the SDK's
-  actool marks the SDK `broken` (about 20 stats per `setup check`).
+  v0.4.8's AssetKit bump or v0.4.10's actool and ibtool changes. Setup compares mtimes instead: git rewrites only
+  the files a commit changes and the install gives actool a fresh mtime, so any of
+  `tools/darwin-tools/{Package.swift,Package.resolved,Sources/}`,
+  `tools/{ibtool,ibmac.py,xcstringstool,xcstrings_symbols.py,momc,nibarchive.py,keyorder.py}` or
+  `patches/OpenAppleMacros-backticked-state.patch` (which the same `--repair` applies before it rebuilds the macro
+  server, v0.4.10) newer than the SDK's actool marks the SDK `broken` (about 20 stats per `setup check`).
 - **The SDK itself** only when `XTOOL_SDK_VERSION` (the stamp) changed: from the spare copy if one has the new
   stamp, otherwise it needs the Xcode download (logged, not run).
 
@@ -119,9 +121,11 @@ taken for the build. Before real numbers arrive the bar runs on elapsed vs. esti
 package download and planning come first). Once they start, they fill the rest of the bar from where the estimate
 got to (never backwards), the detail says "n of m", and the ETA follows the task rate since then.
 
-`install-toolchain.sh --repair` ends with a "Survive status" block; its `pairing:` and `auth:` lines look in the
-wrong folders for iOS Studio (xtool keeps the sign-in in `~/.config/xtool/data`) and name a terminal command, so
-Setup drops exactly those lines inside that block (`installers.survive_noise`) and keeps the rest, errors included.
+`install-toolchain.sh --repair` ends with a "Survive status" block; its `pairing:` lines look in one folder only,
+its `auth:` lines name a terminal command (before v0.4.10 they also looked for the sign-in in `~/.local/share/xtool`;
+since then they read `~/.config/xtool/data/XTLAuthToken` and call a left-over `~/.local/share/xtool` an older
+xtool's sign-in), and Setup's Apple Account and iPhone rows already say how those stand. So Setup drops exactly those
+lines inside that block (`installers.survive_noise`) and keeps the rest, errors included.
 
 ## Safety
 

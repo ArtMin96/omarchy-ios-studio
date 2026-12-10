@@ -6,11 +6,13 @@ from pathlib import Path
 
 from iosstudio.core.appdirs import HOME, LOCAL_BIN, REPO, STATE_DIR
 
-# omarchy-apple-dev v0.4.8 (2026-11-23). Its install-toolchain.sh pins xtool 7cc56c3 (xtool main after 1.24.0,
+# omarchy-apple-dev v0.4.10 (2026-12-09). Its install-toolchain.sh pins xtool 7cc56c3 (xtool main after 1.24.0,
 # which already carries the Apple sign-in fix xtool-org/xtool#406 and the release-build fix #432, plus the
-# fork's packaging fixes) and darwin-tools on AssetKit d797d6e (Icon Composer gradients, 1x single-scale bitmaps).
+# fork's packaging fixes), the same SDK stamp, ipsw and rcodesign as v0.4.8, and newer darwin-tools (actool:
+# tvOS .brandassets and Game Center flags; ibtool: iPad-only storyboards) and a macro server patch (@State on a
+# backticked property, #210) that a quick SDK repair installs.
 APPLE_DEV_REPO = "https://github.com/joshuaswarren/omarchy-apple-dev"
-APPLE_DEV_COMMIT = "9f8352fc353d9d4f4112a454a81eb5769812387a"
+APPLE_DEV_COMMIT = "acc1ece48ca05a67d2e185b0114cce2d060056f4"
 # Where a fresh machine gets it: the same path as Omarchy PR #14255 (Install > Development > iOS).
 APPLE_DEV_HOME = HOME / ".local/share/omarchy-apple-dev"
 
