@@ -135,9 +135,9 @@ Agent tools: `ios_toolchain_updates` (read-only; `refresh` runs a check as a job
 
 When our omarchy-apple-dev checkout is behind the channel's pin (after an iOS Studio release moved the tested pin,
 say), three views show the same update. Setup's iOS build scripts row is `broken` with `update: true`, worded "You
-have 79bda71; iOS Studio is tested with 9f8352f." (on Latest with an applied pin: "the Latest channel has …
+have 9f8352f; iOS Studio is tested with acc1ece." (on Latest with an applied pin: "the Latest channel has …
 (untested)"; see [setup-steps.md](../setup-steps.md)). `updates status` lists the checkout as an `update` row.
-The Toolchain page's Installed item says "79bda71 · update available" and leaves the button to that Updates row,
+The Toolchain page's Installed item says "9f8352f · update available" and leaves the button to that Updates row,
 which updates with a backup; the sidebar counts the update once. Setup's own **Update** runs Setup's install of
 the same pin.
 
