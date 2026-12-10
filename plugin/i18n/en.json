@@ -17,5 +17,6 @@
   "updatingDetail": "Updating iOS Studio from the plugin folder.",
   "updateFailed": "Update failed",
   "updateFailedDetail": "iOS Studio couldn't be updated. Nothing was changed.",
+  "timedOut": "It took longer than 5 minutes and was stopped.",
   "update": "Update"
 }

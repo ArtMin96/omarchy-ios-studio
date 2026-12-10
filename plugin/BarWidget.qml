@@ -89,7 +89,7 @@ Panel {
         root.close()
         Quickshell.execDetached(root.updating ? [root.helper, "open"] : [root.helper, "open", "setup"])
       } else {
-        root.reason = Model.failureReason(root.output, exitCode)
+        root.reason = Model.failureReason(root.output, exitCode, strings.t("timedOut"))
         root.stage = "failed"
         root.open()
       }

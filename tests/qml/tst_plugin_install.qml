@@ -28,7 +28,8 @@ TestCase {
   }
 
   function test_failureReason_names_a_timeout() {
-    verify(Model.failureReason(["Copying iOS Studio"], 124).indexOf("5 minutes") >= 0)
+    compare(Model.failureReason(["Copying iOS Studio"], 124, "Took too long"), "Took too long")   // the caller's translation
+    compare(Model.failureReason(["Copying iOS Studio"], 124), "")
   }
 
   function test_markup_stays_text() {

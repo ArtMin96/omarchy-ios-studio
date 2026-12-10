@@ -12,9 +12,10 @@ function keepLine(lines, line) {
 }
 
 // The reason to show when install.sh fails: its last non-empty line, cut to MAX_CHARS. A timeout (exit 124 from
-// timeout(1)) says so instead. "" when there's nothing to add to the plain "couldn't be installed".
-function failureReason(lines, exitCode) {
-  if (exitCode === 124) return "It took longer than 5 minutes and was stopped."
+// timeout(1)) shows `timedOutText` instead (the caller's translated "timedOut" string). "" when there's nothing to
+// add to the plain "couldn't be installed".
+function failureReason(lines, exitCode, timedOutText) {
+  if (exitCode === 124) return String(timedOutText || "")
   for (var i = lines.length - 1; i >= 0; i--) {
     var line = String(lines[i]).trim()
     if (line === "") continue
