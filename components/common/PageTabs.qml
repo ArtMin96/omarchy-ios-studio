@@ -3,7 +3,7 @@ import qs.Commons
 import qs.Commons as Commons
 import "../../lib/Model.js" as Model
 
-// In-page tabs with an accent underline.
+// In-page tabs with an accent underline that slides to the current tab.
 //   PageTabs {
 //     tabs: [ { key: "live", label: "Live log", glyph: Model.Glyph.console },
 //             { key: "crashes", label: "Crashes", glyph: Model.Glyph.crash, count: 3, level: "warn" } ]
@@ -68,7 +68,7 @@ Item {
     boundsBehavior: Flickable.StopAtBounds
     interactive: root.overflowing
     clip: true
-    Behavior on contentX { id: scrollAnim; enabled: false; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+    Behavior on contentX { id: scrollAnim; enabled: false; NumberAnimation { duration: Theme.durBase; easing.type: Easing.OutCubic } }
 
     Row {
       id: row
@@ -89,10 +89,11 @@ Item {
 
           Rectangle {
             anchors.fill: parent
-            anchors.bottomMargin: Style.space(2)
-            radius: Style.cornerRadius
-            color: tab.hot ? Style.hoverFill : "transparent"
-            Behavior on color { ColorAnimation { duration: 100 } }
+            anchors.topMargin: Style.space(3)
+            anchors.bottomMargin: Style.space(5)
+            radius: Theme.radiusSmall
+            color: tab.hot && !tab.isCurrent ? Theme.hoverWash : "transparent"
+            Behavior on color { ColorAnimation { duration: Theme.dur(120) } }
           }
           TabContent {
             id: content
@@ -100,18 +101,32 @@ Item {
             tabData: tab.modelData
             selected: tab.isCurrent
           }
-          Rectangle {
-            anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
-            anchors.leftMargin: Style.spacing.md; anchors.rightMargin: Style.spacing.md
-            height: Style.space(2)
-            color: Commons.Color.accent
-            opacity: tab.isCurrent ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 140 } }
-          }
           HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
           TapHandler { onTapped: root.selected(tab.modelData.key) }
         }
       }
+    }
+
+    // One underline that slides (x and width) to the current tab.
+    Rectangle {
+      id: underline
+      readonly property Item target: {
+        var n = tabRepeater.count   // re-evaluate when the delegates are (re)built
+        for (let i = 0; i < root.tabs.length && i < n; i++) if (root.tabs[i].key === root.current) return tabRepeater.itemAt(i)
+        return null
+      }
+      property bool ready: false
+      visible: target !== null
+      x: target ? target.x + Style.spacing.md : 0
+      width: target ? target.width - Style.spacing.md * 2 : 0
+      y: row.height - height
+      height: Style.space(2)
+      radius: height / 2
+      color: Commons.Color.accent
+      Behavior on x { enabled: underline.ready; NumberAnimation { duration: Theme.durSlide; easing.type: Easing.Bezier; easing.bezierCurve: Theme.ease } }
+      Behavior on width { enabled: underline.ready; NumberAnimation { duration: Theme.durSlide; easing.type: Easing.Bezier; easing.bezierCurve: Theme.ease } }
+      // no slide in from 0 when the page first lays out
+      onTargetChanged: if (target && !ready) Qt.callLater(function() { underline.ready = true })
     }
 
     // The wheel scrolls the strip sideways only while it overflows; at either end it goes on to the page.
@@ -178,7 +193,7 @@ Item {
     property var tabData: ({})
     property bool selected: false
     spacing: Style.spacing.md
-    Icon { visible: !!tc.tabData.glyph; glyph: tc.tabData.glyph || ""; size: Style.font.iconSmall; color: tc.selected ? Commons.Color.foreground : Theme.dim; anchors.verticalCenter: parent.verticalCenter }
+    Icon { visible: !!tc.tabData.glyph; glyph: tc.tabData.glyph || ""; size: Style.font.iconSmall; color: tc.selected ? Commons.Color.accent : Theme.dim; anchors.verticalCenter: parent.verticalCenter }
     AppText { text: tc.tabData.label || ""; size: "body"; strong: tc.selected; tone: tc.selected ? "primary" : "dim"; anchors.verticalCenter: parent.verticalCenter }
     Badge {
       visible: tc.tabData.count !== undefined && tc.tabData.count !== null && tc.tabData.count !== ""

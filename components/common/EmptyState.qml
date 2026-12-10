@@ -36,28 +36,22 @@ Item {
     width: Math.min(parent.width - Style.spacing.huge * 2, Style.space(440))
     spacing: Style.spacing.lg
 
-    Rectangle {
+    IconBadge {
       visible: root.glyph !== ""
       Layout.alignment: Qt.AlignHCenter
       Layout.bottomMargin: Style.spacing.sm
-      implicitWidth: (root.compact ? Style.font.display : Style.font.displayLarge) * 2
-      implicitHeight: implicitWidth
-      radius: Style.cornerRadius > 0 ? width / 2 : 0
-      color: root.level !== "" ? Util.alpha(Theme.levelColor(root.level), 0.12) : Theme.surfaceRaised
-      border.width: Style.normalBorderWidth
-      border.color: root.level !== "" ? Util.alpha(Theme.levelColor(root.level), 0.3) : Theme.hairline
-      Icon {
-        anchors.centerIn: parent
-        glyph: root.glyph
-        size: root.compact ? Style.font.display : Style.font.displayLarge
-        color: root.level !== "" ? Theme.levelColor(root.level) : Theme.dim
-      }
+      size: root.compact ? Style.space(48) : Style.space(64)
+      glyph: root.glyph
+      tint: root.level !== "" ? Theme.levelColor(root.level) : Commons.Color.foreground
+      fillAlpha: root.level !== "" ? 0.14 : 0.05
+      glyphColor: root.level !== "" ? Theme.levelColor(root.level) : Theme.dim
+      bordered: true
     }
     AppText {
       Layout.fillWidth: true
       horizontalAlignment: Text.AlignHCenter
       text: root.title
-      size: root.compact ? "title" : "heading"
+      size: root.compact ? "subtitle" : "title"
       strong: true
       wrapMode: Text.Wrap
     }
@@ -66,17 +60,18 @@ Item {
       visible: root.text !== ""
       horizontalAlignment: Text.AlignHCenter
       text: root.text
+      size: "small"
       tone: "dim"
       wrapMode: Text.Wrap
-      lineHeight: 1.25
+      lineHeight: 1.2
     }
     Row {
       Layout.alignment: Qt.AlignHCenter
       Layout.topMargin: Style.spacing.md
       visible: root.actionText !== "" || root.secondaryText !== ""
-      spacing: Style.spacing.lg
+      spacing: Style.spacing.md
       ActionButton { visible: root.actionText !== ""; text: root.actionText; glyph: root.actionGlyph; kind: root.actionKind; onClicked: root.action() }
-      ActionButton { visible: root.secondaryText !== ""; text: root.secondaryText; glyph: root.secondaryGlyph; kind: "secondary"; onClicked: root.secondary() }
+      ActionButton { visible: root.secondaryText !== ""; text: root.secondaryText; glyph: root.secondaryGlyph; kind: "ghost"; onClicked: root.secondary() }
     }
   }
 }

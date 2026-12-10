@@ -173,7 +173,7 @@ Rectangle {
   onPausedChanged: if (!paused) _flushNow()
 
   color: Util.alpha(Commons.Color.background, Theme.isDark ? 0.5 : 0.3)
-  radius: Style.cornerRadius
+  radius: Theme.radius
   border.width: Style.normalBorderWidth
   border.color: Theme.hairline
   clip: true

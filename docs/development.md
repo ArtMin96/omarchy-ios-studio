@@ -131,7 +131,7 @@ Commons -> $OMARCHY_PATH/shell/Commons
 Ui      -> $OMARCHY_PATH/shell/Ui
 ```
 
-QML then imports them as `qs.Commons` and `qs.Ui`, the same modules the Omarchy bar uses. Colours come from `Commons.Color.*`, sizes from `Style.font.*`, spacing from `Style.spacing.*`, radius from `Style.cornerRadius`. Don't hard-code pixels or colours. Both links are gitignored, so run `install.sh` after cloning.
+QML then imports them as `qs.Commons` and `qs.Ui`, the same modules the Omarchy bar uses. Colours come from `Commons.Color.*`, sizes from `Style.font.*`, spacing from `Style.spacing.*`, radii from `Theme.radius` / `radiusSmall` / `radiusLarge` (see [components.md](components.md#design-language)). Don't hard-code pixels or colours. Both links are gitignored, so run `install.sh` after cloning.
 
 Theme changes reach the window two ways: `ThemeWatcher.qml` watches the theme itself, and `install.sh` adds an Omarchy `theme-set` hook that calls `qs ipc -p <repo> call iosstudio applyTheme`.
 

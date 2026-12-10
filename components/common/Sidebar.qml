@@ -23,25 +23,28 @@ Rectangle {
 
   Rectangle { anchors.right: parent.right; width: Style.spacing.hairline; height: parent.height; color: Theme.hairline }
 
+  // Shared by the item rows (an item is a rounded tile: accent tint when current, a wash on hover).
+  readonly property int itemHeight: compact ? Style.space(40) : Style.space(36)
+
   ColumnLayout {
     anchors.fill: parent
     anchors.topMargin: Style.spacing.huge + Style.spacing.md
     anchors.bottomMargin: Style.spacing.xxl
     anchors.leftMargin: root.compact ? Style.spacing.md : Style.spacing.xl
     anchors.rightMargin: (root.compact ? Style.spacing.md : Style.spacing.xl) + Style.spacing.hairline
-    spacing: Style.spacing.xxs
+    spacing: Style.space(3)
 
     // wordmark
     RowLayout {
-      Layout.leftMargin: root.compact ? 0 : Style.spacing.lg
+      Layout.leftMargin: root.compact ? 0 : Style.space(4)
       Layout.alignment: root.compact ? Qt.AlignHCenter : Qt.AlignLeft
       Layout.fillWidth: !root.compact
       Layout.bottomMargin: Style.spacing.huge + Style.spacing.md
       spacing: Style.spacing.lg
       Rectangle {
-        implicitWidth: Style.font.heading * 1.9
+        implicitWidth: Style.space(32)
         implicitHeight: implicitWidth
-        radius: Style.cornerRadius > 0 ? Math.max(Style.cornerRadius, width * 0.28) : 0
+        radius: Theme.radiusSmall + Style.space(2)
         color: Util.alpha(Commons.Color.accent, 0.16)
         border.width: Style.normalBorderWidth
         border.color: Util.alpha(Commons.Color.accent, 0.5)
@@ -51,7 +54,7 @@ Rectangle {
         visible: !root.compact
         spacing: 0
         AppText { text: "iOS Studio"; size: "title"; strong: true }
-        AppText { text: "for Omarchy"; size: "caption"; tone: "faint" }
+        AppText { text: "for Omarchy"; size: "caption"; tone: "inherit"; color: Util.alpha(Commons.Color.foreground, 0.38) }
       }
     }
 
@@ -85,24 +88,31 @@ Rectangle {
           return "Watching " + w.name + (l ? " · " + l.text.replace(/^Watching · /, "").replace(/^Watching for changes$/, "no changes yet") : "")
         }
 
-        Layout.fillWidth: true
-        implicitHeight: Style.space(34)
-        // a little air before Settings
-        Layout.topMargin: modelData.key === "settings" ? Style.spacing.lg : 0
+        Layout.fillWidth: !root.compact
+        Layout.preferredWidth: root.compact ? root.itemHeight : -1
+        Layout.alignment: root.compact ? Qt.AlignHCenter : Qt.AlignLeft
+        implicitHeight: root.itemHeight
+        // Settings sits apart, under a hairline
+        Layout.topMargin: modelData.key === "settings" ? Style.spacing.lg * 2 + Style.spacing.hairline : 0
 
         Rectangle {
-          anchors.fill: parent
-          radius: Style.cornerRadius
-          color: item.isCurrent ? Util.alpha(Commons.Color.foreground, 0.08) : (hover.hovered ? Style.hoverFill : "transparent")
-          Behavior on color { ColorAnimation { duration: 110 } }
+          visible: item.modelData.key === "settings"
+          anchors.bottom: parent.top
+          anchors.bottomMargin: Style.spacing.lg
+          anchors.left: parent.left
+          anchors.right: parent.right
+          anchors.leftMargin: root.compact ? 0 : Style.space(6)
+          anchors.rightMargin: root.compact ? 0 : Style.space(6)
+          height: Style.spacing.hairline
+          color: Theme.hairline
         }
         Rectangle {
-          anchors.left: parent.left
-          anchors.verticalCenter: parent.verticalCenter
-          width: Style.space(2)
-          height: parent.height * (item.isCurrent ? 0.6 : 0)
-          color: Commons.Color.accent
-          Behavior on height { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+          anchors.fill: parent
+          radius: Theme.radiusSmall
+          color: item.isCurrent ? Util.alpha(Commons.Color.accent, 0.12) : (hover.hovered ? Theme.hoverWash : "transparent")
+          border.width: item.isCurrent ? Style.normalBorderWidth : 0
+          border.color: Util.alpha(Commons.Color.accent, 0.3)
+          Behavior on color { ColorAnimation { duration: Theme.durPress } }
         }
 
         RowLayout {
@@ -110,7 +120,7 @@ Rectangle {
           anchors.fill: parent
           anchors.leftMargin: Style.spacing.xl
           anchors.rightMargin: Style.spacing.lg
-          spacing: Style.spacing.xl
+          spacing: Style.spacing.lg
           Icon {
             glyph: item.modelData.glyph
             size: Style.font.icon
@@ -150,7 +160,8 @@ Rectangle {
             visible: hover.hovered && item.watchState === null && item.badge === "" && !item.busy && item.level !== "warn" && item.level !== "error"
             text: String(item.index + 1)
             size: "caption"
-            tone: "faint"
+            tone: "inherit"
+            color: Util.alpha(Commons.Color.foreground, 0.35)
           }
         }
         // compact: centred icon with a status dot
@@ -201,24 +212,33 @@ Rectangle {
 
     Item { Layout.fillHeight: true }
 
-    // footer: shortcut hint
-    RowLayout {
+    // footer: shortcut hint, a ghost row with a keycap pill
+    Rectangle {
+      id: foot
       Layout.fillWidth: !root.compact
+      Layout.preferredWidth: root.compact ? root.itemHeight : -1
       Layout.alignment: root.compact ? Qt.AlignHCenter : Qt.AlignLeft
-      Layout.leftMargin: root.compact ? 0 : Style.spacing.lg
-      spacing: Style.spacing.md
-      Rectangle {
-        implicitWidth: k.implicitWidth + Style.spacing.md * 2
-        implicitHeight: k.implicitHeight + Style.spacing.xxs * 2
-        radius: Style.cornerRadius
-        color: "transparent"
-        border.width: Style.normalBorderWidth
-        border.color: Theme.hairline
-        AppText { id: k; anchors.centerIn: parent; text: "?"; size: "caption"; tone: "dim" }
+      implicitHeight: Style.space(32)
+      radius: Theme.radiusSmall
+      color: footHover.hovered ? Theme.hoverWash : "transparent"
+      Behavior on color { ColorAnimation { duration: Theme.durPress } }
+      RowLayout {
+        anchors.fill: parent
+        anchors.leftMargin: root.compact ? 0 : Style.space(10)
+        spacing: Style.spacing.md
+        Rectangle {
+          Layout.alignment: root.compact ? Qt.AlignHCenter : Qt.AlignVCenter
+          implicitWidth: Math.max(implicitHeight, k.implicitWidth + Style.spacing.md * 2)
+          implicitHeight: Style.space(20)
+          radius: height / 2
+          color: Util.alpha(Commons.Color.foreground, footHover.hovered ? 0.1 : 0.06)
+          AppText { id: k; anchors.centerIn: parent; text: "?"; size: "caption"; strong: true; tone: footHover.hovered ? "primary" : "dim" }
+        }
+        AppText { visible: !root.compact; Layout.fillWidth: true; text: "Keyboard shortcuts"; size: "caption"; tone: footHover.hovered ? "primary" : "faint"; elide: Text.ElideRight }
       }
-      AppText { visible: !root.compact; text: "Keyboard shortcuts"; size: "caption"; tone: footHover.hovered ? "primary" : "faint" }
       HoverHandler { id: footHover; cursorShape: Qt.PointingHandCursor }
       TapHandler { onTapped: if (root.app) root.app.shortcutsOpen = !root.app.shortcutsOpen }
+      PanelToolTip { visible: root.compact && footHover.hovered; text: "Keyboard shortcuts  ?" }
     }
   }
 }

@@ -3,12 +3,15 @@ import QtQuick.Layouts
 import qs.Commons
 import qs.Commons as Commons
 
-// Small uppercase label that introduces a group, with optional trailing items.
-//   SectionHeader { text: "Installed apps"; detail: "12"; trailing: [ ActionButton { … } ] }
+// A quiet label that introduces a group, then a hairline rule, with optional trailing items.
+//   SectionHeader { text: "Installed apps"; detail: "12"; trailing: [ ActionButton { kind: "ghost"; compact: true; … } ] }
+//   glyph: an optional glyph before the label (dim)
+// Sentence case as written (no uppercase): hierarchy comes from size, weight and alpha.
 Item {
   id: root
   property string text: ""
   property string detail: ""
+  property string glyph: ""
   property alias trailing: trail.data
 
   implicitHeight: Math.max(label.implicitHeight, trail.implicitHeight)
@@ -17,17 +20,23 @@ Item {
   RowLayout {
     anchors.fill: parent
     spacing: 0
+    Icon {
+      visible: root.glyph !== ""
+      Layout.rightMargin: Style.spacing.md
+      glyph: root.glyph
+      size: Style.font.bodySmall
+      color: Theme.dim
+    }
     AppText {
       id: label
-      text: root.text.toUpperCase()
-      size: "caption"
+      text: root.text
+      size: "body"
       strong: true
-      tone: "dim"
-      font.letterSpacing: Style.spaceReal(1.1)
     }
     AppText {
       visible: root.detail !== ""
       Layout.leftMargin: Style.spacing.md
+      Layout.alignment: Qt.AlignBaseline
       text: root.detail
       size: "caption"
       tone: "faint"
@@ -35,7 +44,7 @@ Item {
     Rectangle {
       Layout.fillWidth: true
       Layout.alignment: Qt.AlignVCenter
-      Layout.leftMargin: Style.spacing.md
+      Layout.leftMargin: Style.spacing.xl
       height: Style.spacing.hairline
       color: Theme.hairline
     }

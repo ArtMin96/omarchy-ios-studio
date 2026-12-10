@@ -67,12 +67,12 @@ BorderSurface {
   readonly property bool _update: stepState === "update"       // works as it is; a newer tested version is ready
   readonly property color _tint: _done ? Theme.success : (_failed ? Commons.Color.urgent : (_running || _update ? Commons.Color.accent : Theme.dim))
 
-  radius: Style.cornerRadius
-  color: hasCursor ? Theme.surfaceRaised : (_running ? Util.alpha(Commons.Color.accent, 0.05) : Theme.surface)
-  borderSpec: Border.flat(_running ? Util.alpha(Commons.Color.accent, 0.45) : (_failed ? Util.alpha(Commons.Color.urgent, 0.4) : (hasCursor ? Util.alpha(Commons.Color.foreground, 0.22) : Theme.hairline)), Style.normalBorderWidth)
+  radius: Theme.radius
+  color: hasCursor ? Theme.surfaceHover : (_running ? Util.alpha(Commons.Color.accent, 0.05) : Theme.surface)
+  borderSpec: Border.flat(_running ? Util.alpha(Commons.Color.accent, 0.45) : (_failed ? Util.alpha(Commons.Color.urgent, 0.4) : (hasCursor ? Theme.hairlineHot : Theme.hairline)), Style.normalBorderWidth)
   implicitHeight: col.implicitHeight + Style.spacing.xxl * 2
   implicitWidth: Style.space(560)
-  Behavior on color { ColorAnimation { duration: 140 } }
+  Behavior on color { ColorAnimation { duration: Theme.durHover } }
 
   HoverHandler { onHoveredChanged: root.hovered(hovered) }
 
@@ -92,7 +92,7 @@ BorderSurface {
         Layout.alignment: Qt.AlignTop
         implicitWidth: Style.font.heading * 1.9
         implicitHeight: implicitWidth
-        radius: Style.cornerRadius > 0 ? width / 2 : 0
+        radius: width / 2
         color: root._done ? Util.alpha(Theme.success, 0.15) : (root._failed ? Util.alpha(Commons.Color.urgent, 0.15) : (root._update ? Util.alpha(Commons.Color.accent, 0.12) : "transparent"))
         border.width: Style.normalBorderWidth
         border.color: Util.alpha(root._tint, root._done || root._failed || root._running || root._update ? 0.6 : 0.35)
@@ -165,7 +165,11 @@ BorderSurface {
       Layout.leftMargin: Style.font.heading * 1.9 + Style.spacing.xxl
       visible: root.logCount > 0
       spacing: Style.spacing.sm
-      Icon { glyph: root.expanded ? Model.Glyph.chevronDown : Model.Glyph.chevronRight; size: Style.font.bodySmall; color: Theme.dim }
+      Icon {
+        glyph: Model.Glyph.chevronDown; size: Style.font.bodySmall; color: Theme.dim
+        rotation: root.expanded ? 0 : -90
+        Behavior on rotation { NumberAnimation { duration: Theme.durBase; easing.type: Easing.OutCubic } }
+      }
       AppText { text: root.expanded ? "Hide log" : "Show log (" + root.logCount + " lines)"; size: "small"; tone: logHover.hovered ? "primary" : "dim" }
       HoverHandler { id: logHover; cursorShape: Qt.PointingHandCursor }
       TapHandler { onTapped: { root.expanded = !root.expanded; root.toggled(root.expanded) } }

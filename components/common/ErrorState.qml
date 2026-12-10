@@ -44,16 +44,16 @@ Item {
     visible: root.banner
     anchors.left: parent.left
     anchors.right: parent.right
-    implicitHeight: bannerRow.implicitHeight + Style.spacing.lg * 2
-    radius: Style.cornerRadius
-    color: Util.alpha(Theme.errorTint, 0.16)
+    implicitHeight: bannerRow.implicitHeight + Style.space(10) * 2
+    radius: Theme.radius
+    color: Util.alpha(Theme.errorTint, 0.10)
     border.width: Style.normalBorderWidth
-    border.color: Util.alpha(Theme.errorTint, 0.5)
+    border.color: Util.alpha(Theme.errorTint, 0.4)
     RowLayout {
       id: bannerRow
       anchors.fill: parent
-      anchors.margins: Style.spacing.lg
-      anchors.leftMargin: Style.spacing.xxl
+      anchors.margins: Style.space(10)
+      anchors.leftMargin: Theme.tilePadding
       spacing: Style.spacing.lg
       // the glyph centred on the message's first line, not on the whole block (one line: all centred)
       FontMetrics { id: bannerMetrics; font: bannerText.font }
@@ -87,23 +87,21 @@ Item {
     width: Math.min(parent.width - Style.spacing.huge * 2, Style.space(460))
     spacing: Style.spacing.lg
 
-    Rectangle {
+    IconBadge {
       Layout.alignment: Qt.AlignHCenter
       Layout.bottomMargin: Style.spacing.sm
-      implicitWidth: (root.compact ? Style.font.display : Style.font.displayLarge) * 2
-      implicitHeight: implicitWidth
-      radius: Style.cornerRadius > 0 ? width / 2 : 0
-      color: Util.alpha(Theme.errorTint, 0.16)
-      border.width: Style.normalBorderWidth
-      border.color: Util.alpha(Theme.errorTint, 0.45)
-      Icon { anchors.centerIn: parent; glyph: Model.Glyph.warn; size: root.compact ? Style.font.display : Style.font.displayLarge; color: Commons.Color.urgent }
+      size: root.compact ? Style.space(48) : Style.space(64)
+      glyph: Model.Glyph.warn
+      tint: Theme.errorTint
+      glyphColor: Commons.Color.urgent
+      bordered: true
     }
-    AppText { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: root.title; size: root.compact ? "title" : "heading"; strong: true; wrapMode: Text.Wrap }
-    AppText { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: root.message; tone: "dim"; wrapMode: Text.Wrap; lineHeight: 1.25 }
+    AppText { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: root.title; size: root.compact ? "subtitle" : "title"; strong: true; wrapMode: Text.Wrap }
+    AppText { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: root.message; size: "small"; tone: "dim"; wrapMode: Text.Wrap; lineHeight: 1.2 }
     Row {
       Layout.alignment: Qt.AlignHCenter
       Layout.topMargin: Style.spacing.md
-      spacing: Style.spacing.lg
+      spacing: Style.spacing.md
       ActionButton { visible: !!root.fix; text: root.fix ? root.fix.label : ""; glyph: Model.Glyph.wrench; kind: "primary"; onClicked: root.runFix() }
       ActionButton { visible: root.showRetry; text: root.retryText; glyph: Model.Glyph.refresh; kind: root.fix ? "ghost" : "secondary"; onClicked: root.retry() }
     }
@@ -120,7 +118,7 @@ Item {
       Layout.fillWidth: true
       visible: root._showDetail && root.detail !== ""
       implicitHeight: detailText.implicitHeight + Style.spacing.lg * 2
-      radius: Style.cornerRadius
+      radius: Theme.radiusSmall
       color: Theme.surface
       border.width: Style.normalBorderWidth
       border.color: Theme.hairline

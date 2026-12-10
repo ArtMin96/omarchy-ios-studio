@@ -18,7 +18,7 @@ Item {
   visible: opacity > 0.001
   opacity: opened ? 1 : 0
   enabled: opened
-  Behavior on opacity { NumberAnimation { duration: 120 } }
+  Behavior on opacity { NumberAnimation { duration: Theme.dur(120) } }
 
   Rectangle { anchors.fill: parent; color: Theme.scrim; MouseArea { anchors.fill: parent; onClicked: root.dismissed() } }
 
@@ -26,7 +26,7 @@ Item {
     anchors.centerIn: parent
     width: Math.min(parent.width - Style.spacing.huge * 4, Style.space(620))
     height: col.implicitHeight + Style.spacing.panelPadding * 2
-    radius: Style.cornerRadius
+    radius: Theme.radiusLarge
     color: Commons.Color.popups.background
     borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.accent, Style.normalBorderWidth)
     MouseArea { anchors.fill: parent; onClicked: root.dismissed() }
@@ -39,7 +39,7 @@ Item {
 
       RowLayout {
         spacing: Style.spacing.lg
-        Icon { glyph: Model.Glyph.keyboard; color: Commons.Color.accent; size: Style.font.heading }
+        IconBadge { glyph: Model.Glyph.keyboard; tint: Commons.Color.accent }
         AppText { text: "Keyboard shortcuts"; size: "heading"; strong: true; Layout.fillWidth: true }
         AppText { text: "? or Esc to close"; size: "small"; tone: "faint" }
       }

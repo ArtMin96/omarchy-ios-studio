@@ -81,7 +81,7 @@ Item {
   visible: opacity > 0.001
   opacity: opened ? 1 : 0
   enabled: opened
-  Behavior on opacity { NumberAnimation { duration: 120 } }
+  Behavior on opacity { NumberAnimation { duration: Theme.dur(120) } }
 
   Rectangle {
     anchors.fill: parent
@@ -95,11 +95,11 @@ Item {
     width: Math.min(parent.width - Style.spacing.huge * 4, Style.space(420))
     implicitHeight: col.implicitHeight + Style.spacing.panelPadding * 2
     height: implicitHeight
-    radius: Style.cornerRadius
+    radius: Theme.radiusLarge
     color: Commons.Color.popups.background
     borderSpec: Border.flat(root.destructive ? Util.alpha(Commons.Color.urgent, 0.7) : Commons.Color.popups.border, Style.normalBorderWidth)
     MouseArea { anchors.fill: parent }
-    transform: Scale { origin.x: card.width / 2; origin.y: card.height / 2; xScale: root.opened ? 1 : 0.97; yScale: xScale; Behavior on xScale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } } }
+    transform: Scale { origin.x: card.width / 2; origin.y: card.height / 2; xScale: root.opened ? 1 : 0.97; yScale: xScale; Behavior on xScale { NumberAnimation { duration: Theme.durHover; easing.type: Easing.Bezier; easing.bezierCurve: Theme.ease } } }
 
     ColumnLayout {
       id: col
@@ -110,7 +110,7 @@ Item {
       RowLayout {
         spacing: Style.spacing.xxl
         Layout.fillWidth: true
-        Icon { glyph: root.glyph; size: Style.font.display; color: root.destructive ? Commons.Color.urgent : Commons.Color.accent; Layout.alignment: Qt.AlignTop }
+        IconBadge { glyph: root.glyph; size: Theme.heroBadgeSize; tint: root.destructive ? Theme.errorTint : Commons.Color.accent; glyphColor: root.destructive ? Commons.Color.urgent : Commons.Color.accent; bordered: true; Layout.alignment: Qt.AlignTop }
         ColumnLayout {
           Layout.fillWidth: true
           spacing: Style.spacing.md
@@ -123,7 +123,7 @@ Item {
         Layout.topMargin: Style.spacing.md
         Item { Layout.fillWidth: true }
         ActionButton {
-          text: root.cancelText; kind: "secondary"
+          text: root.cancelText; kind: "ghost"
           hasCursor: root.selectedIndex === 0
           onHovered: function(h) { if (h) root.selectedIndex = 0 }
           onClicked: root._finish(false)

@@ -4,6 +4,7 @@ import Quickshell
 import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
+import "../../lib/Model.js" as Model
 
 // Semantic colours derived from the live theme.
 //
@@ -16,6 +17,9 @@ import qs.Commons as Commons
 //   import qs.components
 //   color: Theme.success          // ok
 //   color: Theme.levelColor("warn")
+//
+// Geometry, motion and size tokens live here too (radius, dur*, controlHeight…): use them instead of
+// Style.cornerRadius or raw milliseconds. See docs/components.md › Design tokens.
 QtObject {
   id: root
 
@@ -24,14 +28,83 @@ QtObject {
   readonly property color accent: Commons.Color.accent
   readonly property color urgent: Commons.Color.urgent
 
-  // Secondary / tertiary text, hairlines and surfaces.
-  readonly property color dim: Qt.darker(fg, 1.5)
-  readonly property color faint: Util.alpha(fg, 0.38)
-  readonly property color hairline: Util.alpha(fg, 0.10)
+  // Secondary / tertiary text, hairlines and surfaces. Alpha layers of the foreground (never opaque dims),
+  // so text and lines keep their hue over tinted surfaces. Depth comes only from these steps: no shadows.
+  readonly property color dim: Util.alpha(fg, 0.62)
+  readonly property color faint: Util.alpha(fg, 0.42)
+  readonly property color hairline: Util.alpha(fg, isDark ? 0.08 : 0.12)
+  readonly property color hairlineHot: Util.alpha(fg, isDark ? 0.18 : 0.24)
   readonly property color surface: Util.alpha(fg, isDark ? 0.035 : 0.05)
+  readonly property color surfaceHover: Util.alpha(fg, isDark ? 0.06 : 0.08)
   readonly property color surfaceRaised: Util.alpha(fg, isDark ? 0.06 : 0.08)
+  readonly property color hoverWash: Util.alpha(fg, isDark ? 0.06 : 0.08)    // rows, tabs, ghost buttons
+  readonly property color pressWash: Util.alpha(fg, isDark ? 0.10 : 0.12)
+  readonly property color track: Util.alpha(fg, isDark ? 0.07 : 0.10)        // meters, progress tracks
+  readonly property color trackSubtle: Util.alpha(fg, isDark ? 0.04 : 0.06)  // segmented tracks, fields
   readonly property color scrim: Util.alpha(bg, 0.72)
   readonly property bool isDark: _lum(bg) < 0.5
+
+  // ---------------------------------------------------------------- geometry
+  // Surfaces are rounded even when Hyprland's rounding is 0 (the conductor rule). Small interactive
+  // controls (buttons, pills, chips, badges, meters, toggles) are pills: radius height / 2, no token.
+  readonly property int radius: Style.cornerRadius > 0 ? Style.cornerRadius : Style.space(8)      // cards, tiles
+  readonly property int radiusSmall: Math.max(Style.space(4), radius - Style.space(3))            // nested: rows, fields, tabs
+  readonly property int radiusLarge: radius + Style.space(4)                                      // sheets, dialogs, toasts
+
+  // ---------------------------------------------------------------- sizes
+  readonly property int controlHeight: Style.space(28)
+  readonly property int controlHeightCompact: Style.space(24)
+  readonly property int badgeSize: Style.space(28)        // IconBadge in rows and card headers
+  readonly property int heroBadgeSize: Style.space(40)    // IconBadge in heroes and page headers
+  readonly property int cardPadding: Style.space(16)
+  readonly property int tilePadding: Style.space(12)
+  readonly property int pageGap: Style.space(16)          // between page sections (PageFrame spacing)
+  readonly property int gridGap: Style.space(10)          // between tiles in a grid
+
+  // ---------------------------------------------------------------- motion
+  // Every duration goes through Style.duration, which is 0 when Hyprland animations are off.
+  //   Behavior on color { ColorAnimation { duration: Theme.durHover } }
+  //   NumberAnimation { duration: Theme.durSlide; easing.type: Easing.Bezier; easing.bezierCurve: Theme.ease }
+  function dur(ms) { return Style.duration(ms) }
+  readonly property int durPress: Style.duration(100)
+  readonly property int durHover: Style.duration(140)
+  readonly property int durBase: Style.duration(180)
+  readonly property int durSlide: Style.duration(220)
+  readonly property int durEnter: Style.duration(200)
+  readonly property var ease: Style.easeOut
+  readonly property real pressScale: 0.97        // buttons
+  readonly property real pressScaleTile: 0.985   // clickable cards and tiles
+
+  // ---------------------------------------------------------------- tints
+  // The conductor recipes. tintFill/tintBorder: a quiet wash (0.07 / 0.32) or a strong one (0.16 / 0.35)
+  // in any colour; hotBorder: a clickable surface's border on hover, in its own hue.
+  function tintFill(c, strong) { return Util.alpha(c, strong ? 0.16 : 0.07) }
+  function tintBorder(c, strong) { return Util.alpha(c, strong ? 0.35 : 0.32) }
+  function hotBorder(c) { return Util.alpha(c, 0.45) }
+  // Text/glyphs on a solid fill of `c` (primary buttons): the background colour, or the foreground
+  // when the fill is too close to the background to read.
+  function onColor(c) { return Math.abs(_lum(c) - _lum(bg)) > 0.3 ? bg : fg }
+
+  // ---------------------------------------------------------------- category hues
+  // Named colours from the theme's colors.toml (red, green, blue, cyan, magenta, yellow, orange…), for icon
+  // badges and charts only (status uses levelColor). hue(["blue", "cyan"], fallback) takes the first one
+  // the theme has that is readable (not grey, not too close to the background).
+  property var named: ({})
+  function hue(names, fallback) {
+    var h = Model.pickNamedHue(root.named, names, String(root.bg))
+    return h !== "" ? h : (fallback !== undefined ? fallback : root.accent)
+  }
+  readonly property color blue: hue(["blue", "cyan"], accent)
+  readonly property color cyan: hue(["cyan", "teal", "blue"], accent)
+  readonly property color magenta: hue(["magenta", "purple", "blue"], accent)
+  readonly property color yellow: hue(["yellow", "orange"], warn)
+  readonly property color orange: hue(["orange", "yellow"], warn)
+  // Areas: one hue each, used sparingly (icon badges, chart lines).
+  readonly property color hueDevice: blue
+  readonly property color hueAccount: magenta
+  readonly property color hueProjects: accent
+  readonly property color hueLogs: yellow
+  readonly property color hueToolchain: cyan
 
   property color success: "#7fb77e"
   property color warn: "#d9a44a"
@@ -96,6 +169,7 @@ QtObject {
     }
     var accentHue = _hsl(String(root.accent)).h
     var urgentHue = _hsl(String(root.urgent)).h
+    root.named = Model.themeNamedColors(raw)
     root.success = _pick(cands, 135, [urgentHue], 35) || _synth(135)
     root.warn = _pick(cands, 42, [urgentHue, accentHue], 18) || _synth(_hueDist(accentHue, 42) < 16 ? 52 : 40)
   }

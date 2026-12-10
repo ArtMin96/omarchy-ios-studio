@@ -36,10 +36,10 @@ Item {
     anchors.margins: Style.spacing.huge
     spacing: Style.spacing.md
 
-    move: Transition { NumberAnimation { properties: "y"; duration: 160; easing.type: Easing.OutCubic } }
+    move: Transition { NumberAnimation { properties: "y"; duration: Theme.dur(160); easing.type: Easing.OutCubic } }
     add: Transition {
-      NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 160 }
-      NumberAnimation { property: "x"; from: Style.space(24); to: 0; duration: 180; easing.type: Easing.OutCubic }
+      NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.dur(160) }
+      NumberAnimation { property: "x"; from: Style.space(24); to: 0; duration: Theme.durBase; easing.type: Easing.Bezier; easing.bezierCurve: Theme.ease }
     }
 
     Repeater {
@@ -53,26 +53,25 @@ Item {
         readonly property color tint: level === "info" ? Commons.Color.accent : Theme.levelColor(level)
         width: Style.space(340)
         implicitHeight: row.implicitHeight + Style.spacing.xl * 2
-        radius: Style.cornerRadius
+        radius: Theme.radiusLarge
         color: Commons.Color.notifications.background
-        borderSpec: Border.flat(Util.alpha(tint, 0.6), Style.normalBorderWidth)
+        borderSpec: Border.flat(Util.alpha(tint, 0.45), Style.normalBorderWidth)
 
-        Rectangle { anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom; width: Style.space(3); color: toast.tint }
         RowLayout {
           id: row
           anchors.fill: parent
-          anchors.leftMargin: Style.spacing.xxl + Style.space(3)
+          anchors.leftMargin: Theme.tilePadding
           anchors.rightMargin: Style.spacing.xxl
           // Insets, not centring: the glyph sits on the first text line, so a two-line toast
           // keeps it beside the first line (as BuildDiagnosticRow does).
           anchors.topMargin: Style.spacing.xl
           anchors.bottomMargin: Style.spacing.xl
-          spacing: Style.spacing.lg
+          spacing: Style.spacing.xl
           Item {
             Layout.alignment: Qt.AlignTop
             Layout.preferredWidth: toastIcon.implicitWidth
             Layout.preferredHeight: toastMetrics.height
-            Icon { id: toastIcon; anchors.centerIn: parent; glyph: Model.levelGlyph(toast.level); color: toast.tint; size: Style.font.icon }
+            IconBadge { id: toastIcon; anchors.centerIn: parent; size: Style.space(24); glyph: Model.levelGlyph(toast.level); tint: toast.tint }
           }
           AppText { id: toastText; Layout.fillWidth: true; Layout.alignment: Qt.AlignTop; text: toast.text; wrapMode: Text.Wrap }
         }

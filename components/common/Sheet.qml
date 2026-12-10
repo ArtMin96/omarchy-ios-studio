@@ -47,7 +47,7 @@ Item {
   visible: opacity > 0.001
   opacity: opened ? 1 : 0
   enabled: opened
-  Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+  Behavior on opacity { NumberAnimation { duration: Theme.durHover; easing.type: Easing.OutCubic } }
 
   Component.onCompleted: {
     if (Host.layer) { root._home = root.parent; root.parent = Host.layer }
@@ -84,12 +84,12 @@ Item {
     focus: root.opened
     Keys.onEscapePressed: function(event) { root.dismiss(); event.accepted = true }
 
-    transform: Translate { y: root.opened ? 0 : Style.space(12); Behavior on y { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } } }
+    transform: Translate { y: root.opened ? 0 : Style.space(12); Behavior on y { NumberAnimation { duration: Theme.durBase; easing.type: Easing.Bezier; easing.bezierCurve: Theme.ease } } }
 
     BorderSurface {
       id: panel
       anchors.fill: parent
-      radius: Style.cornerRadius
+      radius: Theme.radiusLarge
       color: Commons.Color.popups.background
       borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.accent, Style.normalBorderWidth)
       implicitHeight: layout.implicitHeight + Style.spacing.panelPadding * 2
@@ -104,7 +104,7 @@ Item {
         RowLayout {
           Layout.fillWidth: true
           spacing: Style.spacing.xxl
-          Icon { visible: root.glyph !== ""; glyph: root.glyph; size: Style.font.display; color: Commons.Color.accent; Layout.alignment: Qt.AlignTop }
+          IconBadge { visible: root.glyph !== ""; glyph: root.glyph; size: Theme.heroBadgeSize; tint: Commons.Color.accent; bordered: true; Layout.alignment: Qt.AlignTop }
           ColumnLayout {
             Layout.fillWidth: true
             spacing: Style.spacing.xs

@@ -87,7 +87,7 @@ Rectangle {
     return out
   }
 
-  radius: Style.cornerRadius
+  radius: Theme.radius
   color: Theme.surface
   border.width: Style.normalBorderWidth
   border.color: Theme.hairline
@@ -109,9 +109,9 @@ Rectangle {
     contentItem: Rectangle {
       implicitWidth: Style.spacing.sm
       implicitHeight: Style.spacing.sm
-      radius: Style.cornerRadius
+      radius: Theme.radius
       color: bar.pressed ? Theme.dim : bar.hovered ? Util.alpha(Theme.fg, 0.45) : Util.alpha(Theme.fg, 0.22)
-      Behavior on color { ColorAnimation { duration: 120 } }
+      Behavior on color { ColorAnimation { duration: Theme.dur(120) } }
     }
     background: Item {}
   }

@@ -23,7 +23,7 @@ Item {
   property alias status: header.status
   property bool scrollable: true
   property real maxContentWidth: Style.space(980)
-  property real spacing: Style.spacing.huge
+  property real spacing: Theme.pageGap
   default property alias content: body.data
   readonly property alias flickable: flick
 

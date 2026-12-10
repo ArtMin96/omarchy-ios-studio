@@ -5,7 +5,7 @@ import qs.Commons as Commons
 import qs.Ui
 import "../../lib/Model.js" as Model
 
-// Filter box with a magnifier and a clear button. Esc clears, then gives
+// Filter box (a rounded well) with a magnifier and a clear button. Esc clears, then gives
 // focus back to the page (the global `/` key calls `focusField()`).
 //   FilterField { id: search; placeholder: "Filter apps"; onTextChanged: list.filter = text }
 //   function focusSearch() { search.focusField() }      // page hook for `/`
@@ -32,6 +32,14 @@ Item {
     leftPadding: Style.spacing.controlPaddingX + Style.font.icon + Style.spacing.md
     rightPadding: Style.spacing.controlPaddingX + (input.text !== "" ? Style.font.icon + Style.spacing.md : 0)
     onAccepted: root.accepted(input.text)
+    // A rounded quiet well instead of the kit's control box: accent border while typing.
+    background: Rectangle {
+      radius: Theme.radiusSmall
+      color: input.activeFocus ? Util.alpha(Commons.Color.foreground, 0.05) : (input.hovered ? Theme.surfaceHover : Theme.trackSubtle)
+      border.width: Style.normalBorderWidth
+      border.color: input.activeFocus ? Util.alpha(Commons.Color.accent, 0.5) : (input.hovered ? Theme.hairlineHot : Theme.hairline)
+      Behavior on border.color { ColorAnimation { duration: Theme.durHover } }
+    }
     Keys.onEscapePressed: function(event) {
       if (input.text !== "") { root.clear(); event.accepted = true }
       else { input.focus = false; event.accepted = false }

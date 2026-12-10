@@ -52,9 +52,17 @@ APIs: [docs/components.md](../../docs/components.md). Wiring: [docs/development.
 
 ## Look and detail
 
-- Sizes from `Style.font.*`, spacing from `Style.spacing.*` / `Style.space(px)`, radius `Style.cornerRadius`,
-  colours from `Commons.Color.*` or `Theme.*` (`Theme.levelColor(level)` for ok/warn/error/info/busy).
-  No hard-coded pixels or hex colours.
+- Sizes from `Style.font.*`, spacing from `Style.spacing.*` / `Style.space(px)`, colours from `Commons.Color.*`
+  or `Theme.*` (`Theme.levelColor(level)` for ok/warn/error/info/busy). No hard-coded pixels, ms or hex colours.
+- Radii: `Theme.radius` (surfaces), `Theme.radiusSmall` (nested rows, fields, tab hovers), `Theme.radiusLarge`
+  (sheets, dialogs); pills (`height / 2`) for buttons, chips, badges, meters. Never `Style.cornerRadius` (0 when
+  Hyprland rounding is off). `rounded: true` on every `ToggleSwitch`.
+- Durations via `Theme.dur*` (`durPress`, `durHover`, `durBase`, `durSlide`, `durEnter`, `dur(ms)`), never raw
+  ms, so reduce-motion works; sliding things use `Easing.Bezier` with `Theme.ease`.
+- Depth from alpha layers (`Theme.surface`/`surfaceHover`, `hairline`, `tintFill`/`tintBorder`), no shadows.
+  Category hues (`Theme.hueDevice`…) only for icon badges and charts; one prominent card and one solid primary
+  button per view. Reuse `IconBadge`, `StatTile`, `LinkTile`, `Card { badge; collapsible; prominent }` and
+  `ListRow { glyphBadge; trailingOnHover }` before drawing your own (docs/components.md › Design language).
 - Icons sit vertically centred with their text; gaps and indents use the same tokens as neighbouring rows;
   text wraps or elides cleanly at narrow widths.
 - No clutter: fold new controls into existing ones (the split Run button, a ⋮ menu) before adding buttons.

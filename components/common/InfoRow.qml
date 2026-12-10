@@ -57,8 +57,7 @@ Item {
       visible: root.copyable && root.value !== ""
       glyph: Model.Glyph.copy
       tooltip: "Copy"
-      verticalPadding: Style.spacing.xs
-      horizontalPadding: Style.spacing.xs
+      compact: true
       onClicked: { Util.execArgv(["wl-copy", "--", root.value]); root.copied(root.value) }
     }
   }

@@ -9,6 +9,7 @@ import qs.Commons as Commons
 //     ToggleSwitch { checked: app.settings.notifications; onToggled: app.setSetting("notifications", !checked) }
 //   }
 // `note` adds a coloured line under the description (level: ok/warn/error/info).
+// Give a ToggleSwitch `rounded: true` (the kit only rounds it when Hyprland rounding is on).
 Item {
   id: root
   property string title: ""
@@ -51,7 +52,7 @@ Item {
     ColumnLayout {
       Layout.fillWidth: true
       spacing: Style.spacing.xs
-      AppText { Layout.fillWidth: true; text: root.title; size: "subtitle"; wrapMode: Text.Wrap }
+      AppText { Layout.fillWidth: true; text: root.title; strong: true; wrapMode: Text.Wrap }
       AppText { Layout.fillWidth: true; visible: root.description !== ""; text: root.description; size: "small"; tone: "dim"; wrapMode: Text.Wrap; lineHeight: 1.2 }
       AppText { Layout.fillWidth: true; visible: root.note !== ""; text: root.note; size: "small"; tone: root.noteLevel === "info" ? "accent" : root.noteLevel; wrapMode: Text.Wrap }
     }

@@ -22,24 +22,18 @@ Item {
     anchors.fill: parent
     anchors.leftMargin: Style.spacing.rowPaddingX
     anchors.rightMargin: Style.spacing.md
-    spacing: Style.spacing.xxl
-    // the glyph centred on the title's first line
-    FontMetrics { id: titleMetrics; font: titleText.font }
-    Item {
+    spacing: Style.spacing.xl
+    IconBadge {
       visible: root.glyph !== ""
-      Layout.preferredWidth: Style.font.iconLarge * 1.4
-      Layout.preferredHeight: titleMetrics.height
-      Layout.alignment: Qt.AlignTop
-      Icon {
-        anchors.centerIn: parent
-        glyph: root.glyph
-        size: Style.font.iconLarge
-        color: root.level !== "" ? Theme.levelColor(root.level) : Theme.faint
-      }
+      Layout.alignment: Qt.AlignVCenter
+      glyph: root.glyph
+      tint: root.level !== "" ? Theme.levelColor(root.level) : Commons.Color.foreground
+      fillAlpha: root.level !== "" ? 0.14 : 0.05
+      glyphColor: root.level !== "" ? Theme.levelColor(root.level) : Theme.faint
     }
     ColumnLayout {
       Layout.fillWidth: true
-      Layout.alignment: Qt.AlignTop
+      Layout.alignment: Qt.AlignVCenter
       spacing: Style.spacing.xxs
       AppText { id: titleText; Layout.fillWidth: true; text: root.title; tone: "dim"; wrapMode: Text.Wrap }
       AppText { Layout.fillWidth: true; visible: root.text !== ""; text: root.text; size: "small"; tone: "faint"; wrapMode: Text.Wrap }

@@ -5,18 +5,20 @@ import qs.Commons as Commons
 import qs.Ui
 import "../../core"
 
-// The app's button. Wraps qs.Ui Button with a clear hierarchy:
-//   kind: "primary"   accent-filled call to action (one per view, ideally)
-//         "secondary" bordered (default)
-//         "ghost"     borderless, for toolbars and inline actions
-//         "danger"    urgent-tinted, for destructive actions (still confirm!)
+// The app's button: a pill with a clear hierarchy.
+//   kind: "primary"   solid accent with a bold label: the call to action (one per view)
+//         "secondary" outlined (default)
+//         "ghost"     bare until hovered, for toolbars and inline actions
+//         "danger"    urgent outline that turns solid on hover, for destructive actions (still confirm!)
+//   compact: 24 px tall instead of 28 (rows, banners, card headers)
 //   busy: shows a spinning sync glyph and ignores clicks
 //   enabled: false dims and ignores clicks (and hover: a disabled item gets no mouse events)
 //   disabled: true dims and ignores clicks but keeps hover, so `tooltip` can say why.
 //             Use it whenever the tooltip explains the disabled state ("Connect your iPhone first").
+//   hasCursor: draws the hover look (keyboard cursor in dialogs)
 //
 //   ActionButton { text: "Install everything"; glyph: Model.Glyph.download; kind: "primary"; onClicked: … }
-Item {
+Rectangle {
   id: root
 
   property string text: ""
@@ -28,71 +30,73 @@ Item {
   property bool compact: false
   property bool disabled: false
   readonly property bool interactive: root.enabled && !root.disabled && !root.busy
+  readonly property bool hot: (mouse.containsMouse && !root.disabled) || root.hasCursor
 
   signal clicked()
   signal hovered(bool isHovered)
 
-  readonly property color _tint: kind === "danger" ? Commons.Color.urgent : Commons.Color.accent
   readonly property bool _primary: kind === "primary"
+  readonly property bool _danger: kind === "danger"
+  readonly property color _fg: Commons.Color.foreground
+  readonly property color _tint: _danger ? Commons.Color.urgent : Commons.Color.accent
+  // solid: primary always, danger on hover
+  readonly property bool _solid: _primary || (_danger && hot)
+  readonly property color _label: _solid ? Theme.onColor(_tint) : (_danger ? Commons.Color.urgent : _fg)
 
-  implicitWidth: btn.implicitWidth
+  implicitHeight: compact ? Theme.controlHeightCompact : Theme.controlHeight
+  implicitWidth: row.implicitWidth + (compact ? Style.space(20) : Style.space(26))
   // In a RowLayout next to a filling text, never squeezed below its label (the text wraps instead).
   Layout.minimumWidth: root.implicitWidth
-  // Always as tall as a button with a glyph (the glyph line is taller than the label's), so a
-  // text-only "Cancel" next to an icon button in a Row has the same height and text baseline.
-  implicitHeight: Math.max(btn.implicitHeight, glyphProbe.implicitHeight + btn.verticalPadding * 2
-                           + btn._reservedBorderTop + btn._reservedBorderBottom)
+  radius: height / 2
   opacity: root.enabled && !root.disabled ? 1 : 0.45
+  scale: mouse.pressed && root.interactive ? Theme.pressScale : 1
+  color: _solid ? (hot && !_danger ? Qt.lighter(_tint, 1.1) : _tint)
+       : _danger ? Util.alpha(_tint, 0.08)
+       : hot ? Util.alpha(_fg, kind === "ghost" ? 0.08 : 0.1)
+       : kind === "secondary" ? Util.alpha(_fg, 0.03) : "transparent"
+  border.width: kind === "secondary" || _danger ? Style.normalBorderWidth : 0
+  border.color: _danger ? Util.alpha(_tint, 0.5) : Util.alpha(_fg, hot ? 0.3 : 0.16)
 
-  Behavior on opacity { NumberAnimation { duration: 120 } }
+  Behavior on color { ColorAnimation { duration: Theme.dur(120) } }
+  Behavior on border.color { ColorAnimation { duration: Theme.dur(120) } }
+  Behavior on scale { NumberAnimation { duration: Theme.durPress; easing.type: Easing.OutCubic } }
+  Behavior on opacity { NumberAnimation { duration: Theme.dur(120) } }
 
-  // Accent wash under the primary button; the Ui Button paints its own
-  // hover/press state on top so the kit's interaction feel is unchanged.
-  Rectangle {
-    anchors.fill: parent
-    visible: root._primary || root.kind === "danger"
-    radius: Style.cornerRadius
-    color: Util.alpha(root._tint, root._primary ? (btn.hot && !root.disabled ? 0.30 : 0.22) : (btn.hot && !root.disabled ? 0.16 : 0.08))
-    border.width: Style.normalBorderWidth
-    border.color: Util.alpha(root._tint, root._primary ? 0.85 : 0.5)
-    Behavior on color { ColorAnimation { duration: 120 } }
+  Row {
+    id: row
+    anchors.centerIn: parent
+    spacing: Style.space(6)
+    Icon {
+      visible: root.busy || root.glyph !== ""
+      anchors.verticalCenter: parent.verticalCenter
+      glyph: root.busy ? String.fromCodePoint(0xF04E6) : root.glyph
+      spinning: root.busy
+      size: root.compact ? Style.font.bodySmall : Style.font.icon
+      color: root._label
+    }
+    AppText {
+      visible: root.text !== ""
+      anchors.verticalCenter: parent.verticalCenter
+      text: root.text
+      size: root.compact ? "small" : "body"
+      strong: root._primary
+      tone: "inherit"
+      color: root._label
+    }
   }
 
-  Button {
-    id: btn
-    anchors.fill: parent
-    text: root.text
-    iconText: root.busy ? String.fromCodePoint(0xF04E6) : root.glyph
-    iconSpinning: root.busy
-    tooltipText: Host.covers(root, Host.top) ? "" : root.tooltip   // none under a confirm or sheet
-    hasCursor: root.hasCursor
-    bordered: root.kind === "secondary"
-    foreground: root._primary || root.kind === "danger" ? (root.kind === "danger" ? Commons.Color.urgent : Commons.Color.foreground) : Commons.Color.foreground
-    fontSize: Style.font.body
-    iconSize: Style.font.icon
-    verticalPadding: root.compact ? Style.spacing.xs : Style.spacing.controlPaddingY
-    horizontalPadding: root.compact ? Style.spacing.lg : Style.spacing.controlPaddingX + Style.spacing.xs
-    background: "transparent"
-    onClicked: if (root.interactive) root.clicked()
-    onHovered: function(h) { root.hovered(h) }
-  }
-
-  // Measures the glyph line height for implicitHeight; never shown.
-  Text {
-    id: glyphProbe
-    visible: false
-    textFormat: Text.PlainText
-    text: String.fromCodePoint(0xF04E6)
-    font.family: Style.font.family
-    font.pixelSize: Style.font.icon
-  }
-
-  // disabled: swallow presses (no click, no press animation) and show a plain arrow, while
-  // hover still reaches the button underneath for its tooltip.
   MouseArea {
-    anchors.fill: btn
-    visible: root.disabled
-    acceptedButtons: Qt.LeftButton | Qt.RightButton
-    cursorShape: Qt.ArrowCursor
+    id: mouse
+    anchors.fill: parent
+    hoverEnabled: true
+    acceptedButtons: Qt.LeftButton
+    cursorShape: root.interactive ? Qt.PointingHandCursor : Qt.ArrowCursor
+    onClicked: if (root.interactive) root.clicked()
+    onContainsMouseChanged: root.hovered(containsMouse)
+  }
+
+  PanelToolTip {
+    visible: root.tooltip !== "" && mouse.containsMouse && !Host.covers(root, Host.top)   // none under a confirm or sheet
+    text: root.tooltip
   }
 }

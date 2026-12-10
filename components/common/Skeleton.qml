@@ -23,10 +23,10 @@ ColumnLayout {
       Layout.fillWidth: index !== root.lines - 1 || root.lines === 1
       Layout.preferredWidth: index === root.lines - 1 && root.lines > 1 ? root.width * 0.6 : -1
       Layout.preferredHeight: root.rowHeight
-      radius: Style.cornerRadius
+      radius: Theme.radiusSmall
       color: Theme.surfaceRaised
       SequentialAnimation on opacity {
-        running: root.running && root.visible
+        running: root.running && root.visible && !Style.reduceMotion
         loops: Animation.Infinite
         NumberAnimation { from: 0.55; to: 1; duration: 700; easing.type: Easing.InOutSine }
         NumberAnimation { from: 1; to: 0.55; duration: 700; easing.type: Easing.InOutSine }

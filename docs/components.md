@@ -13,8 +13,10 @@ import "../components/common"      // everything below (from pages/; "../common"
 import "../lib/Model.js" as Model  // Glyph, formatters (from pages/ or services/; "../../lib/…" from components/<area>/)
 ```
 
-Rules: sizes come only from `Style.font.*`, spacing from `Style.spacing.*` / `Style.space(px)`, radius from
-`Style.cornerRadius`, and colours from `Commons.Color.*` or `Theme.*`. No hard-coded px or hex values.
+Rules: sizes come only from `Style.font.*`, spacing from `Style.spacing.*` / `Style.space(px)`, radii from
+`Theme.radius` / `radiusSmall` / `radiusLarge` (pills: `height / 2`), durations from `Theme.dur*`, and colours
+from `Commons.Color.*` or `Theme.*`. No hard-coded px, ms or hex values, and no `Style.cornerRadius` (it is 0
+when Hyprland rounding is off). See [Design language](#design-language) below.
 Quickshell picks up new files in a `components/` folder automatically (no qmldir). Add new shared pieces as
 **new files** in `components/common/`; parts of one page go in that area's folder:
 
@@ -250,16 +252,55 @@ spaces inside its phrases ("Up to date · checked 3 h ago"), `updatesDoneText(da
 
 ---
 
-## Theme (singleton), semantic colours
+## Design language
+
+The look follows omarchy-conductor: rounded alpha-layer surfaces, pills for everything small and interactive,
+calm motion, and colour used sparingly.
+
+- **Geometry.** Surfaces (cards, tiles, log boxes) use `Theme.radius`, which stays rounded (8 px) when Hyprland's
+  rounding is 0. Nested things (rows, fields, tab hovers) use `Theme.radiusSmall`; sheets, dialogs and toasts
+  `Theme.radiusLarge`. Buttons, pills, chips, badges, meters and segmented controls are pills (`radius:
+  height / 2`). Give every `ToggleSwitch` `rounded: true` (the kit only rounds it when Hyprland rounding is on).
+- **Depth.** No shadows. A surface is `Theme.surface` (fg at 0.035) with a `Theme.hairline` border (0.08); hover
+  lifts it to `Theme.surfaceHover` (0.06) and lights the border in the item's own hue (`Theme.hotBorder(c)`, 0.45).
+  Text alphas: primary 1, `Theme.dim` 0.62, `Theme.faint` 0.42. Disabled is opacity 0.45.
+- **Tints.** A quiet wash in a colour is `Theme.tintFill(c)` / `Theme.tintBorder(c)` (0.07 / 0.32; `true` as the
+  second argument gives the strong 0.16 / 0.35). The *prominent* card (`Card { prominent: true }`) is the page's
+  hero or next step: at most one per page. One solid primary button per view.
+- **Hues.** `Theme.levelColor` is for status only (ok, warn, error, busy). Category hues (`Theme.hueDevice`,
+  `hueAccount`, `hueProjects`, `hueLogs`, `hueToolchain`; `Theme.blue/cyan/magenta/yellow/orange`;
+  `Theme.hue(["blue", "cyan"], fallback)`) come from the theme's colors.toml and are for icon badges and chart
+  lines only.
+- **Type.** Hierarchy from size, weight and alpha; no uppercase or letter-spacing. Page title `display` bold;
+  card title `title` bold; list titles `body` bold; captions `caption`/`small` dim.
+- **Motion.** Every animation goes through `Theme.dur*` (which wraps `Style.duration`, so it's 0 when Hyprland
+  animations are off): `durPress` 100 (press scale `Theme.pressScale` 0.97 buttons, `pressScaleTile` 0.985
+  tiles), `durHover` 140 (colours), `durBase` 180 (borders, reveals, chevrons), `durSlide` 220 (sliding
+  highlights, with `easing.type: Easing.Bezier; easing.bezierCurve: Theme.ease`), `durEnter` 200 (a page
+  fades in and rises 6 px). `Theme.dur(ms)` for anything else.
+- **Sizes.** `Theme.controlHeight` 28 / `controlHeightCompact` 24 (buttons, segmented, icon buttons),
+  `badgeSize` 28 / `heroBadgeSize` 40 (IconBadge), `cardPadding` 16, `tilePadding` 12, `pageGap` 16 (between page
+  sections), `gridGap` 10 (between tiles).
+
+## Theme (singleton), semantic colours and tokens
 
 | | |
 |---|---|
 | `Theme.success`, `Theme.warn` | Picked by hue from the theme's colors.toml, synthesised when the theme has no fitting colour. |
 | `Theme.error` (= urgent), `Theme.info` (= accent) | |
 | `Theme.errorTint` | The error hue at saturation ≥ 0.7 and lightness 0.5: for fills and borders behind error content, which stay red over any background (a pale urgent colour tinted over a green theme mixes to brown). ErrorState uses it; DiffView's removed lines use the same recipe. Text and glyphs keep `Theme.error`. |
-| `Theme.dim`, `Theme.faint` | Secondary and tertiary text |
-| `Theme.hairline` | Separators and quiet borders |
-| `Theme.surface`, `Theme.surfaceRaised` | Card fills (resting / hover) |
+| `Theme.dim`, `Theme.faint` | Secondary and tertiary text (foreground at 0.62 / 0.42, so they keep the hue over tints) |
+| `Theme.hairline`, `Theme.hairlineHot` | Separators and quiet borders; a stronger border for hover/cursor |
+| `Theme.surface`, `Theme.surfaceHover` (= `surfaceRaised`) | Card and tile fills (resting / hover) |
+| `Theme.hoverWash`, `Theme.pressWash` | Row, tab and ghost-button hover / press fills |
+| `Theme.track`, `Theme.trackSubtle` | Meter tracks; segmented-control and field wells |
+| `Theme.tintFill(c, strong)`, `Theme.tintBorder(c, strong)`, `Theme.hotBorder(c)` | Washes in a colour; the hover border of a clickable surface |
+| `Theme.onColor(c)` | Text colour on a solid fill of `c` (primary buttons) |
+| `Theme.hue(names, fallback)`, `Theme.named` | First readable named colour from colors.toml (`Model.pickNamedHue`), else `fallback` (accent) |
+| `Theme.blue`, `cyan`, `magenta`, `yellow`, `orange`; `hueDevice`, `hueAccount`, `hueProjects`, `hueLogs`, `hueToolchain` | Category hues for icon badges and charts |
+| `Theme.radius`, `radiusSmall`, `radiusLarge` | Surfaces; nested rows/fields/tabs; sheets, dialogs, toasts |
+| `Theme.controlHeight`, `controlHeightCompact`, `badgeSize`, `heroBadgeSize`, `cardPadding`, `tilePadding`, `pageGap`, `gridGap` | Sizes |
+| `Theme.dur(ms)`, `durPress`, `durHover`, `durBase`, `durSlide`, `durEnter`, `ease`, `pressScale`, `pressScaleTile` | Motion (reduce-motion aware) |
 | `Theme.scrim`, `Theme.isDark` | |
 | `Theme.levelColor(level)`, `Theme.levelFill(level)` | `ok/warn/error/info/busy` → colour / tinted fill |
 
@@ -292,16 +333,19 @@ page that stays loaded never keeps the window redrawing.
 
 ## ActionButton
 
-`text`, `glyph`, `kind: "primary" | "secondary" (default) | "ghost" | "danger"`, `busy` (spinner, ignores
-clicks), `enabled`, `disabled`, `compact`, `tooltip`, `hasCursor`; read-only `interactive`; signals `clicked()`,
-`hovered(bool)`. Use one `primary` per view, for the main call to action.
+A pill, 28 px tall (`compact`: 24). `text`, `glyph`, `kind: "primary" | "secondary" (default) | "ghost" |
+"danger"`, `busy` (spinner, ignores clicks), `enabled`, `disabled`, `compact`, `tooltip`, `hasCursor`; read-only
+`interactive`, `hot`; signals `clicked()`, `hovered(bool)`. Primary is solid accent with a bold label in
+`Theme.onColor(accent)`; secondary an outline (fg 0.03 / border 0.16, 0.3 on hover); ghost bare until hovered;
+danger an urgent outline that turns solid on hover. Press scales it to 0.97. Use one `primary` per view, for the
+main call to action.
 
 `enabled: false` dims the button and blocks clicks **and** hover, so its tooltip never shows. `disabled: true`
 dims it and blocks clicks but keeps hover and the tooltip: use it whenever the tooltip explains why the button
 can't be used yet.
 
-A button without a `glyph` is as tall as one with a glyph, so a text-only Cancel beside an icon button in a
-Row (a Sheet footer) lines up on the same text baseline.
+Every button of a size has the same height, glyph or not, so a text-only Cancel beside an icon button in a Row
+(a Sheet footer) lines up on the same text baseline.
 ```qml
 ActionButton { text: "Run on iPhone"; glyph: Model.Glyph.play; kind: "primary"; busy: svc.building; onClicked: svc.run(p) }
 ActionButton { text: "Install"; disabled: !app.device.connected; tooltip: disabled ? "Connect your iPhone first" : "" }
@@ -309,25 +353,82 @@ ActionButton { text: "Install"; disabled: !app.device.connected; tooltip: disabl
 
 ## IconButton
 
-Glyph-only toolbar or row button: `glyph`, `tooltip`, `danger` (turns urgent on hover), `busy`, `enabled`.
-`disabled: true` dims it and swallows clicks but keeps hover, so `tooltip` can say why (as ActionButton's).
+Round ghost glyph button (28 px, `compact`: 24): `glyph`, `tooltip`, `danger` (turns urgent on hover), `busy`,
+`enabled`, `checked` (drawn on, with an accent tint: pause, follow), `foreground` (the resting glyph colour,
+default `Theme.dim`), `iconSize`, `hasCursor`; read-only `hot`; signals `clicked()`, `hovered(bool)`. Hover fills
+it at 0.1, press scales to 0.95. `disabled: true` dims it and swallows clicks but keeps hover, so `tooltip` can
+say why (as ActionButton's). `verticalPadding` / `horizontalPadding` still work (they size the circle around the
+glyph) but prefer `compact`.
 ```qml
 IconButton { glyph: Model.Glyph.trash; tooltip: "Uninstall"; danger: true; onClicked: page.uninstall(app) }
 ```
 
 ## Card
 
-Quiet raised surface with an optional header. Props: `title`, `subtitle`, `glyph`, `glyphColor`,
-`actions` (list, top right), `clickable` + `clicked()`, `hasCursor`, `accentEdge`, `edgeColor`,
-`contentSpacing`. Children go into a ColumnLayout, so use `Layout.fillWidth: true` on them. The glyph is
+Quiet rounded surface (`Theme.radius`, `surface` / `hairline`, padding `Theme.cardPadding`) with an optional
+header. Props: `title`, `subtitle`, `glyph`, `glyphColor`, `actions` (list, top right; `trailing` is the same
+slot), `clickable` + `clicked()`, `hasCursor`, `contentSpacing`, `padding`, and:
+
+| | |
+|---|---|
+| `badge`, `badgeLevel` | A count pill right after the title (`""`/`0` hides it); accent, or tinted by `badgeLevel` |
+| `meta` | A faint caption at the right of the header |
+| `glyphBadge` | The glyph in a 28 px `IconBadge` tinted with `glyphColor` |
+| `collapsible`, `expanded`, `toggled(bool)` | The header toggles the body; the chevron turns and the body fades (180 ms) |
+| `prominent`, `accent` | The hero wash: `tintFill(accent)` / `tintBorder(accent)`, glyph in the accent. One per page |
+| `hoverChevron` | A clickable card fades in a chevron at the right on hover |
+| `accentEdge`, `edgeColor` | Older name for the prominent look (in `edgeColor`); `edgeColor` is also the hover border of a clickable card |
+
+Hover on a clickable card lifts the fill and lights the border in `edgeColor`; press scales it to 0.985.
+Children go into a ColumnLayout, so use `Layout.fillWidth: true` on them. Without `glyphBadge` the glyph is
 centred on the title's line; the subtitle starts on the content's left edge (under the glyph), like the body.
 ```qml
 Card {
   Layout.fillWidth: true
-  title: "Certificates"; glyph: Model.Glyph.cert; subtitle: "2 active"
+  title: "Certificates"; glyph: Model.Glyph.cert; glyphBadge: true; glyphColor: Theme.hueAccount; badge: certs.length
   actions: [ IconButton { glyph: Model.Glyph.refresh; tooltip: "Refresh"; onClicked: svc.refresh() } ]
   KeyValueList { Layout.fillWidth: true; rows: [...] }
 }
+Card { Layout.fillWidth: true; title: "System"; meta: "All done"; collapsible: true; expanded: false; … }
+```
+
+## IconBadge
+
+A glyph in a tinted circle: `glyph`, `tint` (the hue; fill at `fillAlpha`, default 0.15), `glyphColor` (default
+`tint`), `size` (`Theme.badgeSize` 28; `heroBadgeSize` 40; 48/64 for empty states), `bordered` (a 0.35 ring),
+`spinning`, `text` (a short label such as a step number instead of the glyph). Glyph size follows `size`.
+```qml
+IconBadge { glyph: Model.Glyph.phone; tint: Theme.hueDevice }
+IconBadge { glyph: Model.Glyph.check; tint: Theme.success; size: Theme.heroBadgeSize; bordered: true }
+```
+
+## StatTile
+
+A number in the metric-tile style: `label` (caption) with a `glyph` in `tint`, a big bold `value` (+ `unit`) in
+`valueColor`, a `sub` line, an optional pill `meter` (0…1, -1 hides) with a `marker` line, `compact` (heading-size
+value, 10 px padding), `clickable` + `clicked()` (hover border in `tint`, chevron fades in, press 0.985). Children
+go under the sub line.
+```qml
+GridLayout { columns: 3; columnSpacing: Theme.gridGap; rowSpacing: Theme.gridGap
+  StatTile { Layout.fillWidth: true; label: "Signing"; glyph: Model.Glyph.cert; value: "3"; unit: "days left"
+             valueColor: Theme.warn; tint: Theme.warn; meter: 3 / 7; marker: 1 } }
+```
+
+## LinkTile
+
+A slim 36 px tile that goes somewhere: `glyph`, `label`, `hint` (right), `tint` (glyph, hover border and chevron),
+`tooltip`, `hasCursor`; `clicked()`.
+```qml
+LinkTile { Layout.fillWidth: true; glyph: Model.Glyph.rocket; label: "Open Setup"; hint: "14 of 14"; onClicked: app.nav("setup") }
+```
+
+## Sparkline
+
+A small smooth line chart of 0…1 series, newest sample on the right: `series` (array of arrays), `colors`,
+`capacity` (samples across the width), `lineWidth` (1.8), `fill` (gradient under the first series), `dot` (on its
+last value), `fillAlpha`. Repaints only when its data or size changes, and only while visible.
+```qml
+Sparkline { Layout.fillWidth: true; Layout.preferredHeight: Style.space(36); series: [cpu]; colors: [Theme.blue]; fill: true; dot: true }
 ```
 
 ## PageFrame
@@ -345,20 +446,25 @@ PageFrame {
 
 ## PageHeader
 
-`title`, `subtitle`, `glyph`, `status` (an item next to the title, e.g. a StatusPill), `actions` (top right).
-PageFrame already includes one.
+`title`, `subtitle`, `glyph` (a 40 px accent `IconBadge` before the text; `glyphColor`), `status` (an item next to
+the title, e.g. a `StatusPill { dot: true }`), `actions` (right). The status and the actions sit on the title's
+centre line. PageFrame already includes one.
 
 ## SectionHeader
 
-Small uppercase group label with a hairline, an optional `detail` (e.g. a count) and `trailing` items.
+A quiet group label (body, bold, sentence case) with a hairline rule, an optional `glyph`, `detail` (a faint count
+on the label's baseline) and `trailing` items. For a group that wants a count badge, a collapse chevron or
+header actions, prefer a `Card` with `badge` / `collapsible` / `actions`.
 ```qml
 SectionHeader { Layout.fillWidth: true; text: "Installed apps"; detail: "12"; trailing: [ IconButton { glyph: Model.Glyph.refresh } ] }
 ```
 
 ## StatusPill
 
-`level` (`ok|warn|error|info|busy`, aliases normalised), `text`, `glyph` (override), `showGlyph`,
-`quiet` (no fill, for dense rows). `busy` spins; don't leave `level: "busy"` on a pill that is hidden or shows
+A pill (fill 0.14, border 0.32 in the level colour). `level` (`ok|warn|error|info|busy`, aliases normalised),
+`text`, `glyph` (override), `showGlyph`, `quiet` (no fill, for dense rows), `dot` (a 6 px dot instead of the glyph
+and a bold caption, in the foreground for ok/info/busy and in the tint for warn/error: the conductor status
+pill), `compact` (caption size, for rows). `busy` spins; don't leave `level: "busy"` on a pill that is hidden or shows
 nothing in progress (bind it to the work, e.g. `svc.building ? "busy" : "info"`).
 ```qml
 StatusPill { level: exp.level; text: exp.text }   // exp = Model.expiryStatus(profile.expires)
@@ -366,7 +472,8 @@ StatusPill { level: exp.level; text: exp.text }   // exp = Model.expiryStatus(pr
 
 ## Badge
 
-A dot (no `text`) or a small count chip. `level`, `text`.
+A dot (no `text`) or a count pill (fill 0.2, bold caption in the tint). `level` (a count with level `info` is
+accent), `text`, `quiet` (dim), `tint` (any colour).
 ```qml
 Badge { level: "warn"; text: "3" }
 ```
@@ -387,8 +494,11 @@ KeyValueList {
 
 ## ListRow
 
-Selectable row on the shared cursor model (CursorSurface). Props: `glyph`, `glyphColor`, `title`,
-`subtitle`, `meta`, `badgeLevel`, `hasCursor`, `current`, `trailing`, `leading`; signals `clicked()`,
+Selectable row on the shared cursor model: a rounded wash (`radiusSmall`) for the cursor, an accent tint for
+`current`. Props: `glyph`, `glyphColor`, `glyphBadge` (the glyph in a 28 px `IconBadge` tinted with `glyphColor`),
+`title` (bold), `subtitle`, `meta` (on the title's line; under the subtitle in rows narrower than 560 px),
+`badgeLevel`, `hasCursor`, `current`, `trailingOnHover` (the trailing controls show only on hover or cursor; they
+keep their space, so nothing jumps), `trailing`, `leading`; read-only `hot`; signals `clicked()`,
 `doubleClicked()`, `hovered(bool)`.
 ```qml
 Repeater {
@@ -406,7 +516,8 @@ Repeater {
 
 ## PageTabs
 
-In-page tabs with an accent underline: `tabs: [{key, label, glyph?, count?, level?}]`, `current`,
+In-page tabs with one accent underline that slides to the current tab (rounded hover wash, count as a pill):
+`tabs: [{key, label, glyph?, count?, level?}]`, `current`,
 `cursorIndex`; `selected(key)`. Labels never truncate: when the tabs don't fit, their padding tightens
 first; if they still don't fit, the strip scrolls sideways (wheel or drag) with faded edges, and the
 `current` tab is scrolled into view whenever it changes, so a page's ←/→ keys always land on a visible tab.
@@ -416,12 +527,13 @@ PageTabs { Layout.fillWidth: true; tabs: [{key: "live", label: "Live"}, {key: "c
 
 ## ButtonGroupLite
 
-Compact segmented filter: `options: [{value, label}]`, `value`; `picked(value)`. (For forms, `qs.Ui`
-`ButtonGroup` also works.)
+Compact segmented filter, 28 px pill track with a highlight that slides to the chosen option:
+`options: [{value, label, glyph?, color?}]` (`color` tints that option's highlight and glyph), `value`;
+`picked(value)`. (For forms, `qs.Ui` `ButtonGroup` also works.)
 
 ## FilterField
 
-`text`, `placeholder`, `field` (the TextField), `editing`; `focusField()`, `clear()`; signals
+A rounded well (fg 0.04, hairline, accent border while typing). `text`, `placeholder`, `field` (the TextField), `editing`; `focusField()`, `clear()`; signals
 `accepted(text)`, `cleared()`. Esc clears, and a second Esc hands focus back to the page.
 ```qml
 FilterField { id: search; placeholder: "Filter apps" }
@@ -431,7 +543,8 @@ function focusSearch() { search.focusField() }
 ## EmptyState
 
 `glyph`, `title`, `text`, `actionText` + `actionGlyph` (+ `actionKind`, default `primary`) → `action()`, `secondaryText` +
-`secondaryGlyph` → `secondary()`, `compact`, `level` (tints the glyph disc).
+`secondaryGlyph` → `secondary()` (a ghost pill), `compact`, `level` (tints the glyph disc, an `IconBadge` of 64 px,
+48 when compact).
 ```qml
 EmptyState { Layout.fillWidth: true; glyph: Model.Glyph.phone; title: "No iPhone connected"
   text: "Plug it in with a USB cable and tap Trust on the phone."; actionText: "Pairing help"; onAction: app.openSetupStep("pair") }
@@ -462,8 +575,9 @@ Spinner { size: Style.font.heading; running: true; color: Commons.Color.accent }
 
 ## ProgressTrack
 
-`value` (0…1), `indeterminate`, `level` ("" = accent, ok, warn, error), `label` (left caption),
-`trailing` (right caption), `thickness`.
+A pill meter (track `Theme.track`, fill at 0.85). `value` (0…1), `indeterminate`, `level` ("" = accent, ok, warn,
+error), `color` (any fill colour, e.g. a category hue), `marker` (0…1: a thin line across the track, e.g. a
+limit), `label` (left caption), `trailing` (right caption), `thickness` (5 px).
 ```qml
 ProgressTrack { Layout.fillWidth: true; value: ev.fraction; label: ev.detail; trailing: Model.formatDuration(ev.eta) + " left" }
 ```
@@ -536,7 +650,9 @@ Hosted by `shell.qml`. Pages use them only through `app.confirm(...)`, `app.toas
 the keyboard. `Host.covers(item, Host.top)` is true while an overlay is open and `item` isn't inside it;
 `ActionButton`, `IconButton` and `RunSplitButton` use it to hide their tooltips under a confirm dialog or sheet
 (the pointer hasn't moved, so their hover would otherwise keep the tooltip up over the dim layer). Do the same for a
-hand-made `PanelToolTip`. ShortcutSheet shows `Model.SHORTCUTS` by group (Navigate, Actions, Projects, Help)
+hand-made `PanelToolTip`. Sheets, the confirm dialog and toasts use `Theme.radiusLarge` and an `IconBadge` for their
+glyph. The Sidebar's current page is a rounded accent-tinted tile (no edge bar), Settings sits under a hairline,
+and the footer's `?` is a keycap pill. ShortcutSheet shows `Model.SHORTCUTS` by group (Navigate, Actions, Projects, Help)
 beside the page list. A toast's level glyph sits on its first text line, so a two-line toast keeps it beside
 the first line rather than centred on the block.
 
