@@ -70,10 +70,10 @@ ROOT_SCRIPT = REPO / "helper/root/root-tasks.sh"
 # The files that run as root. runtime.root_program() refuses any other content; a change to either file needs its
 # new sha256 here (tests/helper/test_setup_root_security.py prints it).
 ROOT_SHA256 = {
-    "root-tasks.sh": "aa7cc0d623101bc720d8c44f808b5bc5787cfde910624c8224705e8d846412cd",
+    "root-tasks.sh": "5b1e4a7e6ea9ee19bc864b77e9a15dc0b75e34b63220dd8e42525acb221667bb",
     "xcspec.py": "3a32266801101de44d2af1764a69c1ceb2f579ad9fabc7dc49ea497ce3101b4d",
 }
-AUR_BUILD_ROOT = Path("/var/tmp")   # root-tasks.sh's AUR_WORK_PARENT
+AUR_BUILD_ROOT = Path("/var/lib")   # where root-tasks.sh's build unit keeps its StateDirectory
 XCSPEC_PY = REPO / "helper/root/xcspec.py"
 HOOK_SRC = REPO / "helper/root/hold-swift-bin-hook.sh"
 DOWNLOADS = Path(os.environ.get("XDG_DOWNLOAD_DIR", HOME / "Downloads"))

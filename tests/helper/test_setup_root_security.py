@@ -81,7 +81,8 @@ def test_install_everything_keeps_every_steps_packages_and_recipes(bundle):
     for pkg, commit in pins.AUR_COMMITS.items():
         assert f"download the {pkg} recipe at AUR commit {commit} and check each file's sha256" in cmds
     builds = [c for c in cmds if "makepkg" in c]
-    assert len(builds) == 3 and all(c.startswith("runuser -u nobody -- ") and "--skippgpcheck" not in c for c in builds)
+    assert len(builds) == 3 and all(c.startswith("systemd-run -p DynamicUser=yes -- ") and "--skippgpcheck" not in c
+                                    for c in builds)
     assert "systemctl enable --now avahi-daemon.service" in cmds
     # The helper only reads Swift's recipe, to download Swift ahead; root fetches the recipes it builds.
     assert bundle.fetched == [("swift-bin", pins.SWIFT_AUR_COMMIT)]

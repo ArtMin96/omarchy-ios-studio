@@ -311,7 +311,31 @@ def root_program() -> str:
                               "try again. Otherwise reinstall it from a fresh download.",
                               fix("Open Setup", "setup"), detail=str(path))
         texts[name] = data.decode()
-    return f"XCSPEC_SOURCE={shlex.quote(texts['xcspec.py'])}\n{texts['root-tasks.sh']}"
+    # No trailing newline: the password prompt shows the command line's last 37 characters, which then hold no
+    # line break (and match the reason polkit_reason() sets for it).
+    return f"XCSPEC_SOURCE={shlex.quote(texts['xcspec.py'])}\n{texts['root-tasks.sh'].rstrip()}"
+
+
+POLKIT_REASON_TIMEOUT = 5
+
+
+def prompt_line(argv: list[str]) -> str:
+    """The command line pkexec's password prompt names: argv (without `pkexec`) joined by single spaces, and over
+    80 characters cut to the first 38 and the last 37, the way pkexec cuts it."""
+    line = " ".join(argv)
+    return f"{line[:38]} ... {line[-37:]}" if len(line) > 80 else line
+
+
+def polkit_reason(argv: list[str], label: str) -> None:
+    """Give the next password prompt a reason (Omarchy 4.6+: `omarchy.polkit expect`): the prompt otherwise shows
+    only a cut-off `/usr/bin/bash -c ...`. Best effort: on an older Omarchy, or with no shell running, `-q` makes
+    the call a no-op and the prompt simply has no reason. The prompt's own command line is passed already cut, so
+    the 18 KB program text never goes through the shell's IPC (a cut line matches itself)."""
+    shell = shutil.which("omarchy-shell")
+    if not shell:
+        return
+    subproc.run_cmd([shell, "-q", "omarchy.polkit", "expect", prompt_line(argv[1:]), f"iOS Studio Setup: {label}"],
+                    timeout=POLKIT_REASON_TIMEOUT, check=False)
 
 
 def run_root(args: list[str], step_id: str, label: str) -> None:
@@ -332,6 +356,7 @@ def run_root(args: list[str], step_id: str, label: str) -> None:
     if not shutil.which("pkexec"):
         raise HelperError("no-pkexec", "This computer has no way to ask for your password (polkit is missing).")
     argv = ["pkexec", "/usr/bin/bash", "--noprofile", "--norc", "-c", root_program(), "ios-studio-root", *args]
+    polkit_reason(argv, label)
     log(step_id, "Asking for your password…")
     progress(step_id, None, "Waiting for your password")
     tail: list = []

@@ -24,7 +24,7 @@ counting it against `toolchain_ready`.
 | `platform` | System | This computer | Needs an Arch-based Linux (like Omarchy) on a 64-bit Intel/AMD or ARM computer. | – | – | check only |
 | `packages` | System | System packages | Tools for talking to an iPhone over USB, building software, packaging apps and saving screen recordings (ffmpeg). | yes | 50–150 MB, < 1 min | `pacman -S --needed` |
 | `usbmuxd` | System | USB connection service | Carries the cable connection to the iPhone; starts by itself when you plug it in. | yes | seconds | optional restart drop-in + udev trigger |
-| `swift` | Toolchain | Swift compiler | The Swift toolchain that compiles your apps. | yes | 1 GB download, 3.5 GB, 5–10 min | AUR `swift-bin` pinned to `f78c5ec` (6.4.2-2): tarball downloaded by us with progress, then root checks the recipe, builds it as `nobody` and runs `pacman -U` ([Safety](#safety)); also holds Swift and fixes xcspec in the same prompt |
+| `swift` | Toolchain | Swift compiler | The Swift toolchain that compiles your apps. | yes | 1 GB download, 3.5 GB, 5–10 min | AUR `swift-bin` pinned to `f78c5ec` (6.4.2-2): tarball downloaded by us with progress, then root checks the recipe, builds it as a throwaway user and installs a root-only copy with `pacman -U` ([Safety](#safety)); also holds Swift and fixes xcspec in the same prompt |
 | `swift-hold` | Toolchain | Keep Swift on this version | Stops system updates from changing Swift behind your back. | yes | seconds | `IgnorePkg = swift-bin` + Omarchy `pre-refresh-pacman` hook |
 | `xcspec` | Toolchain | Swift build settings fix | Lets localized text files build on Linux. | yes | seconds | `helper/root/xcspec.py apply`, passed to root as text |
 | `apple-dev` | Toolchain | iOS build scripts | omarchy-apple-dev, which turns Xcode's SDK into something Linux can build with. | – | few MB | clone `~/.local/share/omarchy-apple-dev` @ the pin (tested: `9f8352fc`, v0.4.8; see [Pins](#pins-and-the-update-channel)). Our checkout at another commit is `broken` with `update: true` and `action.label` "Update" ("You have 79bda71; iOS Studio is tested with 9f8352f. …", on Latest with an applied pin "…; the Latest channel has 1a2b3c4 (untested). …"): fetch + checkout of the pin, then the follow-ups below. A checkout elsewhere (the `appleDevDir` setting) is accepted as is and never moved |
@@ -126,7 +126,10 @@ Setup drops exactly those lines inside that block (`installers.survive_noise`) a
 ## Safety
 
 - Root: one `pkexec /usr/bin/bash -c <program>` per step (or per "Install everything"); never sudo. The password
-  dialog names `/usr/bin/bash`. Every task is a fixed flag; the only values the caller passes are package names
+  dialog names `/usr/bin/bash` (cut short, as pkexec cuts any long command). On Omarchy 4.6 and later it also says
+  why, for example "iOS Studio Setup: Installing Swift": right before pkexec, `runtime.polkit_reason()` runs
+  `omarchy-shell -q omarchy.polkit expect <the prompt's command line> <reason>`. On an older Omarchy that call does
+  nothing and the dialog has no reason. Every task is a fixed flag; the only values the caller passes are package names
   (`--packages`, repeatable, the lists add up and duplicates drop; lowercase words only, none starting with `-`,
   and pacman gets them after `--`) and the name of a pinned AUR recipe (`--aur-build swift-bin|uxplay|python312`,
   never a path).
@@ -135,16 +138,26 @@ Setup drops exactly those lines inside that block (`installers.survive_noise`) a
   argument. That text is fixed before the password prompt opens, and root opens neither file, so replacing one
   during the prompt changes nothing. A file that doesn't match its pin is refused before the prompt
   (`untrusted-root-script`, fix → Setup).
-- AUR packages are built from inputs only root and the build user can write. For each recipe, `root-tasks.sh`:
-  1. makes a new folder under `/var/tmp` that you can't list or change;
-  2. has `nobody` download each recipe file at the pinned AUR commit and checks its sha256 against the value in
+- AUR packages are built from inputs no other account can change, by an account nothing else runs as, and root
+  installs only its own copies of the result. For each recipe, `root-tasks.sh`:
+  1. makes a new folder under `/var/tmp` (mode 0700, root's) and checks it is a real folder only root can open;
+  2. downloads each recipe file there, as root, at the pinned AUR commit and checks its sha256 against the value in
      the script (the PKGBUILD then pins its sources with `sha256sums`);
   3. installs the dependencies that checked `.SRCINFO` lists;
-  4. copies in what the helper downloaded ahead (Swift's 1 GB), reading it as you, never as root; makepkg
-     checks its sha256 like any other source;
-  5. runs makepkg as `nobody` with an empty HOME, so your `makepkg.conf` and environment don't reach the build;
-  6. takes the packages back (root-owned), runs `pacman -U` and removes the folder (also after a failure or an
-     interrupt; a folder left by a killed run is removed by a later build once it is a day old).
+  4. copies in what the helper downloaded ahead (Swift's 1 GB), reading it as you, never as root, and writing it
+     only into root's own folder; makepkg checks its sha256 like any other source;
+  5. builds in a transient systemd unit (`systemd-run -p DynamicUser=yes`): a throwaway user no other process has,
+     the recipe mounted read-only, writes only to its own `StateDirectory` under `/var/lib/private` (which only root
+     can enter), a clean environment and an empty HOME (your `makepkg.conf` and environment don't reach the build),
+     `NoNewPrivileges`, a private `/tmp` and a 3-hour limit. Not the shared `nobody` account, whose other processes
+     could change files between root's check and its use;
+  6. waits for the unit to end (systemd kills every process of the build user with it) and checks it is gone;
+  7. copies (never moves) only the packages the `.SRCINFO` names (`<pkgname>-<ver>-<rel>-<arch>.pkg.tar`; no
+     `-debug` package or stray file) into a second new root-only folder. Each must be a plain file: a link, a pipe,
+     a folder or a file with a second name stops the install. The copy is a new file, so nothing opened earlier
+     can write to it;
+  8. runs `pacman -U` on those copies and removes both folders and the unit's state (also after a failure or an
+     interrupt; folders left by a killed run are removed by a later build once they are a day old).
 
   makepkg runs without `--skippgpcheck`: none of the pinned recipes has a signature (`.sig`/`.asc`) source, so a
   future pin that adds one fails until its key is handled on purpose. These pins aren't on the update channel

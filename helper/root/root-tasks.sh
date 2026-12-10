@@ -11,8 +11,8 @@
 #   --packages "a b c"      pacman -S --needed --noconfirm -- <packages>; repeatable, the lists add up
 #   --aur-build NAME        build and install one of the pinned AUR recipes below (a name, never a path): download
 #                           its files at the pinned commit, check each one's sha256, install the dependencies its
-#                           .SRCINFO lists, build as `nobody` in a new folder under /var/tmp the calling user can't
-#                           touch, then pacman -U the result. Repeatable
+#                           .SRCINFO lists, build it in a transient systemd unit as a throwaway user (DynamicUser),
+#                           then copy the packages into a root-only folder and pacman -U the copies. Repeatable
 #   --hold-swift            add swift-bin to IgnorePkg in /etc/pacman.conf (timestamped backup, newest 3 kept)
 #   --unhold-swift          remove swift-bin from IgnorePkg (same backups)
 #   --xcspec                apply the 3 SwiftBuild xcspec defaults to swift's root with XCSPEC_SOURCE
@@ -148,50 +148,84 @@ if [[ -n "$packages" ]]; then
 fi
 
 # ------------------------------------------------------------------ AUR packages
-# Root installs what comes out of this build, so nothing the calling user can write may go into it: root has the
-# recipe downloaded and checks it, and the build runs as `nobody` (makepkg refuses root) in a folder root made.
+# Root installs what comes out of this build, so no other account may be able to change any of it. Root downloads
+# and checks the recipe in a folder only root can open. makepkg refuses root, so the build runs in a transient
+# systemd unit under a throwaway user (DynamicUser): no other process has that UID, it sees the checked recipe
+# read-only, writes only to its own StateDirectory (under /var/lib/private, which only root can enter), and when
+# the unit ends systemd kills every process of it. Root then copies the packages into a new root-only folder,
+# checks the copies and installs them. Root never writes into, or follows a path inside, a folder another account
+# controls.
 AUR_WORK_PARENT=/var/tmp
+AUR_STATE_PARENT=/var/lib/private
+AUR_STATE_LINKS=/var/lib        # systemd links /var/lib/NAME to private/NAME
+AUR_INPUT=/run/ios-studio-aur-input
 COPY_SECONDS=300
-aur_work=""
-aur_cleanup() { [[ -z "$aur_work" ]] || rm -rf -- "$aur_work"; aur_work=""; }
+BUILD_SECONDS=10800
+aur_work="" aur_state=""
+aur_cleanup() {
+  if [[ -n "$aur_state" ]]; then
+    systemctl stop -- "$aur_state.service" 2>/dev/null || true
+    rm -rf -- "${AUR_STATE_PARENT:?}/$aur_state" "${AUR_STATE_LINKS:?}/$aur_state"
+  fi
+  [[ -z "$aur_work" ]] || rm -rf -- "$aur_work"
+  aur_work="" aur_state=""
+}
 trap aur_cleanup EXIT
 
+# A folder root made for itself: a real directory (not a link), owned by root, mode 0700.
+root_only_dir() {
+  [[ -d "$1" && ! -L "$1" && -O "$1" && "$(stat -c %a -- "$1")" == 700 ]]
+}
+
+# What runs inside the unit, as the throwaway user. $1 is the checked recipe (read-only). makepkg starts from links
+# to it, writes only below $STATE_DIRECTORY and gets a clean environment and an empty HOME.
+# shellcheck disable=SC2016  # expanded by the build's bash, not here
+AUR_BUILD_SH='set -euo pipefail
+shopt -s dotglob nullglob
+s="$STATE_DIRECTORY"
+mkdir -- "$s/home" "$s/out" "$s/src" "$s/work"
+for f in "$1"/*; do ln -s -- "$f" "$s/src/"; done
+cd -- "$s/src"
+exec env -i HOME="$s/home" PATH=/usr/bin:/bin LANG=C.UTF-8 PKGEXT=.pkg.tar PKGDEST="$s/out" SRCDEST="$s/src" \
+  BUILDDIR="$s/work" makepkg -f --nodeps --noconfirm'
+
 aur_build() {
-  local pkg="$1" commit sums name url dir cache deps f
-  local -a as_builder built=()
+  local pkg="$1" commit sums name url recipe cache deps f b n ok pkgs out
+  local -a built=() names=()
   aur_recipe "$pkg"
   mark "aur $pkg"
   if [[ "$dry" == 1 ]]; then
     echo "+ download the $pkg recipe at AUR commit $commit and check each file's sha256"
     echo "+ pacman -S --needed --noconfirm --asdeps -- <what the $pkg recipe depends on> base-devel"
-    echo "+ runuser -u nobody -- makepkg -f --nodeps --noconfirm   (in a new folder under $AUR_WORK_PARENT)"
-    echo "+ pacman -U --noconfirm --needed -- <the $pkg package built there>"
+    echo "+ systemd-run -p DynamicUser=yes -- makepkg -f --nodeps --noconfirm   (a throwaway user, the recipe read-only)"
+    echo "+ copy the $pkg packages into a new root-only folder, check them, pacman -U --noconfirm --needed -- <them>"
     return 0
   fi
   pacman_unlocked
   # Folders a killed run left behind.
   find "$AUR_WORK_PARENT" -maxdepth 1 -type d -user root -name 'ios-studio-aur.*' -mtime +0 -exec rm -rf -- {} +
+  if [[ -d "$AUR_STATE_PARENT" ]]; then
+    find "$AUR_STATE_PARENT" -maxdepth 1 -name 'ios-studio-aur-*' -mtime +0 -exec rm -rf -- {} +
+    find "$AUR_STATE_LINKS" -maxdepth 1 -type l -name 'ios-studio-aur-*' -mtime +0 -delete
+  fi
   aur_work="$(mktemp -d "$AUR_WORK_PARENT/ios-studio-aur.XXXXXXXX")"
-  chmod 0711 "$aur_work"          # the build user may pass through; only root may list or change it
-  dir="$aur_work/build"
-  mkdir -m 0700 "$dir"
-  mkdir "$dir/home" "$dir/out"
-  chown -R nobody: "$dir"
-  cd "$dir"
-  # A clean environment and an empty HOME: no makepkg.conf, curlrc or variables of the calling user.
-  as_builder=(runuser -u nobody -- env -i HOME="$dir/home" USER=nobody LOGNAME=nobody PATH=/usr/bin:/bin
-    LANG=C.UTF-8 PKGEXT=.pkg.tar PKGDEST="$dir/out" SRCDEST="$dir" BUILDDIR="$dir/work")
+  root_only_dir "$aur_work" || die "couldn't make a private folder for the $pkg build"
+  aur_state="ios-studio-aur-${aur_work##*.}"
+  recipe="$aur_work/recipe"
+  mkdir -m 0755 -- "$recipe"     # the build reads it through a read-only mount; $aur_work keeps everyone else out
 
   while read -r _ name; do
     url="https://aur.archlinux.org/cgit/aur.git/plain/$name?h=$pkg&id=$commit"
-    "${as_builder[@]}" curl -fsSL --proto =https --proto-redir =https --retry 2 --connect-timeout 30 \
-      --max-time 120 --max-filesize 1048576 -o "$name" "$url" </dev/null ||
+    curl -fsSL --proto =https --proto-redir =https --retry 2 --connect-timeout 30 \
+      --max-time 120 --max-filesize 1048576 -o "$recipe/$name" "$url" </dev/null ||
       die "couldn't download the $pkg recipe from the AUR. Check your internet connection."
   done <<<"$sums"
-  sha256sum --check --strict --quiet - <<<"$sums" || die "the $pkg recipe from the AUR isn't the reviewed one"
+  (cd -- "$recipe" && sha256sum --check --strict --quiet - <<<"$sums") ||
+    die "the $pkg recipe from the AUR isn't the reviewed one"
 
   deps="$(awk -v arch="$(uname -m)" '$2 == "=" && ($1 == "depends" || $1 == "makedepends" ||
-    $1 == "depends_" arch || $1 == "makedepends_" arch) { sub(/[<>=].*/, "", $3); print $3 }' .SRCINFO | tr '\n' ' ')"
+    $1 == "depends_" arch || $1 == "makedepends_" arch) { sub(/[<>=].*/, "", $3); print $3 }' "$recipe/.SRCINFO" |
+    tr '\n' ' ')"
   valid_pkgs "$deps base-devel" || die "bad dependency list in the $pkg recipe"
   deps="$(uniq_words "$deps base-devel")"
   # shellcheck disable=SC2086  # one word per package
@@ -202,29 +236,53 @@ aur_build() {
   # The copy has a time and a size limit: the file is the user's, who can swap it for a pipe or an endless one.
   cache="$home_real/.cache/ios-studio/aur/$pkg"
   while read -r name; do
-    [[ -n "$name" && "$name" != */* && "$name" != .* ]] || continue
+    [[ -n "$name" && "$name" != */* && "$name" != .* && ! -e "$recipe/$name" ]] || continue
     if runuser -u "$user" -- test -f "$cache/$name"; then
-      timeout "$COPY_SECONDS" runuser -u "$user" -- head -c 2147483648 -- "$cache/$name" >"$dir/$name" ||
+      timeout "$COPY_SECONDS" runuser -u "$user" -- head -c 2147483648 -- "$cache/$name" >"$recipe/$name" ||
         die "couldn't read the downloaded $name. Delete it from $cache and try again."
-      chown nobody: "$dir/$name"
     fi
   done < <(awk '$2 == "=" && $1 ~ /^source(_[a-z0-9_]+)?$/ && $3 ~ /:\/\// {
-    n = $3; if (index(n, "::")) sub(/::.*/, "", n); else sub(/.*\//, "", n); print n }' .SRCINFO)
+    n = $3; if (index(n, "::")) sub(/::.*/, "", n); else sub(/.*\//, "", n); print n }' "$recipe/.SRCINFO")
+  chmod -R u=rwX,go=rX -- "$recipe"
 
   # No --skippgpcheck: none of the pinned recipes lists a .sig/.asc source, so makepkg has no signature to
   # check; a future pin that adds one fails here until the key is handled on purpose, rather than being skipped
   # silently. Uncompressed packages: swift-bin is 3.5 GB unpacked and zstd would add minutes for a file deleted
   # right after.
-  run "${as_builder[@]}" makepkg -f --nodeps --noconfirm </dev/null
+  echo "+ systemd-run --unit=$aur_state -p DynamicUser=yes -p StateDirectory=$aur_state -- makepkg -f --nodeps --noconfirm"
+  systemd-run --quiet --pipe --wait --collect --service-type=exec --unit="$aur_state" \
+    -p DynamicUser=yes -p StateDirectory="$aur_state" -p BindReadOnlyPaths="$recipe:$AUR_INPUT" \
+    -p PrivateTmp=yes -p NoNewPrivileges=yes -p KillMode=control-group -p RuntimeMaxSec="$BUILD_SECONDS" \
+    -- /usr/bin/bash --noprofile --norc -c "$AUR_BUILD_SH" ios-studio-build "$AUR_INPUT" </dev/null ||
+    die "building $pkg failed. The log has the details."
+  # --wait returns once the unit is gone, and with it every process of the build user. Make sure of it.
+  systemctl stop -- "$aur_state.service" 2>/dev/null || true
+  ! systemctl is-active --quiet -- "$aur_state.service" || die "the $pkg build is still running"
 
-  # Take the packages back before reading them, so nothing still running as the build user can change one.
-  cd /
-  chown -h root:root "$dir"
-  chown -R -h root:root "$dir/out"
-  for f in "$dir"/out/*.pkg.tar; do
-    if [[ -f "$f" && ! -L "$f" ]]; then built+=("$f"); fi
+  # The packages the recipe names, nothing else (no -debug package, no stray file). Each is copied, never moved, into
+  # a new folder only root can open, and only the copies are checked and installed.
+  mapfile -t names < <(awk '$1 == "pkgname" && $2 == "=" { print $3 }' "$recipe/.SRCINFO")
+  ((${#names[@]})) || die "the $pkg recipe names no package"
+  valid_pkgs "${names[*]}" || die "bad package name in the $pkg recipe"
+  out="$AUR_STATE_PARENT/$aur_state/out"
+  [[ -d "$out" && ! -L "$out" ]] || die "makepkg built no package for $pkg"
+  pkgs="$aur_work/pkgs"
+  mkdir -m 0700 -- "$pkgs"
+  root_only_dir "$pkgs" || die "couldn't make a private folder for the $pkg packages"
+  for f in "$out"/*; do
+    b="${f##*/}" ok=0
+    for n in "${names[@]}"; do
+      if [[ "$b" =~ ^"$n"-[^-/]+-[^-/]+-[^-/]+\.pkg\.tar$ ]]; then ok=1; fi
+    done
+    ((ok)) || continue
+    [[ -f "$f" && ! -L "$f" && "$(stat -c %h -- "$f")" == 1 ]] ||
+      die "the $pkg build left $b as something other than a plain file"
+    cp --no-dereference --reflink=auto --no-preserve=all -- "$f" "$pkgs/$b"
+    [[ -f "$pkgs/$b" && ! -L "$pkgs/$b" ]] || die "couldn't copy $b"
+    built+=("$pkgs/$b")
   done
   ((${#built[@]})) || die "makepkg built no package for $pkg"
+  rm -rf -- "${AUR_STATE_PARENT:?}/$aur_state"     # the build's space back before pacman unpacks
   run pacman -U --noconfirm --needed -- "${built[@]}"
   aur_cleanup
 }

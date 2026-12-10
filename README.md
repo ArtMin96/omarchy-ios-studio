@@ -99,6 +99,19 @@ To work on iOS Studio itself, see [CONTRIBUTING.md](CONTRIBUTING.md): a git chec
 
 The [user guide](docs/guide.md) walks through each page. If something goes wrong, see [troubleshooting](docs/troubleshooting.md).
 
+### What Setup changes on your system
+
+Setup asks for your password once per step (or once for Install everything) and makes only these changes outside your home folder. [docs/setup-steps.md](docs/setup-steps.md) has each step's details and the [safety rules](docs/setup-steps.md#safety) the root step follows.
+
+- Packages: the system packages each step needs, from the Arch repositories, and Swift (`swift-bin`) built from a pinned AUR recipe. Screen mirroring adds `uxplay` and debugger support adds `python312`, both built the same way.
+- `/etc/pacman.conf`: `swift-bin` added to `IgnorePkg`, so a system update doesn't move Swift off the version that matches the iOS SDK. The file is backed up first.
+- `~/.config/omarchy/hooks/pre-refresh-pacman.d/ios-studio-hold-swift-bin`: an Omarchy hook that puts that `IgnorePkg` entry back when `omarchy refresh pacman` resets `pacman.conf`.
+- Three build settings in Swift's own SwiftBuild `.xcspec` files, so localized files build on Linux.
+- `/etc/systemd/system/usbmuxd.service.d/ios-studio-restart.conf`: restarts the iPhone USB service if it fails.
+- Screen mirroring only: turns on `avahi-daemon` and, when ufw is on, opens UxPlay's ports to your local network (rules commented `iOS Studio UxPlay` / `iOS Studio mDNS`).
+
+Toolchain › Remove everything undoes these, except the system packages, `uxplay` and `python312`, which other software may use.
+
 ## AI agents
 
 iOS Studio comes with an MCP server, so coding agents can build, run and debug your iPhone apps. Open Settings › AI agents and click Connect next to Claude Code, Codex, opencode, Cursor, Gemini CLI, Crush or Zed. When a build fails, the agent gets each error sorted by kind (compiler, linker, Swift packages, signing, iPhone, toolchain or project settings) with a hint naming the tool that fixes it, so it rarely has to read the raw log. It can turn on compile on save and wait for the errors after each edit, or turn on hot reload, start it and wait for each reload's result on the phone. It can check a project's settings for mistakes before building, and set up Zed, Neovim or VS Code for Swift completion. It can save run presets (launch arguments, environment, language) and launch your app with one, for example to check it in German. It can add a Swift package by URL and link it to the app, update packages and remove one (after showing the change to `Package.swift`). It can run a project's unit tests on the computer and get the failing tests with their file and line. It can also read what your app prints while it runs, and set up a project so you can debug it from VS Code or Zed with F5. New projects include an `AGENTS.md` (and a `CLAUDE.md` that imports it) telling the agent there's no Mac or Simulator and which tools check a change, and the `verify_change` prompt walks it through that check. It can read the app's screen as data (the buttons and texts VoiceOver reads), press a button on your iPhone to check that a change works, and run Apple's accessibility audit. It can read an app's saved settings and SwiftData or Core Data stores, change a setting, and reset the app to its first launch. It can list toolchain updates and, once you agree, install them, with the same rollback as the app. Agents can't sign in to your Apple ID or pair your phone for you, and they ask before they delete anything or change a project's build settings. See [docs/mcp.md](docs/mcp.md).

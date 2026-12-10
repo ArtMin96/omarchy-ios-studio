@@ -32,7 +32,7 @@ PAYLOAD = "PWNED"
 PKGBUILD = 'pkgname=swift-bin\npackage() { echo GENUINE >"$pkgdir/payload"; }\n'
 POISONED = f'pkgname=swift-bin\npackage() {{ echo {PAYLOAD} >"$pkgdir/payload"; }}\n'
 SRCINFO = ("pkgbase = swift-bin\n\tmakedepends = patchelf\n"
-           "\tsource = swift.tar.gz::https://download.swift.org/x/swift-x.tar.gz\n")
+           "\tsource = swift.tar.gz::https://download.swift.org/x/swift-x.tar.gz\n\npkgname = swift-bin\n")
 
 _PKEXEC = r'''#!@PYTHON@
 import os, sys
@@ -55,6 +55,8 @@ for old, new in [
     ("PATH=/usr/bin:/bin", sandbox_path),
     ("/usr/bin/python3", system + "/bin/python3"),
     ("AUR_WORK_PARENT=/var/tmp", "AUR_WORK_PARENT=" + system + "/var-tmp"),
+    ("AUR_STATE_PARENT=/var/lib/private", "AUR_STATE_PARENT=" + system + "/var-lib/private"),
+    ("AUR_STATE_LINKS=/var/lib", "AUR_STATE_LINKS=" + system + "/var-lib"),
     ("CONF=/etc/pacman.conf", "CONF=" + system + "/pacman.conf"),
     ("COPY_SECONDS=300", "COPY_SECONDS=2"),
     *sums,
@@ -66,7 +68,32 @@ os.chdir(system)
 os.execve("/usr/bin/bash", ["bash", "-c", program, zeroth, *rest], env)
 '''
 
+# systemd-run as the build uses it: a transient unit with its own StateDirectory and a read-only bind of the recipe.
+# Users and mounts aren't modelled: the command runs as the calling user, with the bind's target path mapped back
+# to its source. After the command, after-build.py (the build user, still able to write its folder) may act.
+_SYSTEMD_RUN = r'''#!@PYTHON@
+import os, subprocess, sys
+system = "@SYSTEM@"
+argv = sys.argv[1:]
+open(system + "/root.log", "a").write("systemd-run " + " ".join(argv[:argv.index("--")]) + "\n")
+props = dict(argv[i + 1].split("=", 1) for i, a in enumerate(argv) if a == "-p")
+cmd = argv[argv.index("--") + 1:]
+src, dst = props["BindReadOnlyPaths"].split(":")
+cmd = [src if a == dst else a for a in cmd]
+state = os.path.join(system, "var-lib/private", props["StateDirectory"])
+os.makedirs(state)
+os.symlink(state, os.path.join(system, "var-lib", props["StateDirectory"]))
+env = {"PATH": system + "/bin:/usr/bin:/bin", "STATE_DIRECTORY": state}
+rc = subprocess.run(cmd, env=env, stdin=subprocess.DEVNULL).returncode
+hook = system + "/after-build.py"
+if rc == 0 and os.path.exists(hook):
+    exec(open(hook).read(), {"state": state, "system": system})
+sys.exit(rc)
+'''
+
 _TOOLS = {
+    # the build unit is gone once systemd-run returns
+    "systemctl": '#!/bin/bash\necho "systemctl $*" >>"@SYSTEM@/root.log"\n[[ $1 == is-active ]] && exit 3\nexit 0\n',
     # root: `id -u` is 0; `id -nu UID` names the calling user
     "id": '#!/bin/bash\n[[ $1 == -nu ]] && { echo dev; exit 0; }\necho 0\n',
     "getent": '#!/bin/bash\necho "dev:x:1000:1000::@HOME@:/bin/bash"\n',
@@ -114,12 +141,14 @@ class FakeRoot:
         (server / "PKGBUILD").write_text(PKGBUILD)
         (server / ".SRCINFO").write_text(SRCINFO)
         (self.system / "var-tmp").mkdir()
+        (self.system / "var-lib/private").mkdir(parents=True)
         (self.system / "pacman.conf").write_text("[options]\n")
         self._toolchain()
         self.pkexec = self.system / "bin/pkexec"
         self.pkexec.parent.mkdir()
         for name, body in _TOOLS.items():
             write_exe(self.system / "bin" / name, self._fill(body))
+        write_exe(self.system / "bin/systemd-run", self._fill(_SYSTEMD_RUN))
         write_exe(self.pkexec, self._fill(_PKEXEC).replace("@SUMS@", repr(self._recipe_sums())))
         monkeypatch.setattr(rt, "DRY", False)
         monkeypatch.setattr(rt, "REPO", self.app, raising=False)    # what the check before 18b5fc9's fix used
@@ -165,6 +194,10 @@ class FakeRoot:
 
     def before_copy(self, shell: str) -> None:
         (self.system / "before-copy.sh").write_text(shell + "\n")
+
+    def after_build(self, code: str) -> None:
+        """Python run as the build user right after makepkg, with `state` its StateDirectory."""
+        (self.system / "after-build.py").write_text(code)
 
     def before_install(self, code: str) -> None:
         (self.system / "before-install.py").write_text(code)
