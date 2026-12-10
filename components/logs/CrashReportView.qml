@@ -8,8 +8,10 @@ import qs.Ui
 import "../common"
 import "../../lib/Model.js" as Model
 
-// One crash report (logs slice): a plain-language summary card first, then the crashed
-// thread and the full report. Save copies the .ips to ~/Downloads; Copy puts it on the clipboard.
+// One crash report (logs slice): a fixed header (title, meta line, Copy / Save), then, scrolling, a
+// plain-language summary card, the crashed thread (index · module · symbol columns) and the full report.
+// Every section shares the header's left and right edges; the scroll bar sits in the gutter past them.
+// Save copies the .ips to ~/Downloads; Copy puts it on the clipboard.
 Item {
   id: root
   required property var app
@@ -74,6 +76,22 @@ Item {
     root.app.projects.openInEditor({ path: project }, file, info.line, info.column)
   }
 
+  // Frame columns: the index right-aligned to the widest index, the module as wide as the longest name
+  // (monospace, so characters × advance), capped so the symbol keeps most of the row.
+  readonly property var frameList: summary && summary.frames ? summary.frames : []
+  readonly property int _modChars: {
+    var n = 0
+    for (var i = 0; i < frameList.length; i++) {
+      var m = /^\s*\d+\s+(\S+)/.exec(String(frameList[i]))
+      if (m) n = Math.max(n, m[1].length)
+    }
+    return n
+  }
+  TextMetrics { id: monoChar; font.family: Style.font.family; font.pixelSize: Style.font.bodySmall; text: "0" }
+
+  // The crash report's sunken wells (frames, full report): the log boxes' fill, Theme.radius.
+  readonly property color wellColor: Util.alpha(Commons.Color.background, Theme.isDark ? 0.5 : 0.3)
+
   property string reportText: ""
   onPathChanged: reportText = ""
   FileView {
@@ -94,208 +112,225 @@ Item {
     compact: true
   }
 
-  Flickable {
-    id: flick
+  ColumnLayout {
     anchors.fill: parent
     visible: !!root.item
-    clip: true
-    contentWidth: width
-    contentHeight: col.implicitHeight + Style.spacing.huge
-    boundsBehavior: Flickable.StopAtBounds
-    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+    spacing: Theme.gapLg
 
-    ColumnLayout {
-      id: col
-      width: flick.width - Style.spacing.xl
-      spacing: Style.spacing.huge
-
-      // ---- header
-      RowLayout {
+    // ---- header: title, meta line, actions (the same height as the list's scope picker row and up)
+    RowLayout {
+      Layout.fillWidth: true
+      spacing: Theme.buttonGap
+      ColumnLayout {
         Layout.fillWidth: true
-        spacing: Style.spacing.xl
-        ColumnLayout {
-          Layout.fillWidth: true
-          spacing: Style.spacing.xs
-          AppText {
-            Layout.fillWidth: true
-            text: root.item ? (root.item.kind === "jetsam" ? "Out of memory" : (root.item.process || root.item.file)) : ""
-            size: "title"; strong: true; elide: Text.ElideRight
-          }
-          AppText {
-            Layout.fillWidth: true
-            // shorter forms in a smaller pane, so the line fits instead of eliding the date
-            text: !root.item ? "" : [svc.kindLabel(root.item.kind),
-                    new Date(root.item.ts * 1000).toLocaleString(Qt.locale(), root.width < Style.space(640) ? "d MMM, HH:mm" : "dddd d MMMM, HH:mm:ss"),
-                    root.narrow ? "" : Model.relativeTime(root.item.ts)].filter(function(p) { return p !== "" }).join(" · ")
-            size: "small"; tone: "dim"; elide: Text.ElideRight
-          }
-        }
-        // A narrow pane keeps the room for the title: the buttons show only their icons.
-        ActionButton { text: root.narrow ? "" : "Copy"; glyph: Model.Glyph.copy; tooltip: "Copy the full report"; enabled: root.path !== ""; onClicked: root.copy() }
-        ActionButton { text: root.narrow ? "" : "Save"; glyph: Model.Glyph.save; tooltip: "Save the report to Downloads"; enabled: root.path !== ""; onClicked: root.save() }
-      }
-
-      LoadingState {
-        Layout.fillWidth: true
-        visible: root.loading && !root.summary
-        text: "Copying the report from your iPhone…"
-      }
-      ErrorState {
-        Layout.fillWidth: true
-        visible: !!root.loadError && !root.summary
-        app: root.app
-        error: root.loadError
-        banner: true
-        onRetry: root.load(root.item)
-      }
-
-      // ---- summary card
-      Card {
-        Layout.fillWidth: true
-        visible: !!root.summary
-        title: root.summary && root.summary.exceptionType ? root.summary.exceptionType + (root.summary.signal ? " (" + root.summary.signal + ")" : "") : svc.kindLabel(root.item ? root.item.kind : "")
-        glyph: Model.Glyph.crash
-        glyphColor: Theme.error
-        accentEdge: false
-        contentSpacing: Style.spacing.xl
-
+        Layout.rightMargin: Theme.gapMd       // with the button gap: 16 px from the title to the buttons
+        spacing: Theme.gapXxs
         AppText {
           Layout.fillWidth: true
-          visible: text !== ""
-          text: root.explain(root.summary, root.item)
-          wrapMode: Text.Wrap
+          text: root.item ? (root.item.kind === "jetsam" ? "Out of memory" : (root.item.process || root.item.file)) : ""
+          size: "title"; strong: true; elide: Text.ElideRight
         }
-        ColumnLayout {   // Reason + the other rows as one list
+        AppText {
           Layout.fillWidth: true
-          spacing: 0
-          // Reason: free text that runs long (a Swift fatalError message), so it wraps instead of
-          // eliding; laid out like the InfoRows below it (same label column, padding and height).
-          ColumnLayout {
-            Layout.fillWidth: true
-            visible: !!root.summary && !!root.summary.terminationReason
-            spacing: 0
-            Item {
-              Layout.fillWidth: true
-              implicitHeight: Math.max(reasonRow.implicitHeight + Style.spacing.sm * 2, rowProbe.implicitHeight)
-              InfoRow { id: rowProbe; visible: false; value: "x" }   // a one-line row's height
-              RowLayout {
-                id: reasonRow
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: Style.spacing.lg
-                AppText {
-                  Layout.preferredWidth: kv.labelWidth
-                  Layout.alignment: Qt.AlignTop
-                  text: "Reason"; tone: "dim"; elide: Text.ElideRight
-                }
-                AppText {
-                  Layout.fillWidth: true
-                  Layout.alignment: Qt.AlignTop
-                  text: root.summary && root.summary.terminationReason ? root.summary.terminationReason : ""
-                  wrapMode: Text.WrapAtWordBoundaryOrAnywhere
-                }
-              }
-            }
-            Rectangle { Layout.fillWidth: true; implicitHeight: Style.spacing.hairline; color: Theme.hairline }
-          }
-          KeyValueList {
-            id: kv
-            Layout.fillWidth: true
-            labelWidth: root.narrow ? Style.space(110) : Style.space(140)
-            rows: {
-              var s = root.summary || {}, r = []
-              if (s.bundleId) r.push({ label: "App", value: s.bundleId, copy: true })
-              if (s.appVersion) r.push({ label: "Version", value: s.appVersion })
-              if (s.osVersion) r.push({ label: "iOS", value: s.osVersion })
-              if (s.date) r.push({ label: "When", value: s.date })
-              if (s.crashedThread !== null && s.crashedThread !== undefined) r.push({ label: "Crashed thread", value: String(s.crashedThread) })
-              if (s.incident) r.push({ label: "Incident", value: s.incident, copy: true })
-              return r
-            }
-            onCopied: function(v) { root.app.toast("Copied") }
-          }
+          // shorter forms in a smaller pane, so the line fits instead of eliding the date
+          text: !root.item ? "" : [svc.kindLabel(root.item.kind),
+                  new Date(root.item.ts * 1000).toLocaleString(Qt.locale(), root.width < Style.space(640) ? "d MMM, HH:mm" : "dddd d MMMM, HH:mm:ss"),
+                  root.narrow ? "" : Model.relativeTime(root.item.ts)].filter(function(p) { return p !== "" }).join(" · ")
+          size: "small"; tone: "dim"; elide: Text.ElideRight
         }
       }
+      // A narrow pane keeps the room for the title: the buttons show only their icons.
+      ActionButton { text: root.narrow ? "" : "Copy"; glyph: Model.Glyph.copy; tooltip: "Copy the full report"; enabled: root.path !== ""; onClicked: root.copy() }
+      ActionButton { text: root.narrow ? "" : "Save"; glyph: Model.Glyph.save; tooltip: "Save the report to Downloads"; enabled: root.path !== ""; onClicked: root.save() }
+    }
 
-      // ---- crashed thread
+    Flickable {
+      id: flick
+      Layout.fillWidth: true
+      Layout.fillHeight: true
+      // reaches into the page gutter by the scroll bar's width, so the content keeps the header's right edge
+      Layout.rightMargin: -Theme.gapMd
+      clip: true
+      contentWidth: width
+      contentHeight: col.implicitHeight + Theme.gapXl
+      boundsBehavior: Flickable.StopAtBounds
+      ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
       ColumnLayout {
-        Layout.fillWidth: true
-        visible: !!root.summary && !!root.summary.frames && root.summary.frames.length > 0
-        spacing: Style.spacing.md
-        SectionHeader { Layout.fillWidth: true; text: "Where it crashed"; detail: root.summary && root.summary.frames ? "first " + root.summary.frames.length + " frames" : "" }
-        Rectangle {
+        id: col
+        width: flick.width - Theme.gapMd
+        spacing: Theme.pageGap
+
+        LoadingState {
           Layout.fillWidth: true
-          implicitHeight: frames.implicitHeight + Style.spacing.xl * 2
-          radius: Style.cornerRadius
-          color: Util.alpha(Commons.Color.background, Theme.isDark ? 0.5 : 0.3)
-          border.width: Style.normalBorderWidth
-          border.color: Theme.hairline
-          Column {
-            id: frames
-            x: Style.spacing.xl; y: Style.spacing.xl
-            width: parent.width - Style.spacing.xl * 2
-            spacing: Style.spacing.xs
-            Repeater {
-              model: root.summary && root.summary.frames ? root.summary.frames : []
-              delegate: CrashFrameRow {
-                required property var modelData
-                required property int index
-                width: frames.width
-                text: String(modelData)
-                info: root.sym && root.sym.frames ? (root.sym.frames[index] || null) : null
-                mine: root.ownImage !== "" && String(modelData).indexOf(root.ownImage) >= 0
-                onClicked: root.openFrame(info)
-              }
-            }
-          }
+          visible: root.loading && !root.summary
+          text: "Copying the report from your iPhone…"
         }
-        // symbolication status: says why app frames have no file:line, and what fixes it
-        RowLayout {
+        ErrorState {
           Layout.fillWidth: true
-          visible: root.symNote !== ""
-          spacing: Style.spacing.md
-          Icon {
-            Layout.alignment: Qt.AlignTop
-            glyph: root.symLevel === "ok" ? Model.Glyph.info : Model.Glyph.warn
-            color: root.symLevel === "ok" ? Theme.faint : Theme.warn
-            size: Style.font.bodySmall
-          }
+          visible: !!root.loadError && !root.summary
+          app: root.app
+          error: root.loadError
+          banner: true
+          onRetry: root.load(root.item)
+        }
+
+        // ---- summary card
+        Card {
+          Layout.fillWidth: true
+          visible: !!root.summary
+          title: root.summary && root.summary.exceptionType ? root.summary.exceptionType + (root.summary.signal ? " (" + root.summary.signal + ")" : "") : svc.kindLabel(root.item ? root.item.kind : "")
+          glyph: Model.Glyph.crash
+          glyphColor: Theme.error
+          glyphBadge: true
+
           AppText {
             Layout.fillWidth: true
-            text: root.symNote
-            size: "small"; tone: "dim"; wrapMode: Text.Wrap
+            visible: text !== ""
+            text: root.explain(root.summary, root.item)
+            tone: "dim"; wrapMode: Text.Wrap; lineHeight: 1.2
+          }
+          ColumnLayout {   // Reason + the other rows as one list
+            Layout.fillWidth: true
+            Layout.topMargin: Theme.gapXs
+            spacing: 0
+            // Reason: free text that runs long (a Swift fatalError message), so it wraps instead of
+            // eliding; laid out like the InfoRows below it (same label column, padding and height).
+            ColumnLayout {
+              Layout.fillWidth: true
+              visible: !!root.summary && !!root.summary.terminationReason
+              spacing: 0
+              Item {
+                Layout.fillWidth: true
+                implicitHeight: Math.max(reasonRow.implicitHeight + Theme.gapSm * 2, rowProbe.implicitHeight)
+                InfoRow { id: rowProbe; visible: false; value: "x" }   // a one-line row's height
+                RowLayout {
+                  id: reasonRow
+                  anchors.left: parent.left
+                  anchors.right: parent.right
+                  anchors.verticalCenter: parent.verticalCenter
+                  spacing: Theme.gapMd                 // InfoRow's label → value gap
+                  AppText {
+                    Layout.preferredWidth: kv.labelWidth
+                    Layout.alignment: Qt.AlignTop
+                    text: "Reason"; tone: "dim"; elide: Text.ElideRight
+                  }
+                  AppText {
+                    Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignTop
+                    text: root.summary && root.summary.terminationReason ? root.summary.terminationReason : ""
+                    wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+                  }
+                }
+              }
+              Rectangle { Layout.fillWidth: true; implicitHeight: Style.spacing.hairline; color: Theme.hairline }
+            }
+            KeyValueList {
+              id: kv
+              Layout.fillWidth: true
+              labelWidth: root.narrow ? Style.space(110) : Style.space(140)
+              rows: {
+                var s = root.summary || {}, r = []
+                if (s.bundleId) r.push({ label: "App", value: s.bundleId, copy: true })
+                if (s.appVersion) r.push({ label: "Version", value: s.appVersion })
+                if (s.osVersion) r.push({ label: "iOS", value: s.osVersion })
+                if (s.date) r.push({ label: "When", value: s.date })
+                if (s.crashedThread !== null && s.crashedThread !== undefined) r.push({ label: "Crashed thread", value: String(s.crashedThread) })
+                if (s.incident) r.push({ label: "Incident", value: s.incident, copy: true })
+                return r
+              }
+              onCopied: function(v) { root.app.toast("Copied") }
+            }
           }
         }
-      }
 
-      // ---- full report
-      ColumnLayout {
-        Layout.fillWidth: true
-        visible: root.path !== ""
-        spacing: Style.spacing.md
-        SectionHeader { Layout.fillWidth: true; text: "Full report"; detail: root.path !== "" ? root.path.split("/").pop() : "" }
-        Rectangle {
+        // ---- crashed thread
+        ColumnLayout {
           Layout.fillWidth: true
-          implicitHeight: body.implicitHeight + Style.spacing.xl * 2
-          radius: Style.cornerRadius
-          color: Util.alpha(Commons.Color.background, Theme.isDark ? 0.5 : 0.3)
-          border.width: Style.normalBorderWidth
-          border.color: Theme.hairline
-          TextEdit {
-            id: body
-            x: Style.spacing.xl; y: Style.spacing.xl
-            width: parent.width - Style.spacing.xl * 2
-            readOnly: true
-            selectByMouse: true
-            textFormat: TextEdit.PlainText
-            wrapMode: TextEdit.WrapAnywhere
-            text: root.reportText !== "" ? root.reportText : "Loading…"
-            color: Theme.dim
-            selectionColor: Style.selectionFill
-            selectedTextColor: Commons.Color.foreground
-            font.family: Style.font.family
-            font.pixelSize: Style.font.caption
+          visible: root.frameList.length > 0
+          spacing: Theme.gapMd
+          SectionHeader {
+            Layout.fillWidth: true
+            text: "Where it crashed"
+            trailing: [ Badge { quiet: true; text: String(root.frameList.length) } ]
+          }
+          Rectangle {
+            id: framesWell
+            Layout.fillWidth: true
+            implicitHeight: frames.implicitHeight + Theme.gapSm * 2
+            radius: Theme.radius
+            color: root.wellColor
+            border.width: Style.normalBorderWidth
+            border.color: Theme.hairline
+            // rows inset by 2 px, their text by gapSm more: 8 px from the well's edge, like every log box
+            Column {
+              id: frames
+              x: Theme.gapXxs; y: Theme.gapSm
+              width: parent.width - Theme.gapXxs * 2
+              Repeater {
+                model: root.frameList
+                delegate: CrashFrameRow {
+                  required property var modelData
+                  required property int index
+                  width: frames.width
+                  text: String(modelData)
+                  indexWidth: Math.ceil(monoChar.advanceWidth * String(root.frameList.length - 1).length)
+                  moduleWidth: Math.min(Math.ceil(monoChar.advanceWidth * root._modChars), framesWell.width * 0.32)
+                  info: root.sym && root.sym.frames ? (root.sym.frames[index] || null) : null
+                  mine: root.ownImage !== "" && String(modelData).indexOf(root.ownImage) >= 0
+                  onClicked: root.openFrame(info)
+                }
+              }
+            }
+          }
+          // symbolication status: says why app frames have no file:line, and what fixes it
+          RowLayout {
+            Layout.fillWidth: true
+            visible: root.symNote !== ""
+            spacing: Theme.iconGap
+            Icon {
+              Layout.alignment: Qt.AlignTop
+              Layout.topMargin: Theme.gapXxs
+              glyph: root.symLevel === "ok" ? Model.Glyph.info : Model.Glyph.warn
+              color: root.symLevel === "ok" ? Theme.faint : Theme.warn
+              size: Style.font.bodySmall
+            }
+            AppText {
+              Layout.fillWidth: true
+              text: root.symNote
+              size: "small"; tone: "dim"; wrapMode: Text.Wrap
+            }
+          }
+        }
+
+        // ---- full report
+        ColumnLayout {
+          Layout.fillWidth: true
+          visible: root.path !== ""
+          spacing: Theme.gapMd
+          SectionHeader { Layout.fillWidth: true; text: "Full report"; detail: root.path !== "" ? root.path.split("/").pop() : "" }
+          Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: body.implicitHeight + Theme.gapMd * 2
+            radius: Theme.radius
+            color: root.wellColor
+            border.width: Style.normalBorderWidth
+            border.color: Theme.hairline
+            TextEdit {
+              id: body
+              x: Theme.gapMd; y: Theme.gapMd
+              width: parent.width - Theme.gapMd * 2
+              readOnly: true
+              selectByMouse: true
+              textFormat: TextEdit.PlainText
+              wrapMode: TextEdit.WrapAnywhere
+              text: root.reportText !== "" ? root.reportText : "Loading…"
+              color: Theme.dim
+              selectionColor: Style.selectionFill
+              selectedTextColor: Commons.Color.foreground
+              font.family: Style.font.family
+              font.pixelSize: Style.font.caption
+            }
           }
         }
       }

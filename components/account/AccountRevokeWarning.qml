@@ -9,47 +9,55 @@ import "../../lib/Model.js" as Model
 // Explains the "one certificate per computer" hazard of using the same Apple ID on
 // two computers. Used on AccountPage; the projects slice can show it next to xtool's
 // revoke prompt.   AccountRevokeWarning { Layout.fillWidth: true; compact: true }
-BorderSurface {
+Rectangle {
   id: root
   property bool compact: false
   property bool expanded: !compact
 
-  radius: Style.cornerRadius
-  color: Theme.levelFill("warn")
-  borderSpec: Border.flat(Util.alpha(Theme.warn, 0.35), Style.normalBorderWidth)
-  implicitHeight: col.implicitHeight + Style.spacing.xl * 2
+  // an alert: warn wash, the card radius and the card padding, so its edges match the cards around it
+  radius: Theme.radius
+  color: Theme.tintFill(Theme.warn)
+  border.width: Style.normalBorderWidth
+  border.color: Theme.tintBorder(Theme.warn)
+  implicitHeight: col.implicitHeight + Theme.cardPadding * 2
 
   ColumnLayout {
     id: col
     anchors.fill: parent
-    anchors.margins: Style.spacing.xl
-    spacing: Style.spacing.md
+    anchors.margins: Theme.cardPadding
+    spacing: Theme.gapSm
 
     RowLayout {
       Layout.fillWidth: true
-      spacing: Style.spacing.lg
-      Icon { glyph: Model.Glyph.warn; color: Theme.warn; size: Style.font.icon }
-      AppText { Layout.fillWidth: true; text: "Using this Apple ID on another computer?"; strong: true; wrapMode: Text.Wrap }
-      AppText {
+      spacing: Theme.gapMd
+      IconBadge { glyph: Model.Glyph.warn; tint: Theme.warn; size: Theme.controlHeightCompact }
+      AppText { Layout.fillWidth: true; Layout.preferredWidth: 0; text: "Using this Apple ID on another computer?"; strong: true; wrapMode: Text.Wrap }
+      ActionButton {
         visible: root.compact
         text: root.expanded ? "Less" : "What happens"
-        size: "small"; tone: "accent"
-        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.expanded = !root.expanded }
+        glyph: root.expanded ? Model.Glyph.chevronUp : Model.Glyph.chevronDown
+        kind: "secondary"; compact: true
+        onClicked: root.expanded = !root.expanded
       }
     }
-    AppText {
+    // the body starts under the title, past the badge
+    ColumnLayout {
       Layout.fillWidth: true
+      Layout.leftMargin: Theme.controlHeightCompact + Theme.gapMd
       visible: root.expanded
-      text: "Each computer needs its own signing certificate, and the secret part of it never leaves the computer that made it. "
-          + "When you build on a new computer, iOS Studio asks before replacing the old certificate."
-      tone: "dim"; wrapMode: Text.Wrap; lineHeight: 1.15
-    }
-    AppText {
-      Layout.fillWidth: true
-      visible: root.expanded
-      text: "If you replace it, apps you installed from the other computer stop opening until you install them again from here. "
-          + "If you're not sure, choose “Don't revoke”: nothing changes."
-      tone: "dim"; wrapMode: Text.Wrap; lineHeight: 1.15
+      spacing: Theme.gapSm
+      AppText {
+        Layout.fillWidth: true
+        text: "Each computer needs its own signing certificate, and the secret part of it never leaves the computer that made it. "
+            + "When you build on a new computer, iOS Studio asks before replacing the old certificate."
+        tone: "dim"; wrapMode: Text.Wrap; lineHeight: 1.15; size: "small"
+      }
+      AppText {
+        Layout.fillWidth: true
+        text: "If you replace it, apps you installed from the other computer stop opening until you install them again from here. "
+            + "If you're not sure, choose “Don't revoke”: nothing changes."
+        tone: "dim"; wrapMode: Text.Wrap; lineHeight: 1.15; size: "small"
+      }
     }
   }
 }

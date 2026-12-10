@@ -177,9 +177,9 @@ Sheet {
     Layout.fillWidth: true
     visible: !root.deleting
     enabled: !root.saving
-    spacing: Style.spacing.xl
-    AppText { text: "Key"; size: "small"; tone: "dim"; visible: root.isNew; Layout.bottomMargin: Style.spacing.labelGap - Style.spacing.xl }
-    TextField {
+    spacing: Theme.gapMd
+    AppText { text: "Key"; size: "small"; tone: "dim"; visible: root.isNew; Layout.bottomMargin: Theme.gapXs - Theme.gapMd }
+    AppTextField {
       id: keyField
       Layout.fillWidth: true
       visible: root.isNew
@@ -193,8 +193,8 @@ Sheet {
       size: "small"; tone: "warn"; wrapMode: Text.Wrap
     }
 
-    AppText { text: "Type"; size: "small"; tone: "dim"; Layout.bottomMargin: Style.spacing.labelGap - Style.spacing.xl }
-    Dropdown {
+    AppText { text: "Type"; size: "small"; tone: "dim"; Layout.bottomMargin: Theme.gapXs - Theme.gapMd }
+    AppSelect {
       showLabel: false
       Layout.preferredWidth: Style.space(240)
       value: root.kind
@@ -207,13 +207,12 @@ Sheet {
       }
     }
 
-    AppText { text: "Value"; size: "small"; tone: "dim"; Layout.bottomMargin: Style.spacing.labelGap - Style.spacing.xl }
+    AppText { text: "Value"; size: "small"; tone: "dim"; Layout.bottomMargin: Theme.gapXs - Theme.gapMd }
     RowLayout {
       Layout.fillWidth: true
       visible: root.kind === "bool"
-      spacing: Style.spacing.md
-      ToggleSwitch {
-        Layout.leftMargin: cursorRing ? -cursorPad : 0
+      spacing: Theme.gapMd
+      AppSwitch {
         checked: root.boolValue
         onToggled: root.boolValue = !checked
       }
@@ -222,8 +221,8 @@ Sheet {
     RowLayout {
       Layout.fillWidth: true
       visible: root.kind === "int" || root.kind === "float" || root.kind === "date"
-      spacing: Style.spacing.lg
-      TextField {
+      spacing: Theme.buttonGap
+      AppTextField {
         id: field
         Layout.fillWidth: true
         placeholderText: root.kind === "date" ? "2026-11-07 14:30" : root.kind === "int" ? "42" : "0.5"
@@ -238,11 +237,14 @@ Sheet {
     Rectangle {
       Layout.fillWidth: true
       visible: root.multiline
-      implicitHeight: Math.min(Math.max(area.implicitHeight, areaMetrics.height * 4 + Style.spacing.lg * 2), Style.space(260))
-      radius: Style.cornerRadius
-      color: Style.controlFill(area.activeFocus, areaHover.hovered, Commons.Color.foreground, Commons.Color.accent)
+      implicitHeight: Math.min(Math.max(area.implicitHeight, areaMetrics.height * 4 + Theme.gapMd * 2), Style.space(260))
+      // drawn like AppTextField: a rounded well, an accent border on focus
+      radius: Theme.radiusSmall
+      color: area.activeFocus ? Util.alpha(Commons.Color.foreground, 0.05) : (areaHover.hovered ? Theme.surfaceHover : Theme.trackSubtle)
       border.width: Style.normalBorderWidth
-      border.color: area.activeFocus ? Commons.Color.accent : Theme.hairline
+      border.color: area.activeFocus ? Util.alpha(Commons.Color.accent, 0.6) : areaHover.hovered ? Theme.hairlineHot : Util.alpha(Commons.Color.foreground, 0.12)
+      Behavior on color { ColorAnimation { duration: Theme.durHover } }
+      Behavior on border.color { ColorAnimation { duration: Theme.durHover } }
       FontMetrics { id: areaMetrics; font: area.font }
       HoverHandler { id: areaHover; cursorShape: Qt.IBeamCursor }
       ScrollView {
@@ -253,10 +255,10 @@ Sheet {
         ScrollBar.vertical.policy: area.implicitHeight > areaScroll.height ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
         TextArea {
           id: area
-          padding: Style.spacing.lg
-          leftPadding: Style.spacing.controlPaddingX
+          padding: Theme.gapMd
+          leftPadding: Theme.controlPadX
           wrapMode: root.kind === "string" ? TextEdit.Wrap : TextEdit.WrapAnywhere
-          rightPadding: Style.spacing.controlPaddingX + (areaScroll.ScrollBar.vertical.visible ? Style.spacing.lg : 0)
+          rightPadding: Theme.controlPadX + (areaScroll.ScrollBar.vertical.visible ? Theme.gapMd : 0)
           font.family: Style.font.family
           font.pixelSize: Style.font.body
           color: Commons.Color.foreground

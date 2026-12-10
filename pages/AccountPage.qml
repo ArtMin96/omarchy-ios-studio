@@ -20,20 +20,17 @@ PageFrame {
   status: StatusPill {
     visible: page.svc.signedIn && page.svc.team !== null
     level: page.svc.free ? "info" : "ok"
-    showGlyph: false
+    dot: true
     text: page.svc.free ? "Free account" : "Paid account"
   }
+  // one quiet action; when the data is from lives in its tooltip
   actions: [
-    AppText {
-      Layout.alignment: Qt.AlignVCenter
-      visible: page.svc.signedIn && page.svc.fetchedAtMs > 0
-      text: page.svc.detailsLoading ? "Checking with Apple…" : "Updated " + Model.relativeTime(page.svc.fetchedAtMs, page.svc.now)
-      size: "small"; tone: "faint"
-    },
     ActionButton {
       visible: page.svc.signedIn
       text: "Refresh"; glyph: Model.Glyph.refresh; kind: "ghost"
       busy: page.svc.detailsLoading
+      tooltip: page.svc.detailsLoading ? "Checking with Apple…"
+             : page.svc.fetchedAtMs > 0 ? "Updated " + Model.relativeTime(page.svc.fetchedAtMs, page.svc.now) : ""
       onClicked: page.refresh()
     }
   ]
@@ -110,7 +107,7 @@ PageFrame {
   // ================================================================ checking
   LoadingState {
     Layout.fillWidth: true
-    Layout.topMargin: Style.spacing.huge
+    Layout.topMargin: Theme.gapXxl
     visible: !page.svc.auth && (page.svc.status === "loading" || page.svc.status === "unknown")
     text: "Checking your Apple ID…"
   }
@@ -125,48 +122,70 @@ PageFrame {
   }
 
   // ================================================================ signed out
-  BorderSurface {
+  // the page's hero: one prominent card, one primary action
+  Card {
+    id: signedOutCard
     Layout.fillWidth: true
     visible: !!page.svc.auth && !page.svc.signedIn
-    radius: Style.cornerRadius
-    color: Util.alpha(Commons.Color.accent, 0.06)
-    borderSpec: Border.flat(Util.alpha(Commons.Color.accent, 0.28), Style.normalBorderWidth)
-    implicitHeight: outRow.implicitHeight + Style.spacing.panelPadding * 2
+    prominent: true
+    padding: Theme.gapXxl
+    // side by side when there's room, the badge on top in narrow windows
+    readonly property bool stacked: width < Style.space(560)
 
-    RowLayout {
-      id: outRow
-      anchors.fill: parent
-      anchors.margins: Style.spacing.panelPadding
-      anchors.leftMargin: Style.spacing.panelPadding + Style.spacing.md
-      spacing: Style.spacing.huge + Style.spacing.md
+    GridLayout {
+      Layout.fillWidth: true
+      columns: signedOutCard.stacked ? 1 : 2
+      columnSpacing: Theme.gapXl
+      rowSpacing: Theme.gapLg
 
-      Icon { Layout.alignment: Qt.AlignTop; glyph: Model.Glyph.apple; size: Style.font.displayLarge * 2; color: Commons.Color.accent }
+      IconBadge {
+        Layout.alignment: Qt.AlignTop
+        glyph: Model.Glyph.apple
+        tint: Commons.Color.accent
+        size: Style.space(56)
+        bordered: true
+      }
 
       ColumnLayout {
         Layout.fillWidth: true
-        spacing: Style.spacing.lg
+        spacing: Theme.gapMd
         AppText { Layout.fillWidth: true; text: "Sign in with your Apple ID"; size: "title"; strong: true; wrapMode: Text.Wrap }
         AppText {
           Layout.fillWidth: true
           text: "iPhones only run apps signed by Apple. iOS Studio uses your Apple ID to get that signature, the same way Xcode does on a Mac. Your everyday Apple ID is fine: you don't need to pay for a developer account."
           tone: "dim"; wrapMode: Text.Wrap; lineHeight: 1.2
         }
-        GridLayout {
+
+        ColumnLayout {
           Layout.fillWidth: true
-          Layout.topMargin: Style.spacing.sm
-          columns: 2
-          columnSpacing: Style.spacing.lg
-          rowSpacing: Style.spacing.md
-          Icon { glyph: Model.Glyph.timer; color: Theme.dim; size: Style.font.bodySmall }
-          AppText { Layout.fillWidth: true; text: "With a free account, apps stay signed for 7 days. Renewing takes one click."; wrapMode: Text.Wrap }
-          Icon { glyph: Model.Glyph.phone; color: Theme.dim; size: Style.font.bodySmall }
-          AppText { Layout.fillWidth: true; text: "Up to 3 of your own apps on each iPhone at a time."; wrapMode: Text.Wrap }
-          Icon { glyph: Model.Glyph.shieldCheck; color: Theme.dim; size: Style.font.bodySmall }
-          AppText { Layout.fillWidth: true; text: "Your password goes straight to Apple, and you'll confirm with a code on your iPhone."; wrapMode: Text.Wrap }
+          Layout.topMargin: Theme.gapXs
+          spacing: Theme.gapSm
+          Repeater {
+            model: [
+              { glyph: Model.Glyph.timer, text: "With a free account, apps stay signed for 7 days. Renewing takes one click." },
+              { glyph: Model.Glyph.phone, text: "Up to 3 of your own apps on each iPhone at a time." },
+              { glyph: Model.Glyph.shieldCheck, text: "Your password goes straight to Apple, and you'll confirm with a code on your iPhone." }
+            ]
+            delegate: RowLayout {
+              required property var modelData
+              Layout.fillWidth: true
+              spacing: Theme.gapMd
+              // the glyph sits on the first line of the text, also when it wraps
+              Item {
+                Layout.alignment: Qt.AlignTop
+                implicitWidth: Style.font.icon
+                implicitHeight: factText.lineCount > 0 ? factText.contentHeight / factText.lineCount : factText.implicitHeight
+                Icon { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; glyph: modelData.glyph; color: Theme.dim; size: Style.font.bodySmall }
+              }
+              AppText { id: factText; Layout.fillWidth: true; text: modelData.text; wrapMode: Text.Wrap }
+            }
+          }
         }
-        RowLayout {
-          Layout.topMargin: Style.spacing.md
-          spacing: Style.spacing.md
+
+        Flow {
+          Layout.fillWidth: true
+          Layout.topMargin: Theme.gapMd
+          spacing: Theme.buttonGap
           ActionButton { text: "Sign in"; glyph: Model.Glyph.arrowRight; kind: "primary"; onClicked: page.openSignIn() }
           ActionButton {
             text: "Create an Apple ID"; glyph: Model.Glyph.openExternal; kind: "ghost"
@@ -181,30 +200,31 @@ PageFrame {
   ColumnLayout {
     Layout.fillWidth: true
     visible: page.svc.signedIn
-    spacing: Style.spacing.huge      // same gap between cards as the page itself
+    spacing: Theme.pageGap      // same gap between cards as the page itself
 
     // ---------------------------------------------------- identity + health
     GridLayout {
       Layout.fillWidth: true
       columns: page.width > Style.space(940) ? 2 : 1
-      columnSpacing: Style.spacing.xxl
-      rowSpacing: Style.spacing.huge
+      columnSpacing: Theme.pageGap
+      rowSpacing: Theme.pageGap
 
       // identity
       Card {
         Layout.fillWidth: true
         Layout.fillHeight: true
         Layout.preferredWidth: 3
-        contentSpacing: Style.spacing.md
+        contentSpacing: Theme.gapLg
 
         RowLayout {
           Layout.fillWidth: true
-          spacing: Style.spacing.xl
+          spacing: Theme.gapLg
           Rectangle {
-            Layout.alignment: Qt.AlignTop
-            implicitWidth: Style.font.displayLarge * 2.2; implicitHeight: implicitWidth
+            implicitWidth: Theme.heroBadgeSize + Theme.gapMd; implicitHeight: implicitWidth
             radius: width / 2
-            color: Util.alpha(Commons.Color.accent, 0.12)
+            color: Theme.tintFill(Commons.Color.accent, true)
+            border.width: Style.normalBorderWidth
+            border.color: Theme.tintBorder(Commons.Color.accent, true)
             AppText {
               anchors.centerIn: parent
               text: {
@@ -218,7 +238,7 @@ PageFrame {
           }
           ColumnLayout {
             Layout.fillWidth: true
-            spacing: Style.spacing.xxs
+            spacing: Theme.gapXxs
             AppText {
               Layout.fillWidth: true
               text: page.svc.team ? page.svc.team.name : (page.svc.keyMode ? "App Store Connect API key" : (page.svc.detailsLoading ? "Loading your team…" : "Your team"))
@@ -232,125 +252,113 @@ PageFrame {
           }
         }
 
-        Item { implicitHeight: Style.spacing.xs }
+        // label / value rows, separated from the name by a hairline
+        Rectangle { Layout.fillWidth: true; implicitHeight: Style.normalBorderWidth; color: Theme.hairline }
 
-        InfoRow {
+        ColumnLayout {
           Layout.fillWidth: true
-          visible: !page.svc.keyMode
-          label: "Team ID"; glyph: Model.Glyph.idCard
-          value: page.svc.auth && page.svc.auth.teamId ? page.svc.auth.teamId : ""
-          copyable: true
-          onCopied: page.app.toast("Team ID copied", "ok")
-        }
-        InfoRow {
-          Layout.fillWidth: true
-          visible: !page.svc.keyMode
-          label: "Membership"; glyph: Model.Glyph.briefcase
-          value: page.svc.team && page.svc.team.memberships && page.svc.team.memberships.length
-                 ? (page.svc.free ? "Free (Xcode free provisioning)" : page.svc.team.memberships[0].name)
-                 : (page.svc.detailsLoading ? "Checking…" : "")
-        }
-        InfoRow {
-          Layout.fillWidth: true
-          visible: !page.svc.keyMode
-          label: "Signed in until"; glyph: Model.Glyph.key
-          readonly property var exp: page.svc.auth && page.svc.auth.tokenExpiry ? page.svc.auth.tokenExpiry : null
-          value: exp ? (exp.ts ? new Date(exp.ts * 1000).toLocaleDateString(Qt.locale(), "d MMMM yyyy") + "  ·  " + Model.relativeTime(exp.ts * 1000, page.svc.now) : exp.text) : ""
-          level: exp && exp.ts ? page.svc.expiryFor(exp.ts * 1000).level === "ok" ? "" : page.svc.expiryFor(exp.ts * 1000).level : ""
-        }
-        InfoRow {
-          Layout.fillWidth: true
-          visible: page.svc.keyMode
-          label: "Issuer ID"; value: page.svc.auth && page.svc.auth.issuerId ? page.svc.auth.issuerId : ""; copyable: true
-          onCopied: page.app.toast("Issuer ID copied", "ok")
+          spacing: 0
+          InfoRow {
+            Layout.fillWidth: true
+            visible: !page.svc.keyMode
+            label: "Team ID"
+            value: page.svc.auth && page.svc.auth.teamId ? page.svc.auth.teamId : ""
+            copyable: true
+            onCopied: page.app.toast("Team ID copied", "ok")
+          }
+          InfoRow {
+            Layout.fillWidth: true
+            visible: !page.svc.keyMode
+            label: "Membership"
+            value: page.svc.team && page.svc.team.memberships && page.svc.team.memberships.length
+                   ? (page.svc.free ? "Free (Xcode free provisioning)" : page.svc.team.memberships[0].name)
+                   : (page.svc.detailsLoading ? "Checking…" : "")
+          }
+          InfoRow {
+            Layout.fillWidth: true
+            visible: !page.svc.keyMode
+            label: "Signed in until"
+            readonly property var exp: page.svc.auth && page.svc.auth.tokenExpiry ? page.svc.auth.tokenExpiry : null
+            value: exp ? (exp.ts ? new Date(exp.ts * 1000).toLocaleDateString(Qt.locale(), "d MMMM yyyy") + "  ·  " + Model.relativeTime(exp.ts * 1000, page.svc.now) : exp.text) : ""
+            level: exp && exp.ts ? page.svc.expiryFor(exp.ts * 1000).level === "ok" ? "" : page.svc.expiryFor(exp.ts * 1000).level : ""
+          }
+          InfoRow {
+            Layout.fillWidth: true
+            visible: page.svc.keyMode
+            label: "Issuer ID"; value: page.svc.auth && page.svc.auth.issuerId ? page.svc.auth.issuerId : ""; copyable: true
+            onCopied: page.app.toast("Issuer ID copied", "ok")
+          }
         }
       }
 
-      // signing health
-      BorderSurface {
+      // signing health: days left as a stat (StatTile's anatomy at card padding, so its edges match the
+      // identity card beside it and the cards below), a meter with the renew-soon mark, and the page's main action
+      Card {
         id: healthCard
         Layout.fillWidth: true
         Layout.fillHeight: true
         Layout.preferredWidth: 2
+        Layout.minimumWidth: 0
         visible: !page.svc.keyMode
         readonly property var h: page.svc.health
         readonly property var e: page.svc.signingExpiry
         readonly property string lv: e ? e.level : (h ? Model.level(h.level) : "info")
         readonly property bool loading: !page.svc.details && page.svc.detailsLoading
-        radius: Style.cornerRadius
-        color: lv === "ok" || lv === "info" ? Theme.surface : Theme.levelFill(lv)
-        borderSpec: Border.flat(lv === "ok" || lv === "info" ? Theme.hairline : Util.alpha(Theme.levelColor(lv), 0.45), Style.normalBorderWidth)
-        implicitHeight: hCol.implicitHeight + Style.spacing.panelPadding * 2
-        implicitWidth: Style.space(280)
+        readonly property real totalHours: (page.svc.free ? 7 : 365) * 24
+        readonly property bool shown: !loading && !!e
+        readonly property color tone: lv === "ok" ? Theme.success : (lv === "info" ? Commons.Color.accent : Theme.levelColor(lv))
 
-        ColumnLayout {
-          id: hCol
-          // packed at the top: when the identity card beside it is taller, the spare room goes below
-          // Renew instead of opening a gap above it
-          anchors.left: parent.left
-          anchors.right: parent.right
-          anchors.top: parent.top
-          anchors.margins: Style.spacing.panelPadding
-          spacing: Style.spacing.md
+        title: "App signing"
+        glyph: Model.Glyph.signature
+        glyphColor: healthCard.tone
+        contentSpacing: Theme.gapSm
 
-          // header styled like a Card title
-          RowLayout {
-            Layout.fillWidth: true
-            spacing: Style.spacing.lg
-            Icon { glyph: Model.Glyph.signature; color: healthCard.lv === "info" ? Theme.dim : Theme.levelColor(healthCard.lv); size: Style.font.icon }
-            AppText { Layout.fillWidth: true; text: "App signing"; size: "title"; strong: true }
-          }
+        Skeleton { Layout.fillWidth: true; visible: healthCard.loading; lines: 3; rowHeight: Style.font.heading }
 
-          Skeleton { Layout.fillWidth: true; visible: healthCard.loading; lines: 3; rowHeight: Style.font.heading }
-
-          // countdown
-          RowLayout {
-            Layout.fillWidth: true
-            visible: !healthCard.loading && !!healthCard.e
-            spacing: Style.spacing.md
-            AppText {
-              text: {
-                var e = healthCard.e
-                if (!e) return ""
-                if (e.hours <= 0) return "Expired"
-                if (e.hours < 48) return Math.max(1, Math.round(e.hours)) + ""
-                return e.days + ""
-              }
-              size: "displayLarge"; strong: true
-              tone: healthCard.lv === "ok" ? "primary" : healthCard.lv
-            }
-            AppText {
-              Layout.alignment: Qt.AlignBaseline
-              visible: healthCard.e && healthCard.e.hours > 0
-              text: healthCard.e ? (healthCard.e.hours < 48 ? (Math.round(healthCard.e.hours) === 1 ? "hour left" : "hours left") : (healthCard.e.days === 1 ? "day left" : "days left")) : ""
-              tone: "dim"
-            }
-          }
-          ProgressTrack {
-            Layout.fillWidth: true
-            visible: !healthCard.loading && !!healthCard.e
-            value: healthCard.e ? Model.clamp(healthCard.e.hours / ((page.svc.free ? 7 : 365) * 24), 0, 1) : 0
-            level: healthCard.lv === "ok" ? "ok" : healthCard.lv
+        RowLayout {
+          Layout.fillWidth: true
+          visible: healthCard.shown
+          spacing: Theme.gapSm
+          AppText {
+            text: !healthCard.e ? "" : healthCard.e.hours <= 0 ? "Expired"
+                : healthCard.e.hours < 48 ? String(Math.max(1, Math.round(healthCard.e.hours))) : String(healthCard.e.days)
+            size: "displayLarge"; strong: true
+            tone: healthCard.lv === "ok" || healthCard.lv === "info" ? "primary" : healthCard.lv
           }
           AppText {
             Layout.fillWidth: true
-            visible: !healthCard.loading && page.svc.signingExpiresMs > 0
-            text: (healthCard.e && healthCard.e.hours <= 0 ? "Expired " : "Expires ") + new Date(page.svc.signingExpiresMs).toLocaleString(Qt.locale(), "dddd d MMMM, HH:mm")
-            size: "small"
+            Layout.alignment: Qt.AlignBaseline
+            visible: !!healthCard.e && healthCard.e.hours > 0
+            text: !healthCard.e ? "" : healthCard.e.hours < 48 ? (Math.round(healthCard.e.hours) === 1 ? "hour left" : "hours left")
+                : (healthCard.e.days === 1 ? "day left" : "days left")
+            tone: "dim"; elide: Text.ElideRight
           }
-          AppText {
-            Layout.fillWidth: true
-            visible: !healthCard.loading
-            text: healthCard.h ? healthCard.h.detail : (page.svc.detailsError ? "Couldn't check signing right now." : "")
-            tone: "dim"; wrapMode: Text.Wrap; size: "small"
-          }
-          ActionButton {
-            Layout.topMargin: Style.spacing.sm
-            visible: !healthCard.loading && !!healthCard.e
-            text: "Renew now"; glyph: Model.Glyph.sync
-            kind: healthCard.lv === "warn" || healthCard.lv === "error" ? "primary" : "secondary"
-            onClicked: page.app.nav("projects", { action: "renew" })
-          }
+        }
+        ProgressTrack {
+          Layout.fillWidth: true
+          visible: healthCard.shown
+          value: healthCard.e ? Model.clamp(healthCard.e.hours / healthCard.totalHours, 0, 1) : 0
+          // the mark is where renewing becomes urgent (2 days left)
+          marker: 48 / healthCard.totalHours
+          color: healthCard.tone
+        }
+        AppText {
+          Layout.fillWidth: true
+          visible: !healthCard.loading && page.svc.signingExpiresMs > 0
+          text: (healthCard.e && healthCard.e.hours <= 0 ? "Expired " : "Expires ") + new Date(page.svc.signingExpiresMs).toLocaleString(Qt.locale(), "dddd d MMMM, HH:mm")
+          size: "small"; elide: Text.ElideRight
+        }
+        AppText {
+          Layout.fillWidth: true
+          visible: !healthCard.loading && text !== ""
+          text: healthCard.h ? healthCard.h.detail : (page.svc.detailsError ? "Couldn't check signing right now." : "")
+          tone: "dim"; wrapMode: Text.Wrap; size: "small"; lineHeight: 1.15
+        }
+        ActionButton {
+          Layout.topMargin: Theme.gapXs
+          visible: healthCard.shown
+          text: "Renew now"; glyph: Model.Glyph.sync; kind: "primary"
+          onClicked: page.app.nav("projects", { action: "renew" })
         }
       }
     }
@@ -378,43 +386,44 @@ PageFrame {
       title: "Free account limits"
       subtitle: "Apple's rules for Apple IDs without a paid developer membership."
       glyph: Model.Glyph.info
-      contentSpacing: Style.spacing.lg
+      contentSpacing: Theme.gapLg
 
       GridLayout {
+        id: limitsGrid
         Layout.fillWidth: true
-        columns: page.width > Style.space(820) ? 3 : 1
-        columnSpacing: Style.spacing.huge
-        rowSpacing: Style.spacing.lg
+        columns: width > Style.space(560) ? 3 : 1
+        columnSpacing: Theme.gridGap
+        rowSpacing: Theme.gridGap
         Repeater {
           model: {
             var c = page.svc.info.counts || {}, l = page.svc.info.limits || {}
             return [
-              { label: "New App IDs, last 7 days", used: c.appIdsThisWeek || 0, max: l.appIdsPerWeek || 10,
+              { label: "New App IDs, last 7 days", glyph: Model.Glyph.apps, used: c.appIdsThisWeek || 0, max: l.appIdsPerWeek || 10,
                 note: (c.appIds || 0) + " registered in total. Each new bundle ID uses one." },
-              { label: "Registered devices", used: c.devices || 0, max: l.devices || 3,
+              { label: "Registered devices", glyph: Model.Glyph.phone, used: c.devices || 0, max: l.devices || 3,
                 note: "iPhones and iPads your apps can run on." },
-              { label: "Signing lasts", used: -1, max: l.profileDays || 7,
+              { label: "Signing lasts", glyph: Model.Glyph.timer, used: -1, max: l.profileDays || 7,
                 note: "Apps stop opening after " + (l.profileDays || 7) + " days unless renewed." }
             ]
           }
-          delegate: ColumnLayout {
+          delegate: StatTile {
+            id: limit
             required property var modelData
-            Layout.fillWidth: true
-            Layout.preferredWidth: 1
-            Layout.alignment: Qt.AlignTop
-            spacing: Style.spacing.sm
             readonly property real frac: modelData.used < 0 ? 1 : modelData.used / Math.max(1, modelData.max)
             readonly property string lv: modelData.used < 0 ? "" : (frac >= 1 ? "error" : (frac >= 0.7 ? "warn" : ""))
-            RowLayout {
-              Layout.fillWidth: true
-              AppText { Layout.fillWidth: true; text: modelData.label; tone: "dim"; size: "small"; elide: Text.ElideRight }
-              AppText {
-                text: modelData.used < 0 ? modelData.max + " days" : modelData.used + " of " + modelData.max
-                strong: true; tone: parent.parent.lv === "" ? "primary" : parent.parent.lv
-              }
-            }
-            ProgressTrack { Layout.fillWidth: true; visible: modelData.used >= 0; value: parent.frac; level: parent.lv }
-            AppText { Layout.fillWidth: true; text: modelData.note; size: "small"; tone: "faint"; wrapMode: Text.Wrap }
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.preferredWidth: 1
+            Layout.minimumWidth: 0
+            compact: true
+            label: modelData.label
+            glyph: modelData.glyph
+            tint: lv === "" ? Commons.Color.accent : Theme.levelColor(lv)
+            valueColor: lv === "" ? Commons.Color.foreground : Theme.levelColor(lv)
+            value: String(modelData.used < 0 ? modelData.max : modelData.used)
+            unit: modelData.used < 0 ? "days" : "of " + modelData.max
+            meter: modelData.used < 0 ? -1 : frac
+            AppText { Layout.fillWidth: true; text: limit.modelData.note; size: "small"; tone: "faint"; wrapMode: Text.Wrap; lineHeight: 1.15 }
           }
         }
       }
@@ -425,7 +434,7 @@ PageFrame {
       id: sectionList
       model: page.svc.keyMode || (!page.svc.details && !page.svc.detailsLoading) ? [] : [
         { key: "profiles", kind: "profile", title: "Provisioning profiles", glyph: Model.Glyph.signature,
-          about: "A profile lets one app run on your registered devices. Free profiles last 7 days.",
+          about: "A profile lets one app run on your registered devices. Free profiles last 7 days. Click one to copy its bundle ID.",
           empty: "No profiles yet. One is created the first time you run an app on your iPhone." },
         { key: "certificates", kind: "certificate", title: "Certificates", glyph: Model.Glyph.cert,
           about: "Your signing identity. Click a row to copy its serial number.",
@@ -443,26 +452,28 @@ PageFrame {
         readonly property var section: page.svc.sections[modelData.key] || null
         readonly property var list: section && section.items ? section.items : []
         readonly property bool loading: !section && page.svc.detailsLoading
+        readonly property bool devicesFull: modelData.key === "devices" && page.svc.free && list.length >= 3
+        // the rows' glyph colour: account things in the account hue, the rest in their area's hue
+        readonly property color rowHue: modelData.kind === "device" ? Theme.hueDevice
+                                      : modelData.kind === "identifier" ? Theme.hueProjects : Theme.hueAccount
         Layout.fillWidth: true
         title: modelData.title
         glyph: modelData.glyph
         subtitle: sec.loading ? "Asking Apple…" : modelData.about
-        contentSpacing: Style.spacing.xs
+        badge: !!sec.section && sec.section.ok !== false && sec.list.length > 0
+               ? (sec.modelData.key === "devices" && page.svc.free ? sec.list.length + " of 3" : String(sec.list.length)) : ""
+        badgeLevel: sec.devicesFull ? "warn" : ""
+        contentSpacing: Theme.gapXxs
         actions: [
-          StatusPill { visible: !!sec.section && sec.section.stale === true && !!sec.section.error; level: "warn"; text: "Showing saved copy"; quiet: true },
-          AppText {
-            visible: !!sec.section && sec.section.ok !== false && sec.list.length > 0
-            text: sec.modelData.key === "devices" && page.svc.free ? sec.list.length + " of 3" : String(sec.list.length)
-            tone: "dim"; strong: true
-          }
+          StatusPill { visible: !!sec.section && sec.section.stale === true && !!sec.section.error; level: "warn"; text: "Showing saved copy"; dot: true; compact: true }
         ]
 
-        Skeleton { Layout.fillWidth: true; visible: sec.loading; lines: 2; rowHeight: Style.space(36); gap: Style.spacing.md }
+        Skeleton { Layout.fillWidth: true; visible: sec.loading; lines: 2; rowHeight: Theme.rowHeight - Theme.gapMd; gap: Theme.gapMd }
 
         ErrorState {
           Layout.fillWidth: true
           visible: !!sec.section && !!sec.section.error && !sec.section.ok
-          banner: true
+          banner: true; bleed: true
           app: page.app
           error: sec.section ? sec.section.error : null
           onRetry: page.svc.refreshDetails()
@@ -470,9 +481,8 @@ PageFrame {
 
         AppText {
           Layout.fillWidth: true
-          Layout.topMargin: Style.spacing.sm
           visible: !!sec.section && sec.section.ok && sec.list.length === 0
-          text: modelData.empty
+          text: sec.modelData.empty
           tone: "faint"; wrapMode: Text.Wrap
         }
 
@@ -491,13 +501,14 @@ PageFrame {
               return kind === "profile" ? page.svc.expiryFor(ts) : Model.expiryStatus(ts, page.svc.now)
             }
             Layout.fillWidth: true
-            // bleed into the card padding so the text lines up with the card's own content
-            Layout.leftMargin: -Style.spacing.rowPaddingX
-            Layout.rightMargin: -Style.spacing.md
+            // the badge and the pills line up with the card header's edges
+            bleed: true
             hasCursor: page.cursor === gi
             onHovered: function(h) { if (h) page.cursor = gi }
             onClicked: page.copyRow({ kind: kind, item: it })
-            glyph: ""
+            glyph: sec.modelData.glyph
+            glyphBadge: true
+            glyphColor: sec.rowHue
             title: kind === "profile" ? (it.displayBundleId || it.name)
                  : kind === "certificate" ? (it.kindLabel || "Signing") + " certificate"
                  : kind === "identifier" ? (it.displayBundleId || it.bundleId)
@@ -508,20 +519,17 @@ PageFrame {
                     : (it.model || "Device") + "  ·  " + it.udidShort + (it.added && it.added.ts ? "  ·  added " + Model.relativeTime(it.added.ts * 1000, page.svc.now) : "")
             trailing: [
               StatusPill {
+                anchors.verticalCenter: parent ? parent.verticalCenter : undefined
                 visible: !!row.exp
                 level: row.exp ? row.exp.level : "info"
                 text: row.exp ? row.exp.text : ""
+                dot: true; compact: true
                 quiet: row.exp ? row.exp.level === "ok" : true
               },
               StatusPill {
-                visible: row.kind === "device" && row.it.enabled === false
-                level: "warn"; text: "Disabled"; quiet: true
-              },
-              Icon {
                 anchors.verticalCenter: parent ? parent.verticalCenter : undefined
-                glyph: Model.Glyph.copy
-                color: row.hasCursor ? Theme.dim : "transparent"
-                size: Style.font.bodySmall
+                visible: row.kind === "device" && row.it.enabled === false
+                level: "warn"; text: "Disabled"; dot: true; compact: true
               }
             ]
           }
@@ -532,29 +540,30 @@ PageFrame {
     AccountRevokeWarning { Layout.fillWidth: true; compact: true }
 
     // ---------------------------------------------------- sign out
-    SectionHeader { Layout.fillWidth: true; Layout.topMargin: Style.spacing.md; text: "Sign out" }
-    RowLayout {
+    Card {
       Layout.fillWidth: true
-      spacing: Style.spacing.xxl
+      title: "Sign out"
+      glyph: Model.Glyph.linkOff
+      actions: [
+        ActionButton {
+          text: "Sign out"; glyph: Model.Glyph.linkOff; kind: "danger"
+          busy: page.svc.signingOut
+          onClicked: page.app.confirm({
+            title: "Sign out of your Apple ID?",
+            message: "You'll need your password and a verification code to sign in again. Apps on your iPhone keep working until their signing expires.",
+            confirmText: "Sign out",
+            cancelText: "Stay signed in",
+            destructive: true,
+            glyph: Model.Glyph.apple,
+            onConfirm: function() { page.svc.signOut() }
+          })
+        }
+      ]
       AppText {
         Layout.fillWidth: true
         text: "Signing out removes your Apple ID from this computer. Apps already on your iPhone keep working until their signing runs out, and your certificate stays with Apple."
-        tone: "dim"; wrapMode: Text.Wrap; size: "small"
-      }
-      ActionButton {
-        text: "Sign out"; glyph: Model.Glyph.linkOff; kind: "danger"
-        busy: page.svc.signingOut
-        onClicked: page.app.confirm({
-          title: "Sign out of your Apple ID?",
-          message: "You'll need your password and a verification code to sign in again. Apps on your iPhone keep working until their signing expires.",
-          confirmText: "Sign out",
-          cancelText: "Stay signed in",
-          destructive: true,
-          glyph: Model.Glyph.apple,
-          onConfirm: function() { page.svc.signOut() }
-        })
+        tone: "dim"; wrapMode: Text.Wrap; size: "small"; lineHeight: 1.15
       }
     }
-    Item { implicitHeight: Style.spacing.xl }
   }
 }

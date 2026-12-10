@@ -7,8 +7,9 @@ import "../components/common"
 import "../components/toolchain"
 import "../lib/Model.js" as Model
 
-// Toolchain: updates and the update channel, what's installed (versions, SDKs), how much disk each
-// piece takes, safe cleanup, and removing everything.
+// Toolchain: updates (the channel is chosen in Settings), what's installed (versions, SDKs), how much disk each
+// piece takes, safe cleanup, and removing everything. Four cards, one left edge: every row's glyph sits on its
+// card's content edge.
 PageFrame {
   id: page
   required property var app
@@ -31,9 +32,28 @@ PageFrame {
     if (params && params.action === "remove-all") Qt.callLater(function() { page.scrollToItem(dangerZone) })
   }
 
-  // keyboard: j/k over the version rows then the disk rows; Enter = Repair / Clean
-  readonly property var diskRows: page.svc.disk && page.svc.disk.items
+  // Disk rows in display order, which is also the cursor order: what can be cleaned, then what's in use, each
+  // biggest first.
+  readonly property var _diskAll: page.svc.disk && page.svc.disk.items
     ? page.svc.disk.items.filter(function(i) { return i.size > 0 }).sort(function(a, b) { return b.size - a.size }) : []
+  readonly property var cleanRows: page._diskAll.filter(function(i) { return i.cleanable })
+  readonly property var usedRows: page._diskAll.filter(function(i) { return !i.cleanable })
+  readonly property var diskRows: page.cleanRows.concat(page.usedRows)
+  readonly property real diskMax: page._diskAll.length ? page._diskAll[0].size : 1
+
+  // SDK copies, appended to the iOS SDK row's subtitle: the spare copy is what repairs need without Xcode
+  readonly property string sdkNote: {
+    var c = page.svc.sdks.caches || []
+    var spare = c.filter(function(x) { return x.current && x.complete }).length
+    var old = c.filter(function(x) { return !x.current }).length
+    var sdk = page.svc.items.filter(function(i) { return i.id === "sdk" })[0] || {}
+    var parts = []
+    if (spare && !/spare/i.test(sdk.detail || "")) parts.push("spare copy for repairs")
+    if (old) parts.push(old + " outdated cop" + (old === 1 ? "y" : "ies") + " to clean below")
+    return parts.join(" · ")
+  }
+
+  // keyboard: j/k over the version rows then the disk rows; Enter = Repair / Clean
   function handleKey(event) {
     var a = Model.keyAction(event)
     var n = page.svc.items.length + page.diskRows.length
@@ -57,10 +77,32 @@ PageFrame {
   // "update": works as it is, the channel's version is ready (an older iOS build scripts checkout): accent, not an error
   function levelOf(status) { return status === "ok" ? "ok" : status === "error" ? "error" : status === "warn" ? "warn" : status === "update" ? "busy" : "info" }
   function statusText(i) {
-    if (i.status === "ok") return i.version ? i.version : "installed"
+    if (i.status === "ok") return i.version ? i.version : "Installed"
     if (i.status === "update") return (i.version ? i.version + " · " : "") + "update available"
-    if (i.status === "error") return "needs repair"
-    return i.optional ? "not installed" : "missing"
+    if (i.status === "error") return "Needs repair"
+    return i.optional ? "Not installed" : "Missing"
+  }
+  // A long store path ("~/.local/lib/omarchy-apple-dev/xtool-7cc5…599f/xtool") keeps its start and its last
+  // folder: "~/.local/lib/…/xtool". Short paths and other text pass through.
+  function shortPath(s) {
+    return String(s || "").split(" · ").map(function(part) {
+      if (part.length <= 40 || !/^(~|\/)/.test(part) || part.indexOf(" ") >= 0) return part
+      var seg = part.split("/")
+      return seg.length > 4 ? seg.slice(0, 3).join("/") + "/…/" + seg[seg.length - 1] : part
+    }).join(" · ")
+  }
+  // disk colours: one per kind, shared by the stacked bar, the legend, the row badges and the share bars
+  function diskColor(d) { return d.cleanable && d.safe ? Theme.success : d.cleanable ? Theme.warn : Theme.faint }
+  function diskGlyph(d) {
+    switch (d.id) {
+    case "sdk": case "sdk-cache": case "sdk-cache-old": return Model.Glyph.apple
+    case "xip": return Model.Glyph.cloudDownload
+    case "swift": return Model.Glyph.swift
+    case "venv": return Model.Glyph.phone
+    case "aur": return Model.Glyph.package
+    case "xtool": case "xtool-old": case "build-trees": case "project-builds": return Model.Glyph.hammer
+    default: return Model.Glyph.box
+    }
   }
 
   // The Updates section's update when it lists the part (backup and roll-back; its row shows the progress), else
@@ -87,144 +129,165 @@ PageFrame {
   UpdatesSection { Layout.fillWidth: true; app: page.app }
 
   // ------------------------------------------------------------ versions
-  StateView {
+  Card {
+    id: installedCard
     Layout.fillWidth: true
-    app: page.app
-    resource: page.svc.infoResource
-    isEmpty: function(d) { return !d || !d.items || d.items.length === 0 }
-    skeletonLines: 6
-    skeletonRowHeight: Style.space(40)
-    skeletonGap: Style.spacing.lg
-    emptyGlyph: Model.Glyph.toolbox
-    emptyTitle: "Nothing to show yet"
-    contentSpacing: Style.spacing.md
+    readonly property int okCount: page.svc.items.filter(function(i) { return i.status === "ok" || i.status === "update" }).length
+    title: "Installed"
+    glyph: Model.Glyph.toolbox
+    glyphBadge: true
+    glyphColor: Theme.hueToolchain
+    badge: page.svc.items.length ? okCount + " of " + page.svc.items.length : ""
+    badgeLevel: okCount === page.svc.items.length ? "ok" : "warn"
 
-    SectionHeader {
+    StateView {
       Layout.fillWidth: true
-      text: "Installed"
-      detail: page.svc.items.filter(function(i) { return i.status === "ok" || i.status === "update" }).length + " of " + page.svc.items.length
-    }
+      app: page.app
+      resource: page.svc.infoResource
+      isEmpty: function(d) { return !d || !d.items || d.items.length === 0 }
+      skeletonLines: 6
+      skeletonRowHeight: Theme.rowHeight
+      skeletonGap: Theme.gapXs
+      emptyGlyph: Model.Glyph.toolbox
+      emptyTitle: "Nothing to show yet"
+      contentSpacing: 0
 
-    Repeater {
-      model: page.svc.items
-      delegate: ListRow {
-        required property var modelData
-        required property int index
-        Layout.fillWidth: true
-        glyph: Model.toolchainGlyph(modelData.id)
-        glyphColor: modelData.status === "ok" || modelData.status === "update" ? Theme.dim : Theme.levelColor(page.levelOf(modelData.status))
-        title: modelData.name
-        subtitle: {
-          var s = modelData.detail || ""
-          if (modelData.id === "swift" && modelData.held) s += " · held at this version"
-          if (modelData.id === "xtool" && modelData.hasFix) s += " · Apple sign-in fix included"
-          if (modelData.pinned && modelData.version && modelData.pinned !== modelData.version && (modelData.status === "ok" || modelData.status === "update")) s += " · " + (modelData.pinWord || "tested") + ": " + modelData.pinned
-          return s
-        }
-        hasCursor: page.cursor === index
-        onHovered: function(h) { if (h) page.cursor = index }
-        // pill and button share one centre line, a normal control gap apart
-        trailing: [
-          Row {
-            anchors.verticalCenter: parent ? parent.verticalCenter : undefined
-            spacing: Style.spacing.md
-            StatusPill {
-              anchors.verticalCenter: parent.verticalCenter
-              level: page.levelOf(modelData.status); text: page.statusText(modelData)
-              quiet: modelData.status === "ok" || modelData.status === "update"
-              glyph: modelData.status === "update" ? Model.Glyph.download : ""   // a fixed glyph: "busy" would spin
-            }
-            ActionButton {
-              anchors.verticalCenter: parent.verticalCenter
-              // an update the Updates section above offers has its button there, not a second one here
-              visible: modelData.status !== "ok" && !(modelData.status === "update" && Model.updateOffered(page.svc.updates, modelData.id))
-              compact: true
-              text: modelData.status === "update" ? "Update" : modelData.status === "error" ? "Repair" : "Install"
-              glyph: modelData.status === "error" ? Model.Glyph.wrench : Model.Glyph.download
-              busy: modelData.status === "update" && page.app.setup.runningStep === modelData.step
-              onClicked: modelData.status === "update" ? page.update(modelData) : page.app.openSetupStep(modelData.step)
-            }
+      Repeater {
+        model: page.svc.items
+        delegate: ListRow {
+          required property var modelData
+          required property int index
+          readonly property bool fine: modelData.status === "ok" || modelData.status === "update"
+          Layout.fillWidth: true
+          bleed: true
+          glyph: Model.toolchainGlyph(modelData.id)
+          glyphBadge: true
+          glyphColor: fine ? Theme.hueToolchain : Theme.levelColor(page.levelOf(modelData.status))
+          title: modelData.name
+          subtitle: {
+            var s = page.shortPath(modelData.detail || "")
+            if (modelData.id === "swift" && modelData.held) s += " · held at this version"
+            if (modelData.id === "xtool" && modelData.hasFix) s += " · Apple sign-in fix included"
+            if (modelData.pinned && modelData.version && modelData.pinned !== modelData.version && fine) s += " · " + (modelData.pinWord || "tested") + ": " + modelData.pinned
+            if (modelData.id === "sdk" && page.sdkNote !== "") s += " · " + page.sdkNote
+            return s
           }
-        ]
-      }
-    }
-
-    // SDK copies
-    AppText {
-      Layout.fillWidth: true
-      Layout.topMargin: Style.spacing.md
-      visible: !!page.svc.sdks.caches && page.svc.sdks.caches.length > 0
-      size: "small"; tone: "dim"; wrapMode: Text.Wrap
-      text: {
-        var c = page.svc.sdks.caches || []
-        var spare = c.filter(function(x) { return x.current && x.complete }).map(function(x) { return "iOS " + x.ios })
-        var old = c.filter(function(x) { return !x.current })
-        return (spare.length ? "Spare SDK copy for repairs without Xcode: " + spare.join(", ") + "." : "")
-             + (old.length ? " " + old.length + " outdated cop" + (old.length === 1 ? "y" : "ies") + " can be cleaned below." : "")
+          hasCursor: page.cursor === index
+          onHovered: function(h) { if (h) page.cursor = index }
+          // meta (the version pill) then the action, 8 px apart, on one centre line
+          trailing: [
+            Row {
+              anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+              spacing: Theme.buttonGap
+              StatusPill {
+                anchors.verticalCenter: parent.verticalCenter
+                level: page.levelOf(modelData.status)
+                text: page.statusText(modelData)
+                dot: true
+                compact: true
+              }
+              ActionButton {
+                anchors.verticalCenter: parent.verticalCenter
+                // an update the Updates card offers has its button there, not a second one here
+                visible: modelData.status !== "ok" && !(modelData.status === "update" && Model.updateOffered(page.svc.updates, modelData.id))
+                compact: true
+                text: modelData.status === "update" ? "Update" : modelData.status === "error" ? "Repair" : "Install"
+                glyph: modelData.status === "error" ? Model.Glyph.wrench : Model.Glyph.download
+                busy: modelData.status === "update" && page.app.setup.runningStep === modelData.step
+                onClicked: modelData.status === "update" ? page.update(modelData) : page.app.openSetupStep(modelData.step)
+              }
+            }
+          ]
+        }
       }
     }
   }
 
   // ------------------------------------------------------------ disk
-  ColumnLayout {
+  Card {
     Layout.fillWidth: true
-    spacing: Style.spacing.lg
-
-    SectionHeader {
-      Layout.fillWidth: true
-      text: "Disk usage"
-      detail: page.svc.disk ? Model.formatBytes(page.svc.disk.total) + (page.svc.diskStale ? " · updating…" : "") : ""
-    }
+    title: "Disk usage"
+    glyph: Model.Glyph.disk
+    glyphBadge: true
+    glyphColor: Theme.hueToolchain
+    meta: page.svc.diskStale ? "Updating…" : ""
+    // header → first block 8 px as in the other cards; blocks after it 12 px apart (gapMd + gapXs)
 
     Skeleton { Layout.fillWidth: true; visible: !page.svc.disk && page.svc.diskResource.status !== "error"; lines: 4; rowHeight: Style.space(28) }
     ErrorState { Layout.fillWidth: true; visible: !page.svc.disk && page.svc.diskResource.status === "error"; banner: true; app: page.app; error: page.svc.diskResource.error; onRetry: page.svc.refreshDisk() }
 
-    // headline + one stacked bar for the whole toolchain
-    ColumnLayout {
+    // headline numbers
+    GridLayout {
+      id: diskHead
       Layout.fillWidth: true
       visible: !!page.svc.disk
-      spacing: Style.spacing.md
-      readonly property var d: page.svc.disk || { items: [], total: 0, reclaimable: 0, free: 0 }
-
-      // headline: wraps onto two lines in a narrow window instead of pushing the page wider
-      Flow {
-        id: diskHead
-        Layout.fillWidth: true
-        spacing: Style.spacing.lg
-        readonly property var d: parent.d
-        Row {
-          spacing: Style.spacing.lg
-          AppText { anchors.baseline: usedLbl.baseline; text: Model.formatBytes(diskHead.d.total); size: "heading"; strong: true }
-          AppText { id: usedLbl; text: "used by iOS tools"; tone: "dim"; topPadding: Style.spacing.sm }
-        }
-        AppText {
-          visible: diskHead.d.reclaimable > 0
-          topPadding: Style.spacing.sm
-          text: Model.formatBytes(diskHead.d.reclaimable) + " can be freed safely"
-          tone: "accent"
-        }
-        AppText { topPadding: Style.spacing.sm + Style.spacing.xxs; text: Model.formatBytes(diskHead.d.free) + " free on disk"; size: "small"; tone: "faint" }
+      columns: 3
+      columnSpacing: Theme.gridGap
+      rowSpacing: Theme.gridGap
+      readonly property var d: page.svc.disk || { total: 0, reclaimable: 0, free: 0 }
+      StatTile {
+        Layout.fillWidth: true; Layout.preferredWidth: 1
+        compact: true
+        label: "Used by iOS tools"; glyph: Model.Glyph.disk; tint: Theme.hueToolchain
+        value: Model.formatBytes(diskHead.d.total)
       }
+      StatTile {
+        Layout.fillWidth: true; Layout.preferredWidth: 1
+        compact: true
+        label: "Can be freed safely"; glyph: Model.Glyph.broom; tint: Theme.success
+        value: Model.formatBytes(diskHead.d.reclaimable)
+        valueColor: diskHead.d.reclaimable > 0 ? Theme.success : Commons.Color.foreground
+      }
+      StatTile {
+        Layout.fillWidth: true; Layout.preferredWidth: 1
+        compact: true
+        label: "Free on disk"; glyph: Model.Glyph.database; tint: Theme.dim
+        value: Model.formatBytes(diskHead.d.free)
+      }
+    }
+
+    // one stacked bar for the whole toolchain: pill segments 2 px apart, in the order of the rows below
+    ColumnLayout {
+      Layout.fillWidth: true
+      Layout.topMargin: Theme.gapXs
+      visible: !!page.svc.disk
+      spacing: Theme.gapMd
 
       Item {
         id: stack
         Layout.fillWidth: true
-        implicitHeight: Style.space(10)
-        readonly property var d: parent.d
-        Rectangle { anchors.fill: parent; radius: Style.cornerRadius > 0 ? height / 2 : 0; color: Util.alpha(Commons.Color.foreground, 0.06) }
+        implicitHeight: Style.space(8)
+        readonly property real total: page.diskRows.reduce(function(a, i) { return a + i.size }, 0)
+        readonly property real gap: Theme.gapXxs
+        // segment widths: proportional, at least 2 px, and the tiny ones' extra taken from the biggest, so the
+        // bar ends exactly on the card's right edge
+        readonly property var widths: {
+          var n = page.diskRows.length
+          if (!n || stack.total <= 0 || stack.width <= 0) return []
+          var avail = stack.width - stack.gap * (n - 1), minW = Style.space(2), extra = 0, big = 0
+          var w = page.diskRows.map(function(d, i) {
+            var x = avail * d.size / stack.total
+            if (x < minW) { extra += minW - x; x = minW }
+            if (d.size > page.diskRows[big].size) big = i
+            return x
+          })
+          w[big] = Math.max(minW, w[big] - extra)
+          return w
+        }
         Row {
           anchors.fill: parent
-          spacing: Style.space(1)
+          spacing: stack.gap
           Repeater {
             model: page.diskRows
             delegate: Rectangle {
               required property var modelData
+              required property int index
               height: stack.height
-              width: stack.d.total > 0 ? Math.max(Style.space(2), (stack.width - page.diskRows.length) * modelData.size / stack.d.total) : 0
-              color: modelData.cleanable && modelData.safe ? Commons.Color.accent
-                   : modelData.cleanable ? Theme.warn
-                   : Util.alpha(Commons.Color.foreground, 0.32)
+              width: stack.widths.length > index ? stack.widths[index] : 0
+              radius: Math.min(height, width) / 2
+              color: page.diskColor(modelData)
               opacity: segHover.hovered ? 1 : 0.85
+              Behavior on opacity { NumberAnimation { duration: Theme.durHover } }
               HoverHandler { id: segHover }
               PanelToolTip { visible: segHover.hovered; text: modelData.name + " · " + Model.formatBytes(modelData.size) }
             }
@@ -234,160 +297,210 @@ PageFrame {
 
       Flow {
         Layout.fillWidth: true
-        spacing: Style.spacing.xxl
+        spacing: Theme.gapXl
         Repeater {
           model: [
-            { c: Util.alpha(Commons.Color.foreground, 0.32), t: "In use" },
-            { c: Commons.Color.accent, t: "Safe to clean" },
-            { c: Theme.warn, t: "Clean with care" }
+            { c: Theme.success, t: "Safe to clean" },
+            { c: Theme.warn, t: "Clean with care" },
+            { c: Theme.faint, t: "In use" }
           ]
-          delegate: RowLayout {
+          delegate: Row {
             required property var modelData
-            spacing: Style.spacing.sm
-            Rectangle { implicitWidth: Style.space(8); implicitHeight: implicitWidth; radius: Style.cornerRadius > 0 ? width / 2 : 0; color: modelData.c }
-            AppText { text: modelData.t; size: "small"; tone: "dim" }
+            spacing: Theme.iconGap
+            Rectangle {
+              anchors.verticalCenter: parent.verticalCenter
+              width: Style.space(7); height: width; radius: width / 2
+              color: modelData.c
+              border.width: Style.normalBorderWidth
+              border.color: Util.alpha(Commons.Color.foreground, 0.12)
+            }
+            AppText { anchors.verticalCenter: parent.verticalCenter; text: modelData.t; size: "small"; tone: "dim" }
           }
         }
       }
     }
 
-    // one row per piece
+    // the pieces, grouped: what can be cleaned, then what's in use
+    DiskGroup { title: "Can be cleaned"; rows: page.cleanRows; offset: 0 }
+    DiskGroup { title: "In use"; rows: page.usedRows; offset: page.cleanRows.length }
+  }
+
+  // ------------------------------------------------------------ danger zone
+  Card {
+    id: dangerZone
+    Layout.fillWidth: true
+    title: "Remove the toolchain"
+    glyph: Model.Glyph.trash
+    glyphBadge: true
+    glyphColor: Commons.Color.urgent
+    prominent: true
+    accent: Commons.Color.urgent
+    contentSpacing: 0
+    actions: [
+      ActionButton {
+        text: "Remove everything"
+        glyph: Model.Glyph.trash
+        kind: "danger"
+        compact: true
+        busy: page.svc.busyItem === "remove-all"
+        enabled: !page.svc.busy || page.svc.busyItem === "remove-all"
+        onClicked: page.app.confirm({
+          title: "Remove the whole iOS toolchain?",
+          message: "Swift, xtool, the iOS SDK and their caches are deleted, and you'll be asked for your password once to uninstall Swift."
+                   + (page.removeAuth ? " You'll also be signed out of your Apple Account." : " You stay signed in to your Apple Account.")
+                   + "\n\nYour projects and iPhone pairing are kept.",
+          confirmText: "Remove everything",
+          destructive: true,
+          glyph: Model.Glyph.trash,
+          onConfirm: function() { page.svc.removeAll(page.removeAuth) }
+        })
+      }
+    ]
+
+    AppText {
+      Layout.fillWidth: true
+      Layout.topMargin: Theme.gapMd
+      text: "Uninstalls Swift, xtool, the iOS SDK and all caches (about " + (page.svc.disk ? Model.formatBytes(page.svc.disk.total - (page.diskRows.filter(function(i) { return i.id === "project-builds" || i.id === "xip" }).reduce(function(a, i) { return a + i.size }, 0))) : "20 GB") + "). Your projects, your Xcode download and your iPhone pairing stay. You can set everything up again from Setup."
+      size: "small"; tone: "dim"; wrapMode: Text.Wrap; lineHeight: 1.2
+    }
+
+    SettingRow {
+      separator: false
+      title: "Also sign out of Apple"
+      description: "Deletes the saved Apple Account sign-in. Signing in again needs your password and a 2-factor code."
+      AppSwitch { checked: page.removeAuth; onToggled: page.removeAuth = !page.removeAuth }
+    }
+
+    ProgressTrack {
+      Layout.fillWidth: true
+      Layout.topMargin: Theme.gapLg
+      visible: page.svc.busyItem === "remove-all"
+      value: page.svc.busyFraction >= 0 ? page.svc.busyFraction : 0
+      indeterminate: page.svc.busyFraction < 0
+      label: page.svc.busyDetail
+    }
+  }
+
+  // A labelled group of disk rows inside the Disk usage card: a quiet label with a count pill, then the rows.
+  component DiskGroup: ColumnLayout {
+    id: grp
+    property string title: ""
+    property var rows: []
+    property int offset: 0
+    Layout.fillWidth: true
+    Layout.topMargin: Theme.gapXs
+    visible: rows.length > 0
+    spacing: Theme.gapXs
+
+    RowLayout {
+      Layout.fillWidth: true
+      spacing: Theme.gapSm
+      AppText { text: grp.title; strong: true }
+      Badge { text: String(grp.rows.length); quiet: true }
+      Item { Layout.fillWidth: true }
+    }
     Repeater {
-      model: page.diskRows
-      delegate: BorderSurface {
-        id: drow
+      model: grp.rows
+      delegate: DiskRow {
         required property var modelData
         required property int index
-        readonly property int flat: page.svc.items.length + index
-        readonly property bool hot: page.cursor === flat
-        readonly property bool running: page.svc.busyItem === modelData.id
-        readonly property real maxSize: page.diskRows.length ? page.diskRows[0].size : 1
-        Layout.fillWidth: true
-        radius: Style.cornerRadius
-        color: hot ? Theme.surfaceRaised : Theme.surface
-        borderSpec: Border.flat(hot ? Util.alpha(Commons.Color.foreground, 0.22) : Theme.hairline, Style.normalBorderWidth)
-        implicitHeight: dcol.implicitHeight + Style.spacing.xl * 2
-        HoverHandler { onHoveredChanged: if (hovered) page.cursor = drow.flat }
-
-        ColumnLayout {
-          id: dcol
-          anchors.fill: parent
-          anchors.margins: Style.spacing.xl
-          anchors.leftMargin: Style.spacing.xxl
-          anchors.rightMargin: Style.spacing.xxl
-          spacing: Style.spacing.md
-
-          RowLayout {
-            Layout.fillWidth: true
-            spacing: Style.spacing.lg
-            AppText { text: drow.modelData.name; strong: true; elide: Text.ElideRight; Layout.fillWidth: true }
-            AppText { text: Model.formatBytes(drow.modelData.size); strong: true; tone: drow.modelData.cleanable && drow.modelData.safe ? "accent" : "primary" }
-            ActionButton {
-              visible: drow.modelData.cleanable
-              compact: true
-              text: "Clean"
-              glyph: Model.Glyph.broom
-              kind: "secondary"
-              busy: drow.running
-              enabled: !page.svc.busy || drow.running
-              onClicked: page.askClean(drow.modelData)
-            }
-          }
-          // share of the biggest piece
-          Rectangle {
-            Layout.fillWidth: true
-            implicitHeight: Style.space(3)
-            radius: Style.cornerRadius > 0 ? height / 2 : 0
-            color: Util.alpha(Commons.Color.foreground, 0.06)
-            Rectangle {
-              width: parent.width * Math.min(1, drow.modelData.size / Math.max(1, drow.maxSize))
-              height: parent.height; radius: parent.radius
-              color: drow.modelData.cleanable && drow.modelData.safe ? Commons.Color.accent : drow.modelData.cleanable ? Theme.warn : Util.alpha(Commons.Color.foreground, 0.32)
-              Behavior on width { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
-            }
-          }
-          AppText { Layout.fillWidth: true; text: drow.modelData.note; size: "small"; tone: "dim"; wrapMode: Text.Wrap }
-          AppText {
-            Layout.fillWidth: true
-            visible: drow.hot && drow.modelData.paths.length > 0
-            text: drow.modelData.paths.map(function(p) { return p.path }).join("\n")
-            size: "caption"; tone: "faint"; wrapMode: Text.WrapAnywhere
-          }
-          ProgressTrack {
-            Layout.fillWidth: true
-            visible: drow.running
-            value: page.svc.busyFraction >= 0 ? page.svc.busyFraction : 0
-            indeterminate: page.svc.busyFraction < 0
-            label: page.svc.busyDetail
-          }
-        }
+        item: modelData
+        flat: page.svc.items.length + grp.offset + index
       }
     }
   }
 
-  // ------------------------------------------------------------ danger zone
-  BorderSurface {
-    id: dangerZone
+  // One piece of the toolchain on disk, in ListRow's anatomy: badge, 12 px, name, note, then a 3 px share bar (of the
+  // biggest piece) 6 px below them, then the size and Clean on the right, 8 px apart. Its content sits on the card's edges
+  // (the cursor wash bleeds into the padding, as ListRow's), and the sizes line up in one column.
+  component DiskRow: Rectangle {
+    id: drow
+    property var item: ({})
+    property int flat: 0
+    readonly property bool hot: page.cursor === flat
+    readonly property bool running: page.svc.busyItem === item.id
+    readonly property color tint: page.diskColor(item)
     Layout.fillWidth: true
-    Layout.topMargin: Style.spacing.xxl
-    radius: Style.cornerRadius
-    color: Util.alpha(Commons.Color.urgent, 0.04)
-    borderSpec: Border.flat(Util.alpha(Commons.Color.urgent, 0.35), Style.normalBorderWidth)
-    implicitHeight: dz.implicitHeight + Style.spacing.panelPadding * 2
+    // bleed, as ListRow's `bleed`: the wash reaches rowPadX into the card padding on both sides and the
+    // content sits on the card's edges
+    Layout.leftMargin: -Theme.rowPadX
+    Layout.rightMargin: -Theme.rowPadX
+    implicitHeight: Math.max(Theme.rowHeight, dcol.implicitHeight + Theme.gapMd * 2)
+    radius: Theme.radiusSmall
+    color: hot ? Theme.hoverWash : "transparent"
+    Behavior on color { ColorAnimation { duration: Theme.durHover } }
+    HoverHandler { onHoveredChanged: if (hovered) page.cursor = drow.flat }
 
-    ColumnLayout {
-      id: dz
-      anchors.fill: parent
-      anchors.margins: Style.spacing.panelPadding
-      spacing: Style.spacing.lg
+    RowLayout {
+      id: dcol
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.verticalCenter: parent.verticalCenter
+      anchors.leftMargin: Theme.rowPadX
+      anchors.rightMargin: Theme.rowPadX
+      spacing: Theme.gapLg
 
-      RowLayout {
+      IconBadge {
+        Layout.alignment: Qt.AlignVCenter
+        glyph: page.diskGlyph(drow.item)
+        tint: drow.item.cleanable ? drow.tint : Commons.Color.foreground
+        fillAlpha: drow.item.cleanable ? 0.15 : 0.07
+        glyphColor: drow.item.cleanable ? drow.tint : (drow.hot ? Commons.Color.foreground : Theme.dim)
+      }
+      ColumnLayout {
         Layout.fillWidth: true
-        spacing: Style.spacing.huge
-        ColumnLayout {
+        Layout.alignment: Qt.AlignVCenter
+        spacing: Theme.gapXxs       // title → note as in ListRow
+        AppText { Layout.fillWidth: true; text: drow.item.name || ""; strong: true; elide: Text.ElideRight }
+        AppText { Layout.fillWidth: true; text: drow.item.note || ""; size: "small"; tone: "dim"; wrapMode: Text.Wrap; visible: text !== "" }
+        // the share bar under the text, 6 px below it
+        Rectangle {
           Layout.fillWidth: true
-          spacing: Style.spacing.xs
-          AppText { text: "Remove everything"; size: "title"; strong: true }
-          AppText {
-            Layout.fillWidth: true
-            text: "Uninstalls Swift, xtool, the iOS SDK and all caches (about " + (page.svc.disk ? Model.formatBytes(page.svc.disk.total - (page.diskRows.filter(function(i) { return i.id === "project-builds" || i.id === "xip" }).reduce(function(a, i) { return a + i.size }, 0))) : "20 GB") + "). Your projects, your Xcode download and your iPhone pairing stay. You can set everything up again from Setup."
-            tone: "dim"; wrapMode: Text.Wrap; lineHeight: 1.2
+          Layout.topMargin: Theme.gapSm - Theme.gapXxs
+          implicitHeight: Style.space(3)
+          radius: height / 2
+          color: Theme.track
+          Rectangle {
+            width: parent.width * Math.min(1, (drow.item.size || 0) / Math.max(1, page.diskMax))
+            height: parent.height; radius: parent.radius
+            color: drow.item.cleanable ? drow.tint : Util.alpha(Commons.Color.foreground, 0.32)
+            Behavior on width { NumberAnimation { duration: Theme.dur(260); easing.type: Easing.Bezier; easing.bezierCurve: Theme.ease } }
           }
         }
-        ActionButton {
-          Layout.alignment: Qt.AlignTop
-          text: "Remove everything"
-          glyph: Model.Glyph.trash
-          kind: "danger"
-          busy: page.svc.busyItem === "remove-all"
-          enabled: !page.svc.busy || page.svc.busyItem === "remove-all"
-          onClicked: page.app.confirm({
-            title: "Remove the whole iOS toolchain?",
-            message: "Swift, xtool, the iOS SDK and their caches are deleted, and you'll be asked for your password once to uninstall Swift."
-                     + (page.removeAuth ? " You'll also be signed out of your Apple Account." : " You stay signed in to your Apple Account.")
-                     + "\n\nYour projects and iPhone pairing are kept.",
-            confirmText: "Remove everything",
-            destructive: true,
-            glyph: Model.Glyph.trash,
-            onConfirm: function() { page.svc.removeAll(page.removeAuth) }
-          })
+        AppText {
+          Layout.fillWidth: true
+          visible: drow.hot && (drow.item.paths || []).length > 0
+          text: (drow.item.paths || []).map(function(p) { return p.path }).join("\n")
+          size: "caption"; tone: "faint"; wrapMode: Text.WrapAnywhere
+        }
+        ProgressTrack {
+          Layout.fillWidth: true
+          visible: drow.running
+          value: page.svc.busyFraction >= 0 ? page.svc.busyFraction : 0
+          indeterminate: page.svc.busyFraction < 0
+          label: page.svc.busyDetail
         }
       }
-
-      Toggle {
-        Layout.fillWidth: true
-        label: "Also sign out of Apple"
-        description: "Deletes the saved Apple Account sign-in. Signing in again needs your password and a 2-factor code."
-        checked: page.removeAuth
-        onClicked: page.removeAuth = !page.removeAuth
+      // the size column: one width for every row, so the numbers line up
+      AppText {
+        Layout.alignment: Qt.AlignVCenter
+        Layout.preferredWidth: Style.space(64)
+        horizontalAlignment: Text.AlignRight
+        text: Model.formatBytes(drow.item.size || 0)
+        strong: true
+        tone: drow.item.cleanable && drow.item.safe ? "ok" : "primary"
       }
-
-      ProgressTrack {
-        Layout.fillWidth: true
-        visible: page.svc.busyItem === "remove-all"
-        value: page.svc.busyFraction >= 0 ? page.svc.busyFraction : 0
-        indeterminate: page.svc.busyFraction < 0
-        label: page.svc.busyDetail
+      // rows that can't be cleaned keep the button's room (invisible), so the size column lines up across groups
+      ActionButton {
+        Layout.alignment: Qt.AlignVCenter
+        opacity: drow.item.cleanable ? 1 : 0
+        enabled: !!drow.item.cleanable && (!page.svc.busy || drow.running)
+        compact: true
+        text: "Clean"
+        glyph: Model.Glyph.broom
+        kind: "secondary"
+        busy: drow.running
+        onClicked: page.askClean(drow.item)
       }
     }
   }

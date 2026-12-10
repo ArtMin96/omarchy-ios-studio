@@ -86,8 +86,8 @@ Item {
     anchors.centerIn: parent
     rotation: root.rotationSteps * 90
     opacity: root.dimmed ? 0.55 : 1
-    Behavior on rotation { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
-    Behavior on opacity { NumberAnimation { duration: 200 } }
+    Behavior on rotation { NumberAnimation { duration: Theme.dur(260); easing.type: Easing.OutCubic } }
+    Behavior on opacity { NumberAnimation { duration: Theme.durEnter } }
 
     // soft contact shadow
     Rectangle {
@@ -110,7 +110,7 @@ Item {
       color: Theme.isDark ? Qt.darker(Commons.Color.background, 1.35) : Qt.darker(Commons.Color.background, 1.08)
       border.width: Math.max(1, root._bezel * 0.35)
       border.color: Util.alpha(Commons.Color.foreground, hover.hovered && root.clickable ? 0.45 : 0.28)
-      Behavior on border.color { ColorAnimation { duration: 140 } }
+      Behavior on border.color { ColorAnimation { duration: Theme.durHover } }
     }
 
     // side buttons
@@ -206,7 +206,7 @@ Item {
       Column {
         anchors.centerIn: parent
         width: parent.width * 0.8
-        spacing: Style.spacing.md
+        spacing: Theme.gapMd
         visible: !root.hasImage
         rotation: -body.rotation
         Icon {
@@ -242,22 +242,22 @@ Item {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         anchors.margins: parent.width * 0.06
-        width: liveRow.implicitWidth + Style.spacing.lg
-        height: liveRow.implicitHeight + Style.spacing.xs
+        width: liveRow.implicitWidth + Theme.gapLg
+        height: liveRow.implicitHeight + Theme.gapXs
         radius: height / 2
         color: Util.alpha("#000000", 0.55)
         rotation: -body.rotation
         Row {
           id: liveRow
           anchors.centerIn: parent
-          spacing: Style.spacing.sm
+          spacing: Theme.gapSm
           Rectangle {
-            width: Style.spacing.md; height: width; radius: width / 2
+            width: Theme.gapMd; height: width; radius: width / 2
             anchors.verticalCenter: parent.verticalCenter
             color: Commons.Color.urgent
-            SequentialAnimation on opacity { running: root.live; loops: Animation.Infinite
-              NumberAnimation { to: 0.35; duration: 700; easing.type: Easing.InOutSine }
-              NumberAnimation { to: 1; duration: 700; easing.type: Easing.InOutSine } }
+            SequentialAnimation on opacity { running: root.live && Theme.dur(700) > 0; loops: Animation.Infinite
+              NumberAnimation { to: 0.35; duration: Theme.dur(700); easing.type: Easing.InOutSine }
+              NumberAnimation { to: 1; duration: Theme.dur(700); easing.type: Easing.InOutSine } }
           }
           Text { text: root.liveLabel; color: "#ffffff"; font.family: Style.font.family; font.pixelSize: Style.font.caption; font.bold: true }
         }

@@ -20,16 +20,18 @@ ColumnLayout {
   function has(x) { return !(x === undefined || x === null || x === "") }
   function copied(val) { root.app.toast("Copied " + (val.length > 40 ? val.substring(0, 40) + "…" : val)) }
 
-  // groups sit apart like the page's own sections; a header sits close to its list
-  spacing: Style.spacing.huge
+  // one card per group, a page gap apart, each header on the card's inner edge
+  spacing: Theme.pageGap
 
-  ColumnLayout {
+  Card {
     Layout.fillWidth: true
-    spacing: Style.spacing.lg
-    SectionHeader { Layout.fillWidth: true; text: "Device" }
+    title: "Device"
+    glyph: Model.Glyph.phone
+    glyphBadge: true
+    glyphColor: Theme.hueDevice
     KeyValueList {
       Layout.fillWidth: true
-      labelWidth: Style.space(170)
+      labelWidth: Style.space(180)
       onCopied: function(val) { root.copied(val) }
       rows: [
         { label: "Name", value: root.v(root.d.name || root.dev.name), copy: root.has(root.d.name || root.dev.name) },
@@ -43,13 +45,15 @@ ColumnLayout {
     }
   }
 
-  ColumnLayout {
+  Card {
     Layout.fillWidth: true
-    spacing: Style.spacing.lg
-    SectionHeader { Layout.fillWidth: true; text: "Connection" }
+    title: "Connection"
+    glyph: Model.Glyph.wifi
+    glyphBadge: true
+    glyphColor: Theme.hueDevice
     KeyValueList {
       Layout.fillWidth: true
-      labelWidth: Style.space(170)
+      labelWidth: Style.space(180)
       onCopied: function(val) { root.copied(val) }
       rows: [
         { label: "Connected", value: root.svc.connected ? (root.dev.transport === "usb" ? "USB cable" : "Wi-Fi") : (root.svc.connection.message || "No"), level: root.svc.connected ? "ok" : "warn" },
@@ -63,13 +67,15 @@ ColumnLayout {
     }
   }
 
-  ColumnLayout {
+  Card {
     Layout.fillWidth: true
-    spacing: Style.spacing.lg
-    SectionHeader { Layout.fillWidth: true; text: "Health" }
+    title: "Health"
+    glyph: Model.Glyph.battery
+    glyphBadge: true
+    glyphColor: Theme.hueDevice
     KeyValueList {
       Layout.fillWidth: true
-      labelWidth: Style.space(170)
+      labelWidth: Style.space(180)
       onCopied: function(val) { root.copied(val) }
       rows: [
         { label: "Battery", value: root.b.level !== undefined ? root.b.level + "%" + (root.b.charging ? ", charging" : (root.b.external ? ", plugged in" : "")) : "—" },

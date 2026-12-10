@@ -21,7 +21,7 @@ Card {
   title: "Code editor"
   subtitle: "Open projects in your editor, with Swift completion and errors as you type."
   glyph: Model.Glyph.code
-  contentSpacing: 0
+  contentSpacing: 0      // SettingRow / EditorSetupRow carry their own gaps; the rest set theirs below
   actions: [
     IconButton { glyph: Model.Glyph.help; tooltip: "How it works, and setting up an editor by hand"; onClicked: root.openDocs("") },
     IconButton { glyph: Model.Glyph.refresh; tooltip: "Check again"; busy: !!root.svc && root.svc.editorInfoLoading; onClicked: root.svc.loadEditors() }
@@ -106,7 +106,7 @@ Card {
     separator: false
     title: "Your editor"
     description: "Opens your projects and the file and line of an error. With VS Code, projects also get its project settings."
-    Dropdown {
+    AppSelect {
       id: preferred
       showLabel: false
       width: Style.space(240)
@@ -135,12 +135,12 @@ Card {
       }
     }
   }
+  // the custom command, right under the picker and as wide (the row's bottom margin is the gap above it)
   RowLayout {
     Layout.fillWidth: true
-    Layout.bottomMargin: Style.spacing.xl
     visible: root.customOpen || preferred.value === "custom"
     Item { Layout.fillWidth: true }
-    TextField {
+    AppTextField {
       id: customField
       Layout.preferredWidth: Style.space(240)
       text: root.app.settings.editorCommand || ""
@@ -152,14 +152,14 @@ Card {
   // ---------------------------------------------------------------- Swift completion
   SectionHeader {
     Layout.fillWidth: true
-    Layout.topMargin: Style.spacing.lg
-    Layout.bottomMargin: Style.spacing.sm
+    Layout.topMargin: Theme.gapXl
     text: "Swift completion"
     detail: root.lspPath !== "" ? "SourceKit-LSP · " + root.shortPath(root.lspPath) : ""
   }
 
   ErrorState {
     Layout.fillWidth: true
+    Layout.topMargin: Theme.gapMd
     visible: !!root.svc.editorInfoError && !root.info
     banner: true
     app: root.app
@@ -169,13 +169,14 @@ Card {
   Skeleton {
     Layout.fillWidth: true
     visible: !root.info && !root.svc.editorInfoError
+    Layout.topMargin: Theme.gapMd
     lines: 2
-    rowHeight: Style.space(44)
-    gap: Style.spacing.sm
+    rowHeight: Theme.rowHeight
+    gap: Theme.gapXs
   }
   AppText {
     Layout.fillWidth: true
-    Layout.bottomMargin: Style.spacing.md
+    Layout.topMargin: Theme.gapMd
     visible: !!root.info && root.lspPath === ""
     text: "SourceKit-LSP wasn't found. It comes with the Swift toolchain: install that on the Setup page first."
     size: "small"; tone: "warn"; wrapMode: Text.Wrap
@@ -204,12 +205,12 @@ Card {
   // Not installed: one quiet line, the glyph and text lined up with the rows above.
   RowLayout {
     Layout.fillWidth: true
-    Layout.topMargin: Style.spacing.lg
+    Layout.topMargin: root.installed.length ? 0 : Theme.gapMd
     visible: !!root.info && root.missing.length > 0
-    spacing: Style.spacing.xxl
+    spacing: Theme.gapLg
     Item {
       Layout.alignment: Qt.AlignTop
-      Layout.preferredWidth: Style.space(32)
+      Layout.preferredWidth: Theme.badgeSize
       Layout.preferredHeight: missingText.implicitHeight
       Icon { anchors.centerIn: parent; glyph: Model.Glyph.fileCode; size: Style.font.icon; color: Theme.faint }
     }

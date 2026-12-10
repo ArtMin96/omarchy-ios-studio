@@ -42,7 +42,7 @@ ColumnLayout {
   readonly property var cond: svc.condition
   readonly property int remaining: cond ? Math.max(0, Math.round((cond.expiresAt || 0) - now)) : 0
 
-  spacing: Style.spacing.huge
+  spacing: Theme.pageGap
 
   function groupGlyph(kind) {
     return kind === "thermal" ? Model.Glyph.thermometer : kind === "gpu" ? Model.Glyph.chip : Model.Glyph.speed
@@ -91,75 +91,45 @@ ColumnLayout {
     }
   }
 
-  // ---------------------------------------------------------------- active banner
-  Rectangle {
+  // ---------------------------------------------------------------- active condition
+  Card {
     Layout.fillWidth: true
     visible: root.svc.conditionActive
-    radius: Style.cornerRadius
-    color: Theme.levelFill("warn")
-    border.color: Theme.levelColor("warn")
-    border.width: Style.normalBorderWidth
-    implicitHeight: banner.implicitHeight + Style.spacing.xl * 2
-
-    ColumnLayout {
-      id: banner
-      anchors.fill: parent
-      anchors.margins: Style.spacing.xl
-      spacing: Style.spacing.lg
-      RowLayout {
-        Layout.fillWidth: true
-        spacing: Style.spacing.xl
-        Icon { glyph: root.cond ? root.groupGlyph(root.cond.kind) : Model.Glyph.speed; size: Style.font.display; color: Theme.levelColor("warn") }
-        ColumnLayout {
-          Layout.fillWidth: true
-          spacing: Style.spacing.xxs
-          AppText {
-            Layout.fillWidth: true
-            text: root.cond ? "Simulating " + root.cond.name : ""
-            size: "heading"; strong: true; elide: Text.ElideRight
-          }
-          AppText {
-            Layout.fillWidth: true
-            wrapMode: Text.Wrap; tone: "dim"
-            text: root.cond ? (root.cond.groupName + (root.cond.summary ? " · " + root.cond.summary : "")
-                               + ". The whole iPhone is affected.") : ""
-          }
-        }
-        ColumnLayout {
-          spacing: Style.spacing.xxs
-          Layout.alignment: Qt.AlignVCenter
-          AppText { Layout.alignment: Qt.AlignRight; text: Model.clock(root.remaining); size: "title"; strong: true }
-          AppText { Layout.alignment: Qt.AlignRight; text: "until it resets"; size: "caption"; tone: "dim" }
-        }
-        ActionButton {
-          text: "Reset now"; glyph: Model.Glyph.close; kind: "primary"
-          busy: root.clearing
-          onClicked: root.reset()
-        }
+    prominent: true
+    accent: Theme.warn
+    glyphBadge: true
+    glyph: root.cond ? root.groupGlyph(root.cond.kind) : Model.Glyph.speed
+    glyphColor: Theme.warn
+    title: root.cond ? "Simulating " + root.cond.name : ""
+    subtitle: root.cond ? (root.cond.groupName + (root.cond.summary ? " · " + root.cond.summary : "")
+                           + ". The whole iPhone is affected.") : ""
+    actions: [
+      ActionButton {
+        text: "Reset now"; glyph: Model.Glyph.close; kind: "primary"
+        busy: root.clearing
+        onClicked: root.reset()
       }
-      ProgressTrack {
-        Layout.fillWidth: true
-        level: "warn"
-        value: root.cond && root.cond.timeoutS ? root.remaining / root.cond.timeoutS : 0
-        thickness: Style.space(3)
-      }
+    ]
+    ProgressTrack {
+      Layout.fillWidth: true
+      level: "warn"
+      value: root.cond && root.cond.timeoutS ? root.remaining / root.cond.timeoutS : 0
+      label: "Switches itself off"
+      trailing: Model.clock(root.remaining) + " left"
     }
   }
 
   // ---------------------------------------------------------------- picker
-  ColumnLayout {
+  Card {
     Layout.fillWidth: true
-    spacing: Style.spacing.md
-
-    AppText { text: "Test how your app copes"; size: "heading"; strong: true }
-    AppText {
-      Layout.fillWidth: true
-      wrapMode: Text.Wrap; tone: "dim"
-      text: "Make the iPhone act as if it's on a slow network, running hot or with a slow GPU. Pick one below; only one is on at a time, and it always switches itself off."
-    }
+    title: "Test how your app copes"
+    subtitle: "Make the iPhone act as if it's on a slow network, running hot or with a slow GPU. Pick one below; only one is on at a time, and it always switches itself off."
+    glyph: Model.Glyph.speed
+    glyphBadge: true
+    glyphColor: Theme.hueDevice
+    contentSpacing: Theme.gapLg
     RowLayout {
-      Layout.topMargin: Style.spacing.huge - parent.spacing   // a control row sits a section gap below the text
-      spacing: Style.spacing.lg
+      spacing: Theme.buttonGap
       AppText { text: "Switch off after"; tone: "dim"; size: "small" }
       ButtonGroupLite {
         options: [{ value: "1", label: "1 min" }, { value: "5", label: "5 min" }, { value: "10", label: "10 min" }, { value: "30", label: "30 min" }]
@@ -167,14 +137,14 @@ ColumnLayout {
         onPicked: function(v) { root.minutes = Number(v) }
       }
     }
-  }
-
-  QuietNote {
-    Layout.fillWidth: true
-    visible: root.wifi && conditions.status === "ready"
-    glyph: Model.Glyph.wifi; level: "warn"
-    title: "Your iPhone is connected over Wi-Fi"
-    text: "Network conditions also slow down this computer's connection to the phone, and the two that cut the network off are only available over a USB cable. Heat and GPU states are fine either way."
+    QuietNote {
+      Layout.fillWidth: true
+      bleed: true
+      visible: root.wifi && conditions.status === "ready"
+      glyph: Model.Glyph.wifi; level: "warn"
+      title: "Your iPhone is connected over Wi-Fi"
+      text: "Network conditions also slow down this computer's connection to the phone, and the two that cut the network off are only available over a USB cable. Heat and GPU states are fine either way."
+    }
   }
 
   StateView {
@@ -186,17 +156,21 @@ ColumnLayout {
     emptyGlyph: Model.Glyph.speed
     emptyTitle: "No conditions offered"
     emptyText: "This iPhone doesn't offer any conditions to simulate."
-    skeletonLines: 6; skeletonRowHeight: Style.space(44)
-    contentSpacing: Style.spacing.huge
+    skeletonLines: 6; skeletonRowHeight: Theme.rowHeight
+    contentSpacing: Theme.pageGap
 
     Repeater {
       model: root.groups
-      delegate: ColumnLayout {
+      delegate: Card {
         id: grp
         required property var modelData
         Layout.fillWidth: true
-        spacing: Style.spacing.xs
-        SectionHeader { Layout.fillWidth: true; text: grp.modelData.name; detail: String(grp.modelData.profiles.length) }
+        title: grp.modelData.name
+        glyph: root.groupGlyph(grp.modelData.kind)
+        glyphBadge: true
+        glyphColor: Theme.hueDevice
+        badge: grp.modelData.profiles.length
+        contentSpacing: Theme.gapXxs
         Repeater {
           model: grp.modelData.profiles
           delegate: ListRow {
@@ -204,8 +178,10 @@ ColumnLayout {
             required property var modelData
             property bool hov: false
             Layout.fillWidth: true
+            bleed: true
             opacity: modelData.allowed ? 1 : 0.55
             glyph: root.groupGlyph(grp.modelData.kind)
+            glyphBadge: true
             glyphColor: current ? Commons.Color.accent : Theme.dim
             title: modelData.name
             subtitle: modelData.summary || ""
@@ -220,11 +196,11 @@ ColumnLayout {
                 text: "USB only"
               },
               StatusPill {
-                visible: root.svc.conditionActive && root.cond.profile === row.modelData.id
-                level: "warn"; text: "Active"
+                visible: root.svc.conditionActive && !!root.cond && root.cond.profile === row.modelData.id
+                level: "warn"; text: "Active"; dot: true
               },
               ActionButton {
-                visible: row.current && !(root.svc.conditionActive && root.cond.profile === row.modelData.id)
+                visible: row.current && !(root.svc.conditionActive && !!root.cond && root.cond.profile === row.modelData.id)
                 text: root.svc.conditionActive ? "Switch to this" : "Apply"
                 glyph: Model.Glyph.play; kind: "primary"; compact: true
                 enabled: root.svc.connected && !root.applying
@@ -242,7 +218,6 @@ ColumnLayout {
   // ---------------------------------------------------------------- capture
   DeviceCaptureView {
     Layout.fillWidth: true
-    Layout.topMargin: Style.spacing.huge
     app: root.app
     active: root.active && visible
   }

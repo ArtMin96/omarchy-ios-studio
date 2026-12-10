@@ -144,7 +144,7 @@ Item {
     width: root.width
     height: root.height
     x: root.opened ? 0 : root.width
-    Behavior on x { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+    Behavior on x { NumberAnimation { duration: Theme.durSlide; easing.type: Easing.OutCubic } }
     color: Commons.Color.background
 
     Rectangle { anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom; width: Style.normalBorderWidth; color: Theme.hairline }
@@ -166,27 +166,37 @@ Item {
 
     ColumnLayout {
       anchors.fill: parent
-      anchors.margins: Style.spacing.huge
-      spacing: Style.spacing.xxl
+      anchors.margins: Theme.gapXxl
+      spacing: Theme.gapLg
 
       // ---------------------------------------------------------- header
       RowLayout {
         Layout.fillWidth: true
-        spacing: Style.spacing.xxl
+        spacing: Theme.gapLg
+        // The rows' glyph column (Theme.badgeSize, the ink on its left edge), so the headline starts on the
+        // text edge of the steps and problems below.
         Item {
-          Layout.preferredWidth: Style.font.display
+          Layout.preferredWidth: Theme.badgeSize
           Layout.preferredHeight: Style.font.display
           Layout.alignment: Qt.AlignTop
-          Spinner { anchors.fill: parent; visible: root.lintView ? !!(root.styleEntry && root.styleEntry.state === "loading") : !!root.b.active; running: visible }
+          Spinner { width: Style.font.display; height: Style.font.display; visible: root.lintView ? !!(root.styleEntry && root.styleEntry.state === "loading") : !!root.b.active; running: visible }
+          TextMetrics { id: lintInk; font: lintIcon.font; text: lintIcon.glyph }
+          TextMetrics { id: resultInk; font: resultIcon.font; text: resultIcon.glyph }
           Icon {
-            anchors.centerIn: parent
+            id: lintIcon
+            x: -Math.round(lintInk.tightBoundingRect.x)
+            horizontalAlignment: Text.AlignLeft
+            anchors.verticalCenter: parent.verticalCenter
             visible: root.lintView && !(root.styleEntry && root.styleEntry.state === "loading")
             size: Style.font.display
             glyph: Model.Glyph.lint
             color: root.styleEntry && root.styleEntry.state === "error" ? Theme.error : (root.styleResult && root.styleTotal === 0 ? Theme.success : Theme.dim)
           }
           Icon {
-            anchors.centerIn: parent
+            id: resultIcon
+            x: -Math.round(resultInk.tightBoundingRect.x)
+            horizontalAlignment: Text.AlignLeft
+            anchors.verticalCenter: parent.verticalCenter
             visible: !root.lintView && !root.b.active
             size: Style.font.display
             glyph: !root.result ? Model.Glyph.hammer : root.result.ok ? Model.Glyph.checkCircle : (root.result.error && root.result.error.code === "cancelled" ? Model.Glyph.stop : Model.Glyph.error)
@@ -195,7 +205,7 @@ Item {
         }
         ColumnLayout {
           Layout.fillWidth: true
-          spacing: Style.spacing.xs
+          spacing: Theme.gapXs
           AppText { Layout.fillWidth: true; text: root.headline(); size: "heading"; strong: true; elide: Text.ElideRight }
           AppText {
             id: subtitle
@@ -245,16 +255,16 @@ Item {
       Rectangle {
         Layout.fillWidth: true
         visible: !!(root.result && root.result.ok) && !root.lintView
-        radius: Style.cornerRadius
+        radius: Theme.radius
         color: Theme.levelFill(root.result && root.result.data && root.result.data.launchError ? "warn" : "ok")
         border.width: Style.normalBorderWidth
         border.color: Util.alpha(root.result && root.result.data && root.result.data.launchError ? Theme.warn : Theme.success, 0.45)
-        implicitHeight: okRow.implicitHeight + Style.spacing.xl * 2
+        implicitHeight: okRow.implicitHeight + Theme.gapLg * 2
         RowLayout {
           id: okRow
           anchors.fill: parent
-          anchors.margins: Style.spacing.xl
-          spacing: Style.spacing.xl
+          anchors.margins: Theme.gapLg
+          spacing: Theme.gapLg
           AppText {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
@@ -282,7 +292,7 @@ Item {
         Layout.fillWidth: true
         visible: !!(root.result && !root.result.ok && root.result.error && root.result.error.code !== "cancelled") && !root.lintView
         app: root.app
-        banner: true
+        banner: true; bleed: true
         error: root.result ? root.result.error : null
         retryText: "Try again"
         onRetry: root.svc.runAgain()
@@ -304,18 +314,30 @@ Item {
       ColumnLayout {
         Layout.fillWidth: true
         visible: root.steps.length > 0 && !root.lintView
-        spacing: Style.spacing.sm
+        spacing: Theme.gapXs
         Repeater {
           model: root.steps
           delegate: RowLayout {
+            id: stepRow
             required property var modelData
             Layout.fillWidth: true
-            spacing: Style.spacing.xl
-            Icon {
-              glyph: root.stepGlyph(modelData.state)
-              color: root.stepColor(modelData.state)
-              spinning: modelData.state === "running"
-              size: Style.font.icon
+            spacing: Theme.gapLg
+            // the glyph column (Theme.badgeSize, the ink on its left edge): titles on the headline's text edge
+            Item {
+              Layout.preferredWidth: Theme.badgeSize
+              Layout.preferredHeight: stepIcon.implicitHeight
+              TextMetrics { id: stepInk; font: stepIcon.font; text: stepIcon.glyph }
+              Icon {
+                id: stepIcon
+                // a spinning glyph turns about its centre, so it keeps its box; a still one puts its ink on the edge
+                x: stepRow.modelData.state === "running" ? 0 : -Math.round(stepInk.tightBoundingRect.x)
+                anchors.verticalCenter: parent.verticalCenter
+                glyph: root.stepGlyph(stepRow.modelData.state)
+                color: root.stepColor(stepRow.modelData.state)
+                spinning: stepRow.modelData.state === "running"
+                size: Style.font.icon
+                horizontalAlignment: Text.AlignLeft
+              }
             }
             AppText {
               text: modelData.title
@@ -378,7 +400,7 @@ Item {
 
           EmptyState {
             Layout.fillWidth: true
-            Layout.topMargin: Style.spacing.huge
+            Layout.topMargin: Theme.gapXxl
             visible: root.diagCount === 0 && !root.styleEntry && !root.lintView
             compact: true
             glyph: root.b.active ? Model.Glyph.hammer : Model.Glyph.checkCircle
@@ -391,15 +413,20 @@ Item {
             id: diagList
             Layout.fillWidth: true
             Layout.fillHeight: true
+            // The list spans its rows' bleed (Layout margins don't reach ListView delegates): their glyphs and
+            // open-in-editor marks sit on the drawer's content edges, the clip doesn't cut their hover wash.
+            Layout.leftMargin: -Theme.rowPadX
+            Layout.rightMargin: -Theme.rowPadX
             visible: root.diagCount > 0 || !!root.styleEntry || root.lintView
             clip: true
-            spacing: Style.spacing.xs
+            spacing: Theme.gapXs
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
             model: root.svc && !root.lintView ? root.svc.diagnostics : null
             // No build problems, but style warnings below: say so in one quiet line.
             header: QuietNote {
               width: diagList.width
+              bleed: true
               height: visible ? implicitHeight : 0
               visible: root.diagCount === 0 && !root.lintView && !!root.b.kind
               glyph: root.b.active ? Model.Glyph.hammer : Model.Glyph.checkCircle
@@ -407,13 +434,15 @@ Item {
               title: root.b.active ? "No build problems so far" : "No build problems"
               text: root.b.active ? "" : "The build didn't report any errors or warnings."
             }
+            // on the content edges again (its rows bleed out of it, like rows in a card)
             footer: Item {
               width: diagList.width
               implicitHeight: styleSection.implicitHeight
               height: styleSection.visible ? implicitHeight : 0
               StyleWarningsSection {
                 id: styleSection
-                width: parent.width
+                x: Theme.rowPadX
+                width: parent.width - Theme.rowPadX * 2
                 app: root.app
                 svc: root.svc
                 path: root.stylePath
@@ -422,9 +451,12 @@ Item {
               }
             }
             delegate: BuildDiagnosticRow {
+              radius: Theme.radiusSmall
+              fill: Theme.hoverWash
               required property int n
               required property int index
               width: diagList.width
+              bleed: true
               diag: root.svc.diagnostic(n) || ({})
               projectPath: root.b.path || ""
               app: root.app
@@ -449,7 +481,7 @@ Item {
       RowLayout {
         Layout.fillWidth: true
         visible: !!root.b.active && !root.lintView
-        spacing: Style.spacing.md
+        spacing: Theme.gapSm
         AppText { Layout.fillWidth: true; text: "You can hide this panel; the build keeps going."; tone: "faint"; size: "small"; elide: Text.ElideRight }
         ActionButton { text: "Cancel build"; glyph: Model.Glyph.stop; kind: "danger"; onClicked: root.svc.cancel() }
       }

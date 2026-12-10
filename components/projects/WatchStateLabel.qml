@@ -29,7 +29,7 @@ Item {
   RowLayout {
     id: row
     anchors.fill: parent
-    spacing: Style.spacing.sm
+    spacing: Theme.gapXs
     Icon {
       Layout.alignment: Qt.AlignVCenter
       // One width for the spinner and the eye, so the text doesn't move when the state changes.

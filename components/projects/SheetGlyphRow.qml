@@ -29,7 +29,7 @@ RowLayout {
   default property alias details: col.data
   property alias trailing: tail.data
 
-  spacing: Style.spacing.xxl
+  spacing: Theme.gapLg
 
   FontMetrics { id: metrics; font: titleText.font }
   Item {
@@ -43,7 +43,7 @@ RowLayout {
     id: col
     Layout.fillWidth: true
     Layout.alignment: Qt.AlignTop
-    spacing: Style.spacing.xxs
+    spacing: Theme.gapXxs
     AppText {
       id: titleText
       Layout.fillWidth: true
@@ -58,6 +58,6 @@ RowLayout {
     id: tail
     Layout.alignment: row.trailingAlignment
     visible: children.length > 0
-    spacing: Style.spacing.xxl
+    spacing: Theme.gapLg
   }
 }

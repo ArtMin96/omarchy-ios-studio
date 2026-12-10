@@ -184,39 +184,49 @@ Item {
 
   ColumnLayout {
     anchors.fill: parent
-    spacing: Style.spacing.xl
+    spacing: Theme.gapLg
     visible: root.ready
 
-    // ---- toolbar (two rows in a narrow window)
+    // ---- toolbar: every control at Theme.controlHeight, 8 px apart. A narrow window keeps the controls and the
+    // tools on the first row and gives the filter the whole second row.
     GridLayout {
       id: bar
       readonly property bool narrow: root.width < Style.space(820)
       Layout.fillWidth: true
-      columns: narrow ? 3 : 6
-      columnSpacing: Style.spacing.lg
-      rowSpacing: Style.spacing.md
+      // narrow: the row-0 columns in use (Launch, app, the optional session and stream pickers, tools), so no
+      // empty column opens a gap before the tools
+      readonly property int splitCol: narrow ? 2 + (root.sessions.length > 1 ? 1 : 0) : 4
+      readonly property int toolsCol: narrow ? splitCol + (root.split ? 1 : 0) : 5
+      columns: 6
+      columnSpacing: Theme.buttonGap
+      rowSpacing: Theme.buttonGap
 
       ActionButton {
+        Layout.row: 0; Layout.column: 0
         text: "Launch"
         glyph: Model.Glyph.play
-        kind: "primary"
+        // the empty box offers Launch itself until something ran: one primary button on screen at a time
+        kind: emptyState.visible && !emptyState.filtered && emptyState.actionText !== "" ? "secondary" : "primary"
         busy: root.launching
         disabled: root.effectiveBid === ""
         tooltip: root.effectiveBid === "" ? "Install one of your apps first (Projects › Run)"
                : "Start the app with its output shown here (restarts it if it's running)"
         onClicked: root.launch()
       }
-      Dropdown {
+      AppSelect {
         showLabel: false
         visible: root.ownApps.length > 0
+        Layout.row: 0; Layout.column: 1
         Layout.preferredWidth: Style.space(190)
+        Layout.fillWidth: bar.narrow
         value: root.effectiveBid
         options: root.ownApps
         onChanged: function(v) { root.launchBid = v }
       }
-      Dropdown {
+      AppSelect {
         showLabel: false
         visible: root.sessions.length > 1
+        Layout.row: 0; Layout.column: 2
         Layout.preferredWidth: Style.space(220)
         value: root.sessionId
         options: root.sessionOptions
@@ -224,52 +234,102 @@ Item {
       }
       FilterField {
         id: searchField
-        Layout.fillWidth: true
+        Layout.row: bar.narrow ? 1 : 0; Layout.column: bar.narrow ? 0 : 3
+        Layout.columnSpan: bar.narrow ? bar.toolsCol + 1 : 1
+        // narrow: exactly the bar's width and no stretch, so the empty columns it spans stay closed on row 1
+        Layout.fillWidth: !bar.narrow
+        Layout.preferredWidth: bar.narrow ? bar.width : -1
         Layout.minimumWidth: Style.space(140)
         placeholder: "Filter the output"
       }
       ButtonGroupLite {
+        Layout.row: 0; Layout.column: bar.splitCol
         visible: root.split
         options: [{ value: "", label: "All" }, { value: "warn", label: "stderr" }]
         value: root.streamFilter
         onPicked: function(v) { root.streamFilter = v }
       }
-      RowLayout {
-        spacing: Style.spacing.lg
-        IconButton {
-          glyph: logView.paused ? Model.Glyph.play : Model.Glyph.pause
-          tooltip: logView.paused ? "Resume (Space)" : "Pause the view (Space)"
-          foreground: logView.paused ? Commons.Color.accent : Theme.dim
-          onClicked: root.togglePause()
+      // The view's tools as one cluster (as the Device log tab).
+      Rectangle {
+        Layout.row: 0; Layout.column: bar.toolsCol
+        implicitWidth: tools.implicitWidth + Theme.gapXxs * 2
+        implicitHeight: Theme.controlHeight
+        radius: height / 2
+        color: Theme.trackSubtle
+        border.width: Style.normalBorderWidth
+        border.color: Theme.hairline
+        Row {
+          id: tools
+          anchors.centerIn: parent
+          spacing: Theme.gapXxs
+          IconButton {
+            compact: true
+            glyph: logView.paused ? Model.Glyph.play : Model.Glyph.pause
+            checked: logView.paused
+            tooltip: logView.paused ? "Resume (Space)" : "Pause the view (Space)"
+            onClicked: root.togglePause()
+          }
+          IconButton { compact: true; glyph: Model.Glyph.copy; tooltip: "Copy visible lines (c)"; onClicked: root.copySelected() }
+          IconButton { compact: true; glyph: Model.Glyph.export; tooltip: "Export the output to Downloads"; onClicked: root.exportVisible() }
+          IconButton { compact: true; glyph: Model.Glyph.broom; tooltip: "Clear"; onClicked: root.clearView() }
         }
-        IconButton { glyph: Model.Glyph.copy; tooltip: "Copy visible lines (c)"; onClicked: root.copySelected() }
-        IconButton { glyph: Model.Glyph.export; tooltip: "Export the output to Downloads"; onClicked: root.exportVisible() }
-        IconButton { glyph: Model.Glyph.broom; tooltip: "Clear"; onClicked: root.clearView() }
       }
     }
 
-    LogView {
-      id: logView
+    Item {
       Layout.fillWidth: true
       Layout.fillHeight: true
-      showToolbar: false
-      filter: searchField.text.trim()
-      levelFilter: root.split ? root.streamFilter : ""
-      emptyText: root.loading ? "Loading…"
-               : root.current ? (root.current.running ? "Nothing printed yet. Lines appear as the app writes them." : "The app didn't print anything.")
-               : "Press Launch, or Run a project: what your app prints shows up here."
+      LogView {
+        id: logView
+        anchors.fill: parent
+        showToolbar: false
+        filter: searchField.text.trim()
+        levelFilter: root.split ? root.streamFilter : ""
+        showEmpty: false
+      }
+      // One designed box for both empty cases (like the Device log tab): nothing printed yet, or a filter that
+      // hides every line (then it offers to clear the filter).
+      EmptyState {
+        id: emptyState
+        readonly property bool filtered: logView.count > 0
+        anchors.centerIn: parent
+        width: Math.min(parent.width - Theme.gapXxl * 2, Style.space(440))
+        visible: logView.shownCount === 0
+        compact: true
+        glyph: filtered ? Model.Glyph.filter : Model.Glyph.consoleLine
+        title: filtered ? "No lines match"
+             : root.loading ? "Loading…"
+             : root.current ? (root.current.running ? "Nothing printed yet" : "No output")
+             : "No app launched with the console"
+        text: filtered ? Model.plural(logView.count, "line") + (logView.count === 1 ? " is" : " are") + " hidden by the "
+                         + (searchField.text.trim() !== "" && root.split && root.streamFilter !== "" ? "filter and the stderr switch."
+                            : searchField.text.trim() !== "" ? "filter." : "stderr switch.")
+            : root.loading ? ""
+            : root.current ? (root.current.running ? "Lines appear as the app writes them." : "The app didn't print anything.")
+            : "Launch one of your apps here, or Run a project: what it prints (print(), stdout and stderr) shows up here."
+        actionText: filtered ? "Clear filter"
+                  : !root.loading && !root.current && root.effectiveBid !== "" ? "Launch" : ""
+        actionGlyph: filtered ? Model.Glyph.close : Model.Glyph.play
+        actionKind: filtered ? "secondary" : "primary"
+        onAction: {
+          if (filtered) { searchField.clear(); root.streamFilter = "" }
+          else root.launch()
+        }
+      }
     }
 
     // ---- status line
     RowLayout {
       Layout.fillWidth: true
-      spacing: Style.spacing.xl
+      Layout.preferredHeight: Theme.controlHeight
+      spacing: Theme.gapMd
       StatusPill {
-        quiet: true
+        dot: true
+        compact: true
         readonly property var s: root.current
+        live: !!s && s.running && !logView.paused
         level: !s ? "info" : s.running ? (logView.paused ? "info" : "busy") : (s.status === "lost" ? "warn" : "info")
-        glyph: s && s.running && !logView.paused ? Model.Glyph.dot : ""
-        text: !s ? "No app launched with the console yet"
+        text: !s ? "Nothing launched yet"
             : s.running ? (logView.paused ? "Paused · new lines are waiting" : "Live from " + s.name + (s.pid ? " (pid " + s.pid + ")" : ""))
             : s.name + ": " + (s.reason || s.status)
       }
@@ -288,7 +348,7 @@ Item {
       AppText {
         visible: !!root.current && !root.split
         text: "stdout and stderr arrive together on the iPhone"
-        size: "small"; tone: "faint"
+        size: "small"; tone: "faint"; elide: Text.ElideRight
       }
     }
   }

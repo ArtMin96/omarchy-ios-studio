@@ -25,6 +25,13 @@ Rectangle {
   property var processes: []
   property string emptyTitle: "Waiting for log lines…"
   property string emptyText: ""
+  // The designed empty state (an EmptyState in the middle of the box): its glyph, tint level and an
+  // optional action button (emptyAction()).
+  property string emptyGlyph: Model.Glyph.console
+  property string emptyLevel: ""
+  property string emptyActionText: ""
+  property string emptyActionGlyph: ""
+  signal emptyAction()
 
   readonly property int count: _count
   readonly property int shownCount: rowModel.count
@@ -154,7 +161,7 @@ Rectangle {
     var r = root.selectedRow
     if (r < 0) {
       // start from the bottom-most line on screen (where the eye is while tailing)
-      var bottom = list.indexAt(Style.spacing.lg, list.contentY + list.height - list.bottomMargin - 2)
+      var bottom = list.indexAt(Theme.gapMd, list.contentY + list.height - list.bottomMargin - 2)
       r = bottom < 0 ? rowModel.count - 1 : bottom
     }
     else r = Math.max(0, Math.min(rowModel.count - 1, r + d))
@@ -205,7 +212,7 @@ Rectangle {
 
   // ---------------------------------------------------------------- look
   color: Util.alpha(Commons.Color.background, Theme.isDark ? 0.5 : 0.3)
-  radius: Style.cornerRadius
+  radius: Theme.radius
   border.width: Style.normalBorderWidth
   border.color: Theme.hairline
   clip: true
@@ -213,8 +220,8 @@ Rectangle {
   TextMetrics { id: tmTime; font.family: Style.font.family; font.pixelSize: Style.font.bodySmall; text: "00:00:00.000" }
   TextMetrics { id: tmLevel; font.family: Style.font.family; font.pixelSize: Style.font.bodySmall; text: "default" }
   TextMetrics { id: tmProc; font.family: Style.font.family; font.pixelSize: Style.font.bodySmall; text: "SpringBoard[12345]" }
-  readonly property real _gap: Style.spacing.xl
-  readonly property real _xLevel: Style.spacing.lg + tmTime.advanceWidth + _gap
+  readonly property real _gap: Theme.gapXl
+  readonly property real _xLevel: Theme.gapMd + tmTime.advanceWidth + _gap
   readonly property real _xProc: _xLevel + tmLevel.advanceWidth + _gap
   readonly property real _xMsg: _xProc + tmProc.advanceWidth + _gap
 
@@ -226,8 +233,8 @@ Rectangle {
     model: rowModel
     boundsBehavior: Flickable.StopAtBounds
     reuseItems: true
-    topMargin: Style.spacing.sm
-    bottomMargin: Style.spacing.sm
+    topMargin: Theme.gapSm
+    bottomMargin: Theme.gapSm
     ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
     onMovementStarted: root.follow = false
     onAtYEndChanged: if (atYEnd && moving && root.selectedSeq < 0) root.follow = true
@@ -251,32 +258,32 @@ Rectangle {
       readonly property color tone: root.levelColor(lv)
 
       width: ListView.view.width
-      height: col.implicitHeight + Style.spacing.xs * 2
+      height: col.implicitHeight + Theme.gapXs * 2
 
       Rectangle {
         anchors.fill: parent
-        color: row.selected ? Style.selectedAccentFill
-             : hover.hovered ? Style.hoverFill
+        color: row.selected ? Util.alpha(Commons.Color.accent, 0.10)
+             : hover.hovered ? Theme.hoverWash
              : row.lv === "fault" ? Util.alpha(Theme.error, 0.08)
              : row.lv === "error" ? Util.alpha(Theme.warn, 0.05) : "transparent"
       }
 
       Text {
-        x: Style.spacing.lg; y: Style.spacing.xs
+        x: Theme.gapMd; y: Theme.gapXs   // LogView's line inset, so every log box reads the same
         text: row.t
         color: Theme.faint
         font.family: Style.font.family; font.pixelSize: Style.font.bodySmall
         font.features: { "tnum": 1 }
       }
       Text {
-        x: root._xLevel; y: Style.spacing.xs
+        x: root._xLevel; y: Theme.gapXs
         text: row.lv
         color: row.loud ? row.tone : Theme.faint
         font.family: Style.font.family; font.pixelSize: Style.font.bodySmall
         font.bold: row.loud
       }
       Text {
-        x: root._xProc; y: Style.spacing.xs
+        x: root._xProc; y: Theme.gapXs
         width: tmProc.advanceWidth
         text: row.proc + "[" + row.pid + "]"
         elide: Text.ElideMiddle
@@ -285,9 +292,9 @@ Rectangle {
       }
       Column {
         id: col
-        x: root._xMsg; y: Style.spacing.xs
-        width: row.width - x - Style.spacing.xl
-        spacing: Style.spacing.xs
+        x: root._xMsg; y: Theme.gapXs
+        width: row.width - x - Theme.gapMd
+        spacing: Theme.gapXs
         Text {
           width: parent.width
           text: root.query === "" ? (row.selected ? row.full : row.msg) : root.highlight(row.selected ? row.full : row.msg)
@@ -329,15 +336,15 @@ Rectangle {
     visible: !root.follow && rowModel.count > 0
     anchors.horizontalCenter: parent.horizontalCenter
     anchors.bottom: parent.bottom
-    anchors.bottomMargin: Style.spacing.xl
-    width: jumpRow.implicitWidth + Style.spacing.xxl * 2
-    height: jumpRow.implicitHeight + Style.spacing.md * 2
+    anchors.bottomMargin: Theme.gapXl
+    width: jumpRow.implicitWidth + Theme.controlPadX * 2
+    height: Theme.controlHeight
     radius: height / 2
     color: jumpHover.hovered ? Qt.lighter(Commons.Color.accent, 1.1) : Commons.Color.accent
     Row {
       id: jumpRow
       anchors.centerIn: parent
-      spacing: Style.spacing.md
+      spacing: Theme.iconGap
       Icon { glyph: Model.Glyph.chevronDown; size: Style.font.iconSmall; color: Commons.Color.background; anchors.verticalCenter: parent.verticalCenter }
       AppText { text: root.paused && root.pendingCount ? "Resume · " + root.pendingCount + " new" : "Jump to latest"; size: "small"; strong: true; tone: "inherit"; color: Commons.Color.background; anchors.verticalCenter: parent.verticalCenter }
     }
@@ -345,24 +352,17 @@ Rectangle {
     TapHandler { onTapped: { root.paused = false; root.jumpToLatest() } }
   }
 
-  ColumnLayout {
+  EmptyState {
     anchors.centerIn: parent
-    width: Math.min(parent.width - Style.spacing.huge * 2, Style.space(420))
+    width: Math.min(parent.width - Theme.gapXxl * 2, Style.space(440))
     visible: rowModel.count === 0
-    spacing: Style.spacing.md
-    AppText {
-      Layout.fillWidth: true
-      horizontalAlignment: Text.AlignHCenter
-      text: root.count > 0 ? "No lines match" : root.emptyTitle
-      size: "subtitle"; tone: "dim"
-    }
-    AppText {
-      Layout.fillWidth: true
-      horizontalAlignment: Text.AlignHCenter
-      wrapMode: Text.Wrap
-      visible: text !== ""
-      text: root.count > 0 ? root.count + " lines are hidden by the search or level filter." : root.emptyText
-      size: "small"; tone: "faint"
-    }
+    compact: true
+    glyph: root.count > 0 ? Model.Glyph.filter : root.emptyGlyph
+    level: root.count > 0 ? "" : root.emptyLevel
+    title: root.count > 0 ? "No lines match" : root.emptyTitle
+    text: root.count > 0 ? root.count + " lines are hidden by the search or level filter." : root.emptyText
+    actionText: root.count > 0 ? "" : root.emptyActionText
+    actionGlyph: root.emptyActionGlyph
+    onAction: root.emptyAction()
   }
 }

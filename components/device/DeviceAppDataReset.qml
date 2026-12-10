@@ -25,7 +25,7 @@ ColumnLayout {
   property real buttonWidth: 0
   signal done()                               // a reset ran: the other panes' data is stale
 
-  spacing: Style.spacing.lg
+  spacing: Theme.pageGap
 
   function begin(m) {
     root.svc.refreshApps()
@@ -102,8 +102,8 @@ ColumnLayout {
     signal go()
     Layout.fillWidth: true
     Layout.alignment: Qt.AlignTop
-    implicitHeight: cardCol.implicitHeight + Style.spacing.xxl * 2
-    radius: Style.cornerRadius
+    implicitHeight: cardCol.implicitHeight + Theme.tilePadding * 2
+    radius: Theme.radius
     color: Theme.surface
     border.width: Style.normalBorderWidth
     border.color: Theme.hairline
@@ -113,22 +113,20 @@ ColumnLayout {
       id: cardCol
       anchors.left: parent.left; anchors.right: parent.right
       anchors.verticalCenter: parent.verticalCenter
-      anchors.leftMargin: Style.spacing.xxl; anchors.rightMargin: Style.spacing.xxl
+      anchors.leftMargin: Theme.tilePadding; anchors.rightMargin: Theme.tilePadding
       columns: card.roomy ? 3 : 2
-      columnSpacing: Style.spacing.xxl
-      rowSpacing: Style.spacing.lg
-      FontMetrics { id: cardFm; font: cardTitle.font }
-      Item {
+      columnSpacing: Theme.gapLg
+      rowSpacing: Theme.gapMd
+      IconBadge {
         Layout.row: 0; Layout.column: 0
-        Layout.alignment: Qt.AlignTop
-        Layout.preferredWidth: Style.font.iconLarge * 1.4
-        Layout.preferredHeight: cardFm.height
-        Icon { anchors.centerIn: parent; glyph: card.glyph; size: Style.font.iconLarge; color: Theme.dim }
+        Layout.alignment: Qt.AlignVCenter
+        glyph: card.glyph
+        tint: Theme.hueDevice
       }
       ColumnLayout {
         Layout.row: 0; Layout.column: 1
         Layout.fillWidth: true
-        spacing: Style.spacing.xs
+        spacing: Theme.gapXs
         AppText { id: cardTitle; Layout.fillWidth: true; text: card.title; strong: true; wrapMode: Text.Wrap }
         AppText { Layout.fillWidth: true; text: card.text; size: "small"; tone: "dim"; wrapMode: Text.Wrap }
       }
@@ -227,7 +225,7 @@ ColumnLayout {
       ColumnLayout {
         Layout.fillWidth: true
         visible: !!root.plan && (root.phase === "ready" || root.phase === "running")
-        spacing: Style.spacing.lg
+        spacing: Theme.gapMd
         AppText {
           Layout.fillWidth: true
           wrapMode: Text.Wrap
@@ -243,7 +241,7 @@ ColumnLayout {
           Layout.fillWidth: true
           visible: !!root.plan && root.plan.items && root.plan.items.length > 0
           implicitHeight: Math.min(items.contentHeight, Style.space(240)) + Style.normalBorderWidth * 2
-          radius: Style.cornerRadius
+          radius: Theme.radius
           color: "transparent"
           border.width: Style.normalBorderWidth
           border.color: Theme.hairline
@@ -261,14 +259,14 @@ ColumnLayout {
                   required property var modelData
                   required property int index
                   width: ListView.view.width
-                  implicitHeight: itemRow.implicitHeight + Style.spacing.sm * 2
+                  implicitHeight: itemRow.implicitHeight + Theme.gapXs * 2
                   color: index % 2 === 1 ? Theme.surface : "transparent"
                   RowLayout {
                     id: itemRow
                     anchors.left: parent.left; anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    anchors.leftMargin: Style.spacing.lg; anchors.rightMargin: Style.spacing.xxl
-                    spacing: Style.spacing.lg
+                    anchors.leftMargin: Theme.gapMd; anchors.rightMargin: Theme.gapLg
+                    spacing: Theme.gapMd
                     // a fixed slot: file and folder glyphs differ in width, the paths start on one edge
                     Item {
                       Layout.preferredWidth: Style.font.bodySmall * 1.4

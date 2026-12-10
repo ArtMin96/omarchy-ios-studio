@@ -393,9 +393,6 @@ Sheet {
     return (d.target || "") + (d.product ? " → " + d.product : "")
   }
 
-  // The Sheet header's glyph, measured: the glyph columns of "Added …" and "Remove …" are this wide, so their
-  // text starts exactly on the sheet title's left edge. Never shown (takes no room in the body).
-  Icon { id: headerGlyph; visible: false; glyph: root.glyph; size: Style.font.display }
 
   // ================================================================ list view
   LoadingState {
@@ -435,8 +432,8 @@ Sheet {
   // in the header glyph's column (0 … glyphW) and text starts on the title's edge (textX); buttons end on the
   // body's right edge. Rows and status lines have no fill or border of their own, so nothing has to be
   // inset from an edge the header doesn't have.
-  readonly property real glyphW: headerGlyph.implicitWidth
-  readonly property real textX: glyphW + Style.spacing.xxl
+  readonly property real glyphW: Theme.heroBadgeSize      // the header badge (SheetHeader)
+  readonly property real textX: glyphW + Theme.gapLg
 
   // count + actions: the count starts on the body's left edge, like the header glyph and the rows' glyphs,
   // so it heads the whole list (glyph column included) instead of only its text column
@@ -444,9 +441,9 @@ Sheet {
     Layout.fillWidth: true
     // a compact ghost button's label ends xs further right than an IconButton's glyph: this puts "Add package…"
     // on the same right edge as the header's × and the rows' bin (measured: both end at body right − 12)
-    Layout.rightMargin: Style.spacing.xs
+    Layout.rightMargin: Theme.gapXs
     visible: root.view === "list" && listRes.status === "ready" && root.packages.length > 0
-    spacing: Style.spacing.md
+    spacing: Theme.buttonGap
     AppText { Layout.fillWidth: true; text: Model.plural(root.packages.length, "package"); strong: true; elide: Text.ElideRight }
     ActionButton {
       text: "Update all"; glyph: Model.Glyph.sync; kind: "ghost"; compact: true
@@ -467,7 +464,7 @@ Sheet {
     title: !root.job ? "" : root.job.kind === "resolve" ? "Fetching the packages…"
            : root.job.pkg ? "Updating " + root.job.pkg + "…" : "Updating all packages…"
     AppText { Layout.fillWidth: true; text: root.job ? root.job.detail || "" : ""; tone: "dim"; size: "small"; elide: Text.ElideMiddle }
-    trailing: [ ActionButton { Layout.rightMargin: Style.spacing.xs; text: "Cancel"; kind: "ghost"; compact: true; tooltip: "Stop it. Package.resolved stays as it was."; onClicked: root.cancelJob() } ]
+    trailing: [ ActionButton { Layout.rightMargin: Theme.gapXs; text: "Cancel"; kind: "ghost"; compact: true; tooltip: "Stop it. Package.resolved stays as it was."; onClicked: root.cancelJob() } ]
   }
 
   // update / resolve finished
@@ -552,7 +549,7 @@ Sheet {
         readonly property bool fetched: modelData.resolved !== null && modelData.resolved !== undefined
         readonly property bool updatingThis: root.jobRunning && root.job.kind === "update" && root.job.pkg === root.pkgName(modelData)
         Layout.fillWidth: true
-        implicitHeight: Math.max(textCol.implicitHeight, rowRight.implicitHeight) + Style.spacing.lg * 2
+        implicitHeight: Math.max(textCol.implicitHeight, rowRight.implicitHeight) + Theme.gapMd * 2
 
         // hairline between rows
         Rectangle { visible: pkgRow.index > 0; x: root.textX; width: parent.width - x; height: Style.normalBorderWidth; color: Theme.hairline }
@@ -577,9 +574,9 @@ Sheet {
         ColumnLayout {
           id: textCol
           x: root.textX
-          width: Math.max(0, pkgRow.width - x - rowRight.width - Style.spacing.xxl)
+          width: Math.max(0, pkgRow.width - x - rowRight.width - Theme.gapLg)
           anchors.verticalCenter: parent.verticalCenter
-          spacing: Style.spacing.xxs
+          spacing: Theme.gapXxs
 
           Item {
             id: nameRow
@@ -588,11 +585,11 @@ Sheet {
             Row {
               anchors.left: parent.left
               anchors.verticalCenter: parent.verticalCenter
-              spacing: Style.spacing.md
+              spacing: Theme.gapSm
               AppText {
                 id: nameText
                 anchors.verticalCenter: parent.verticalCenter
-                width: Math.min(implicitWidth, Math.max(Style.space(60), nameRow.width - (localBadge.visible ? localBadge.implicitWidth + Style.spacing.md : 0)))
+                width: Math.min(implicitWidth, Math.max(Style.space(60), nameRow.width - (localBadge.visible ? localBadge.implicitWidth + Theme.gapSm : 0)))
                 text: root.pkgName(pkgRow.modelData)
                 strong: true
                 elide: Text.ElideRight
@@ -620,7 +617,7 @@ Sheet {
           id: rowRight
           anchors.right: parent.right
           anchors.verticalCenter: parent.verticalCenter
-          spacing: Style.spacing.md
+          spacing: Theme.gapMd
           AppText {
             id: reqText
             anchors.verticalCenter: parent.verticalCenter
@@ -645,7 +642,7 @@ Sheet {
           }
           Row {
             anchors.verticalCenter: parent.verticalCenter
-            spacing: Style.spacing.xxs
+            spacing: Theme.gapXs
             IconButton {
               glyph: Model.Glyph.sync
               busy: pkgRow.updatingThis
@@ -671,9 +668,9 @@ Sheet {
   ColumnLayout {
     Layout.fillWidth: true
     visible: root.view === "add"
-    spacing: Style.spacing.sm
+    spacing: Theme.gapXs
     AppText { text: "Package URL"; strong: true }
-    TextField {
+    AppTextField {
       id: urlField
       Layout.fillWidth: true
       placeholderTextColor: Theme.faint
@@ -693,19 +690,19 @@ Sheet {
     Layout.fillWidth: true
     visible: root.view === "add" && !root.isLocal
     columns: width >= Style.space(560) ? 2 : 1          // the body's own width, not the window's
-    columnSpacing: Style.spacing.xl
-    rowSpacing: Style.spacing.xl
+    columnSpacing: Theme.gapLg
+    rowSpacing: Theme.gapLg
 
     ColumnLayout {
       Layout.fillWidth: true
       Layout.preferredWidth: 1
       Layout.alignment: Qt.AlignTop
-      spacing: Style.spacing.sm
+      spacing: Theme.gapXs
       AppText { text: "Version rule"; strong: true }
-      Dropdown {
+      AppSelect {
         Layout.fillWidth: true
         showLabel: false
-        rowHeight: versionField.implicitHeight      // as tall as the Version field beside it
+        // as tall as the Version field beside it (both 28 px)
         value: root.rule
         options: [
           { value: "from", label: "Up to next major" },
@@ -731,9 +728,9 @@ Sheet {
       Layout.fillWidth: true
       Layout.preferredWidth: 1
       Layout.alignment: Qt.AlignTop
-      spacing: Style.spacing.sm
+      spacing: Theme.gapXs
       AppText { text: root.rule === "branch" ? "Branch" : root.rule === "revision" ? "Commit" : "Version"; strong: true }
-      TextField {
+      AppTextField {
         id: versionField
         Layout.fillWidth: true
         placeholderTextColor: Theme.faint
@@ -752,12 +749,12 @@ Sheet {
   ColumnLayout {
     Layout.fillWidth: true
     visible: root.view === "add" && root.targets.length > 0     // none known: the helper links the app's target
-    spacing: Style.spacing.sm
+    spacing: Theme.gapXs
     AppText { text: "Add to target"; strong: true }
-    Dropdown {
+    AppSelect {
       Layout.fillWidth: true
       showLabel: false
-      rowHeight: urlField.implicitHeight
+
       value: root.target
       options: root.targets.map(function(t) { return { value: t.name, label: t.name + (t.app ? " (the app)" : t.type === "test" ? " (tests)" : "") } })
       onChanged: function(v) { root.target = v }
@@ -773,18 +770,18 @@ Sheet {
   ColumnLayout {
     Layout.fillWidth: true
     visible: root.view === "job" && !!root.job
-    spacing: Style.spacing.xl
+    spacing: Theme.gapLg
 
     ColumnLayout {
       Layout.fillWidth: true
-      spacing: Style.spacing.sm
+      spacing: Theme.gapXs
       Repeater {
         model: root.job ? root.job.steps : []
         // the step glyph in the header glyph's column, the title on the title's edge
         delegate: RowLayout {
           required property var modelData
           Layout.fillWidth: true
-          spacing: Style.spacing.xxl
+          spacing: Theme.gapLg
           Item {
             Layout.preferredWidth: root.glyphW
             Layout.preferredHeight: stepIcon.implicitHeight
@@ -847,7 +844,7 @@ Sheet {
   ColumnLayout {
     Layout.fillWidth: true
     visible: root.view === "products"
-    spacing: Style.spacing.sm
+    spacing: Theme.gapXs
 
     // A checklist: the checkbox in the header glyph's column, the name on the title's edge. Checked shows only in
     // the checkbox; hover brightens the row's checkbox and name, like a link.
@@ -859,7 +856,7 @@ Sheet {
         required property int index
         readonly property bool on: root.picked[modelData.name] === true
         Layout.fillWidth: true
-        implicitHeight: pickText.implicitHeight + Style.spacing.lg * 2
+        implicitHeight: pickText.implicitHeight + Theme.gapMd * 2
         Rectangle { visible: pickRow.index > 0; x: root.textX; width: parent.width - x; height: Style.normalBorderWidth; color: Theme.hairline }
         Item {
           width: root.glyphW
@@ -893,7 +890,7 @@ Sheet {
     }
     ErrorState {
       Layout.fillWidth: true
-      Layout.topMargin: Style.spacing.sm
+      Layout.topMargin: Theme.gapXs
       visible: !!root.linkError
       banner: true
       app: root.app
@@ -908,7 +905,7 @@ Sheet {
   ColumnLayout {
     Layout.fillWidth: true
     visible: root.view === "added" && !!root.added
-    spacing: Style.spacing.xl
+    spacing: Theme.gapLg
 
     // glyph centred on the headline's line; the text starts on the sheet title's left edge
     SheetGlyphRow {
@@ -973,7 +970,7 @@ Sheet {
   ColumnLayout {
     Layout.fillWidth: true
     visible: root.view === "remove" && (root.removePhase === "ready" || root.removePhase === "removing" || root.removePhase === "invalid")
-    spacing: Style.spacing.xl
+    spacing: Theme.gapLg
 
     ErrorState {
       Layout.fillWidth: true

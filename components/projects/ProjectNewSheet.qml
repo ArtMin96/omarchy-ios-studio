@@ -74,9 +74,9 @@ Sheet {
   // ---------------------------------------------------------------- name
   ColumnLayout {
     Layout.fillWidth: true
-    spacing: Style.spacing.sm
+    spacing: Theme.gapXs
     AppText { text: "App name"; strong: true }
-    TextField {
+    AppTextField {
       id: nameField
       Layout.fillWidth: true
       placeholderText: "MyFirstApp"
@@ -89,36 +89,34 @@ Sheet {
   // ---------------------------------------------------------------- templates
   ColumnLayout {
     Layout.fillWidth: true
-    spacing: Style.spacing.sm
+    spacing: Theme.gapXs
     AppText { text: "Start from"; strong: true }
     GridLayout {
       Layout.fillWidth: true
       columns: 3
-      columnSpacing: Style.spacing.md
-      rowSpacing: Style.spacing.md
+      columnSpacing: Theme.gapSm
+      rowSpacing: Theme.gapSm
       Repeater {
         model: root.svc ? root.svc.templates : []
-        delegate: BorderSurface {
+        delegate: Rectangle {
           id: tile
           required property var modelData
           readonly property bool selected: root.template === modelData.id
           Layout.fillWidth: true
           Layout.preferredWidth: 1
           Layout.fillHeight: true
-          radius: Style.cornerRadius
-          padding: Style.spacing.xl
-          color: selected ? Util.alpha(Commons.Color.accent, 0.12) : (tileHover.hovered ? Theme.surfaceRaised : Theme.surface)
-          borderSpec: Border.flat(selected ? Commons.Color.accent : Theme.hairline, Style.normalBorderWidth)
-          implicitHeight: tileCol.implicitHeight + contentTopInset + contentBottomInset
-          Behavior on color { ColorAnimation { duration: 120 } }
+          radius: Theme.radius
+          color: selected ? Theme.tintFill(Commons.Color.accent, true) : (tileHover.hovered ? Theme.surfaceHover : Theme.surface)
+          border.width: Style.normalBorderWidth
+          border.color: selected ? Theme.hotBorder(Commons.Color.accent) : (tileHover.hovered ? Theme.hairlineHot : Theme.hairline)
+          implicitHeight: tileCol.implicitHeight + Theme.tilePadding * 2
+          Behavior on color { ColorAnimation { duration: Theme.durHover } }
+          Behavior on border.color { ColorAnimation { duration: Theme.durHover } }
           ColumnLayout {
             id: tileCol
             anchors.fill: parent
-            anchors.topMargin: tile.contentTopInset
-            anchors.bottomMargin: tile.contentBottomInset
-            anchors.leftMargin: tile.contentLeftInset
-            anchors.rightMargin: tile.contentRightInset
-            spacing: Style.spacing.sm
+            anchors.margins: Theme.tilePadding
+            spacing: Theme.gapXs
             RowLayout {
               Layout.fillWidth: true
               Icon { glyph: root.templateGlyph(tile.modelData.glyph); size: Style.font.iconLarge; color: tile.selected ? Commons.Color.accent : Theme.dim }
@@ -139,12 +137,12 @@ Sheet {
   // ---------------------------------------------------------------- location + bundle id
   ColumnLayout {
     Layout.fillWidth: true
-    spacing: Style.spacing.sm
+    spacing: Theme.gapXs
     AppText { text: "Location"; strong: true }
     RowLayout {
       Layout.fillWidth: true
-      spacing: Style.spacing.md
-      TextField { id: dirField; Layout.fillWidth: true; placeholderText: "~/Developer" }
+      spacing: Theme.gapSm
+      AppTextField { id: dirField; Layout.fillWidth: true; placeholderText: "~/Developer" }
       ActionButton {
         text: "Browse…"
         glyph: Model.Glyph.folder
@@ -157,9 +155,9 @@ Sheet {
 
   ColumnLayout {
     Layout.fillWidth: true
-    spacing: Style.spacing.sm
+    spacing: Theme.gapXs
     AppText { text: "Bundle ID"; strong: true }
-    TextField {
+    AppTextField {
       id: bundleField
       Layout.fillWidth: true
       placeholderText: root.cleanName ? root.suggestedBundle : "com.example.MyFirstApp"

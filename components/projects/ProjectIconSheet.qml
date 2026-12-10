@@ -176,8 +176,8 @@ Sheet {
     id: grid
     Layout.fillWidth: true
     columns: width >= Style.space(560) ? 2 : 1
-    columnSpacing: Style.spacing.huge
-    rowSpacing: Style.spacing.xl
+    columnSpacing: Theme.gapXxl
+    rowSpacing: Theme.gapLg
 
     // ---------------------------------------------------------------- preview
     ColumnLayout {
@@ -186,7 +186,7 @@ Sheet {
       Layout.alignment: Qt.AlignTop | Qt.AlignLeft
       Layout.preferredWidth: Style.space(200)
       Layout.maximumWidth: Style.space(200)
-      spacing: Style.spacing.lg
+      spacing: Theme.gapMd
 
       Item {
         id: tile
@@ -215,8 +215,8 @@ Sheet {
           border.color: Theme.hairline
           ColumnLayout {
             anchors.centerIn: parent
-            width: parent.width - Style.spacing.xxl * 2
-            spacing: Style.spacing.md
+            width: parent.width - Theme.gapLg * 2
+            spacing: Theme.gapSm
             Spinner { Layout.alignment: Qt.AlignHCenter; visible: root.previewing; running: visible }
             Icon { Layout.alignment: Qt.AlignHCenter; visible: !root.previewing; glyph: Model.Glyph.imagePlus; size: Style.font.display; color: Theme.faint }
             AppText {
@@ -233,7 +233,7 @@ Sheet {
           anchors.fill: parent
           visible: tile.hasPreview
           opacity: root.previewing ? 0.55 : 1
-          Behavior on opacity { NumberAnimation { duration: 120 } }
+          Behavior on opacity { NumberAnimation { duration: Theme.durHover } }
           layer.enabled: true
           layer.effect: MultiEffect { maskEnabled: true; maskSource: tileMask; maskThresholdMin: 0.5; maskSpreadAtMin: 1.0 }
           Image {
@@ -274,7 +274,7 @@ Sheet {
       // the icon the project has now
       RowLayout {
         Layout.fillWidth: true
-        spacing: Style.spacing.lg
+        spacing: Theme.gapMd
         Rectangle {
           id: currentTile
           Layout.preferredWidth: Style.space(40)
@@ -317,16 +317,16 @@ Sheet {
     ColumnLayout {
       Layout.fillWidth: true
       Layout.alignment: Qt.AlignTop
-      spacing: Style.spacing.xxl
+      spacing: Theme.gapLg
 
       // image
       ColumnLayout {
         Layout.fillWidth: true
-        spacing: Style.spacing.sm
+        spacing: Theme.gapXs
         AppText { text: "Image"; strong: true }
         RowLayout {
           Layout.fillWidth: true
-          spacing: Style.spacing.lg
+          spacing: Theme.gapMd
           ColumnLayout {
             Layout.fillWidth: true
             spacing: 0
@@ -357,12 +357,12 @@ Sheet {
       // fit
       ColumnLayout {
         Layout.fillWidth: true
-        spacing: Style.spacing.sm
+        spacing: Theme.gapXs
         AppText { text: "Fit"; strong: true }
-        ButtonGroup {
+        ButtonGroupLite {
           options: [{ value: "auto", label: "Auto" }, { value: "fill", label: "Fill" }, { value: "fit", label: "Fit" }]
           value: root.fit
-          onChanged: function(v) { root.fit = v; debounce.restart() }
+          onPicked: function(v) { root.fit = v; debounce.restart() }
         }
         AppText { Layout.fillWidth: true; text: root.fitNote(); size: "small"; tone: "faint"; wrapMode: Text.Wrap }
       }
@@ -370,11 +370,11 @@ Sheet {
       // background
       ColumnLayout {
         Layout.fillWidth: true
-        spacing: Style.spacing.sm
+        spacing: Theme.gapXs
         AppText { text: "Background"; strong: true }
         Flow {
           Layout.fillWidth: true
-          spacing: Style.spacing.md
+          spacing: Theme.gapSm
           Repeater {
             model: root.swatches
             // as tall as the hex field, so the circles sit on its centre line
@@ -406,7 +406,7 @@ Sheet {
               TapHandler { onTapped: root.pickBackground(sw.modelData) }
             }
           }
-          TextField {
+          AppTextField {
             id: hexField
             width: Style.space(120)
             placeholderText: "#ffffff"
@@ -436,7 +436,7 @@ Sheet {
           id: warnRow
           required property string modelData
           Layout.fillWidth: true
-          spacing: Style.spacing.lg
+          spacing: Theme.gapMd
           FontMetrics { id: warnMetrics; font: warnText.font }
           Item {
             Layout.alignment: Qt.AlignTop

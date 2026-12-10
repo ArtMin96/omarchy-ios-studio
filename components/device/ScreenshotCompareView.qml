@@ -23,7 +23,7 @@ ColumnLayout {
   readonly property var svc: app.device
   readonly property var projects: app.projects ? app.projects.items || [] : []
 
-  spacing: Style.spacing.huge
+  spacing: Theme.pageGap
 
   // ---------------------------------------------------------------- project
   property string projectPath: ""
@@ -234,33 +234,30 @@ ColumnLayout {
   }
 
   // ================================================================ project + name + actions
-  ColumnLayout {
+  Card {
     Layout.fillWidth: true
     visible: root.projects.length > 0
-    spacing: Style.spacing.lg
-
-    AppText {
-      Layout.fillWidth: true
-      wrapMode: Text.Wrap
-      tone: "dim"
-      Layout.bottomMargin: Style.spacing.md
-      text: "Save a screenshot of a screen as its baseline, then compare the iPhone's screen against it after a change. The status bar is ignored."
-    }
+    title: "Compare screenshots"
+    subtitle: "Save a screen as a baseline, then compare against it after a change (status bar ignored)."
+    glyph: Model.Glyph.compare
+    glyphBadge: true
+    glyphColor: Theme.hueDevice
+    contentSpacing: Theme.gapLg
 
     GridLayout {
       id: fields
       Layout.fillWidth: true
       columns: width < Style.space(440) ? 1 : 2
-      columnSpacing: Style.spacing.xl
-      rowSpacing: Style.spacing.lg
+      columnSpacing: Theme.gapMd
+      rowSpacing: Theme.gapMd
 
       ColumnLayout {
         Layout.fillWidth: true
         Layout.preferredWidth: 1
         Layout.alignment: Qt.AlignTop
-        spacing: Style.spacing.labelGap
+        spacing: Theme.gapXs
         AppText { text: "Project"; size: "caption"; tone: "dim" }
-        Dropdown {
+        AppSelect {
           Layout.fillWidth: true
           showLabel: false
           enabled: root.busy === ""             // the running step belongs to this project
@@ -274,9 +271,9 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.preferredWidth: 1
         Layout.alignment: Qt.AlignTop
-        spacing: Style.spacing.labelGap
+        spacing: Theme.gapXs
         AppText { text: "Screen name"; size: "caption"; tone: "dim" }
-        TextField {
+        AppTextField {
           id: nameField
           Layout.fillWidth: true
           placeholderText: "home, settings, …"
@@ -287,7 +284,7 @@ ColumnLayout {
 
     Flow {
       Layout.fillWidth: true
-      spacing: Style.spacing.lg
+      spacing: Theme.buttonGap
       ActionButton {
         id: compareButton
         text: root.busy === "compare-shot" ? "Taking screenshot…" : (root.busy === "comparing" ? "Comparing…" : "Compare")
@@ -329,23 +326,23 @@ ColumnLayout {
   }
 
   // ================================================================ result
-  ColumnLayout {
+  Card {
     Layout.fillWidth: true
     visible: !!root.result
-    spacing: Style.spacing.lg
-
-    SectionHeader {
-      Layout.fillWidth: true
-      text: "Result"
-      detail: root.result ? "“" + root.result.name + "”" : ""
-      trailing: [ IconButton { glyph: Model.Glyph.close; tooltip: "Close the result"; onClicked: root.result = null } ]
-    }
+    title: "Result"
+    meta: root.result ? "“" + root.result.name + "”" : ""
+    glyph: Model.Glyph.image
+    glyphBadge: true
+    glyphColor: Theme.hueDevice
+    contentSpacing: Theme.gapLg
+    actions: [ IconButton { glyph: Model.Glyph.close; tooltip: "Close the result"; onClicked: root.result = null } ]
 
     RowLayout {
       Layout.fillWidth: true
-      spacing: Style.spacing.lg
+      spacing: Theme.gapMd
       StatusPill {
         id: verdictPill
+        dot: true
         Layout.alignment: Qt.AlignTop
         readonly property var vi: root.verdictInfo[root.verdict] || { label: root.verdict, level: "info" }
         level: vi.level
@@ -357,7 +354,7 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.alignment: Qt.AlignTop
         Layout.topMargin: Math.max(0, (verdictPill.implicitHeight - resultMetrics.height) / 2)
-        spacing: Style.spacing.xxs
+        spacing: Theme.gapXxs
         AppText { id: resultLine; Layout.fillWidth: true; text: root.resultText; wrapMode: Text.Wrap }
         AppText { Layout.fillWidth: true; visible: root.resultNotes !== ""; text: root.resultNotes; size: "small"; tone: "faint"; wrapMode: Text.Wrap }
       }
@@ -367,7 +364,7 @@ ColumnLayout {
     RowLayout {
       id: panes
       Layout.fillWidth: true
-      spacing: Style.spacing.lg
+      spacing: Theme.gapMd
       readonly property real paneW: (width - spacing * 2) / 3
       readonly property real aspect: root.result && root.result.width > 0 && root.result.height > 0 ? root.result.width / root.result.height : 1206 / 2622
       readonly property real cellH: Math.min(Style.space(520), Math.max(Style.space(160), paneW / aspect))
@@ -413,9 +410,7 @@ ColumnLayout {
 
     Flow {
       Layout.fillWidth: true
-      // With only the borderless Delete button left (Same), its glyph lines up with the panes' edge.
-      Layout.leftMargin: root.verdict === "same" ? -(Style.spacing.controlPaddingX + Style.spacing.xs) : 0
-      spacing: Style.spacing.lg
+      spacing: Theme.buttonGap
       ActionButton {
         visible: root.verdict !== "same"
         text: root.verdict === "no-baseline" ? "Save as baseline" : "Accept as new baseline"
@@ -429,7 +424,6 @@ ColumnLayout {
         visible: root.verdict !== "no-baseline"
         text: "Delete baseline"
         glyph: Model.Glyph.trash
-        kind: "ghost"
         busy: root.busy === "deleting"
         disabled: root.busy !== "" && !busy
         tooltip: root.busy !== "" ? "Wait for the current step to finish" : "Delete the saved screenshot “" + (root.result ? root.result.name : "") + "”"
@@ -439,30 +433,29 @@ ColumnLayout {
   }
 
   // ================================================================ baselines of the project
-  ColumnLayout {
+  Card {
     Layout.fillWidth: true
     visible: root.projectPath !== ""
-    spacing: Style.spacing.md
-
-    SectionHeader {
-      Layout.fillWidth: true
-      text: "Baselines"
-      detail: root.listStatus === "ready" && root.baselines.length ? String(root.baselines.length) : ""
-      trailing: [ IconButton { glyph: Model.Glyph.refresh; tooltip: "Read the list again"; busy: baselineList.busy; onClicked: root.loadBaselines() } ]
-    }
+    title: "Baselines"
+    glyph: Model.Glyph.image
+    glyphBadge: true
+    glyphColor: Theme.hueDevice
+    badge: root.listStatus === "ready" ? root.baselines.length : 0
+    contentSpacing: Theme.gapXxs
+    actions: [ IconButton { glyph: Model.Glyph.refresh; tooltip: "Read the list again"; busy: baselineList.busy; onClicked: root.loadBaselines() } ]
 
     Skeleton {
       Layout.fillWidth: true
       visible: root.listStatus === "loading" && root.baselines.length === 0
       lines: 2
-      rowHeight: Style.space(44)
-      gap: Style.spacing.md
+      rowHeight: Theme.rowHeight
+      gap: Theme.gapSm
     }
 
     ErrorState {
       Layout.fillWidth: true
       visible: !!baselineList.error          // a failed reload too (the old list stays below)
-      banner: true
+      banner: true; bleed: true
       app: root.app
       title: "Couldn't list the baselines"
       error: baselineList.error
@@ -471,6 +464,7 @@ ColumnLayout {
 
     QuietNote {
       Layout.fillWidth: true
+      bleed: true
       visible: root.listStatus === "ready" && root.baselines.length === 0
       glyph: Model.Glyph.image
       title: "No baselines yet for " + root.projectName + ", save one first"
@@ -484,7 +478,9 @@ ColumnLayout {
         required property var modelData
         required property int index
         Layout.fillWidth: true
+        bleed: true
         glyph: Model.Glyph.image
+        glyphBadge: true
         title: modelData.name
         subtitle: [root.dims(modelData.width, modelData.height), modelData.created ? "saved " + Model.relativeTime(modelData.created) : ""]
                   .filter(function(s) { return s !== "" }).join(" · ")

@@ -34,12 +34,13 @@ CursorSurface {
   signal pressRequested()
   signal clicked()
 
-  // Same glyph column as ListRow and BuildDiagnosticRow, so lists share a left text edge.
-  readonly property real iconColumn: Style.font.iconLarge * 1.4
+  // Same glyph column as ListRow and BuildDiagnosticRow (Theme.badgeSize, the glyph's ink on its left edge,
+  // then Theme.gapLg), so lists share a left glyph edge and a left text edge.
+  readonly property real iconColumn: Theme.badgeSize
 
   FontMetrics { id: lineMetrics; font: titleText.font }
 
-  implicitHeight: row.implicitHeight + Style.spacing.md * 2
+  implicitHeight: row.implicitHeight + Theme.gapSm * 2
   implicitWidth: Style.space(320)
 
   RowLayout {
@@ -47,18 +48,23 @@ CursorSurface {
     anchors.fill: parent
     // Vertical insets, not centring: the glyph sits on the first text line, so the text column
     // must start at the same y.
-    anchors.topMargin: Style.spacing.md
-    anchors.bottomMargin: Style.spacing.md
-    anchors.leftMargin: Style.spacing.rowPaddingX
-    anchors.rightMargin: Style.spacing.md
-    spacing: Style.spacing.xl
+    anchors.topMargin: Theme.gapSm
+    anchors.bottomMargin: Theme.gapSm
+    anchors.leftMargin: Theme.rowPadX
+    anchors.rightMargin: Theme.gapSm
+    spacing: Theme.gapLg
 
     Item {
       Layout.alignment: Qt.AlignTop
       Layout.preferredWidth: root.iconColumn
       Layout.preferredHeight: lineMetrics.height
+      // the ink, not the advance box, on the column's left edge (Nerd Font glyphs carry side bearings)
+      TextMetrics { id: glyphInk; font: glyphIcon.font; text: glyphIcon.glyph }
       Icon {
-        anchors.centerIn: parent
+        id: glyphIcon
+        x: -Math.round(glyphInk.tightBoundingRect.x)
+        horizontalAlignment: Text.AlignLeft
+        anchors.verticalCenter: parent.verticalCenter
         glyph: root.glyph
         color: root.hasCursor && !root.titleMuted ? Commons.Color.foreground : root.glyphColor
         size: Style.font.icon
@@ -68,10 +74,10 @@ CursorSurface {
     ColumnLayout {
       Layout.fillWidth: true
       Layout.alignment: Qt.AlignTop
-      spacing: Style.spacing.xxs
+      spacing: Theme.gapXxs
       RowLayout {
         Layout.fillWidth: true
-        spacing: Style.spacing.md
+        spacing: Theme.gapSm
         AppText {
           id: titleText
           Layout.fillWidth: true

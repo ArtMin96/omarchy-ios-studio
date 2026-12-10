@@ -75,12 +75,11 @@ Sheet {
   glyph: Model.Glyph.testTube
   preferredWidth: Style.space(760)
 
-  // The header glyph's box and ink (as ProjectFormatSheet): blocks start where its ink does, the summary's glyph
-  // column is as wide as its box, so the summary text starts on the title's left edge.
-  Icon { id: headGlyph; visible: false; glyph: root.glyph; size: Style.font.display }
-  TextMetrics { id: headInk; font.family: Style.font.family; font.pixelSize: Style.font.display * 100; text: root.glyph }
-  readonly property real inkInset: Math.max(0, (headGlyph.implicitWidth - headInk.advanceWidth / 100) / 2 + headInk.tightBoundingRect.x / 100)
-  readonly property real inkCentre: inkInset + headInk.tightBoundingRect.width / 200
+  // The header badge (SheetHeader: a 40 px IconBadge on the content edge). Boxed blocks start on the content edge;
+  // status glyphs centre in a column as wide as the badge, so their text starts on the title's left edge.
+  readonly property real glyphW: Theme.heroBadgeSize
+  readonly property real inkInset: 0
+  readonly property real inkCentre: glyphW / 2
   // The results list takes what the window leaves (between space(160) and space(420)).
   readonly property real listMaxHeight: Math.min(Style.space(420), Math.max(Style.space(160), root.height * 0.42))
 
@@ -187,8 +186,8 @@ Sheet {
     Layout.fillWidth: true
     Layout.leftMargin: root.inkInset
     visible: root.view !== "no_tests" && root.view !== "host_unsupported" && root.view !== "toolchain"
-    spacing: Style.spacing.md
-    TextField {
+    spacing: Theme.gapSm
+    AppTextField {
       id: filterField
       Layout.fillWidth: true
       enabled: !root.running
@@ -219,19 +218,19 @@ Sheet {
   ColumnLayout {
     Layout.fillWidth: true
     visible: root.running
-    spacing: Style.spacing.sm
+    spacing: Theme.gapXs
     Repeater {
       model: root.running ? root.shownSteps : []
       delegate: RowLayout {
         id: stepRow
         required property var modelData
         Layout.fillWidth: true
-        spacing: Style.spacing.xxl
+        spacing: Theme.gapLg
         FontMetrics { id: stepMetrics; font: stepTitle.font }
         // centred under the header glyph's ink
         Item {
           Layout.alignment: Qt.AlignTop
-          Layout.preferredWidth: headGlyph.implicitWidth
+          Layout.preferredWidth: root.glyphW
           Layout.preferredHeight: stepMetrics.height
           Icon {
             x: root.inkCentre - width / 2
@@ -261,11 +260,11 @@ Sheet {
   RowLayout {
     Layout.fillWidth: true
     visible: root.headline() !== ""
-    spacing: Style.spacing.xxl
+    spacing: Theme.gapLg
     FontMetrics { id: headMetrics; font: headText.font }
     Item {
       Layout.alignment: Qt.AlignTop
-      Layout.preferredWidth: headGlyph.implicitWidth
+      Layout.preferredWidth: root.glyphW
       Layout.preferredHeight: headMetrics.height
       Icon {
         x: root.inkCentre - width / 2
@@ -278,7 +277,7 @@ Sheet {
     }
     ColumnLayout {
       Layout.fillWidth: true
-      spacing: Style.spacing.xxs
+      spacing: Theme.gapXxs
       AppText { id: headText; Layout.fillWidth: true; text: root.headline(); strong: root.view !== "idle"; elide: Text.ElideRight }
       AppText { Layout.fillWidth: true; visible: text !== ""; text: root.headDetail(); tone: "dim"; size: "small"; wrapMode: Text.Wrap }
     }
@@ -289,7 +288,7 @@ Sheet {
     Layout.fillWidth: true
     Layout.leftMargin: root.inkInset
     visible: hintText.text !== ""
-    spacing: Style.spacing.lg
+    spacing: Theme.gapMd
     AppText {
       id: hintText
       Layout.fillWidth: true
@@ -312,15 +311,16 @@ Sheet {
   // a test crashed: the ones after it didn't run
   RowLayout {
     Layout.fillWidth: true
-    Layout.leftMargin: root.inkInset + Style.spacing.rowPaddingX     // the result rows' glyph column and gap
+    Layout.leftMargin: root.inkInset + Theme.rowPadX     // the result rows' glyph column and gap
     visible: !root.running && !!root.run && !!root.run.result && !!root.run.result.crashed
-    spacing: Style.spacing.xl
+    spacing: Theme.gapLg
     FontMetrics { id: crashMetrics; font: crashText.font }
     Item {
       Layout.alignment: Qt.AlignTop
-      Layout.preferredWidth: Style.font.iconLarge * 1.4
+      Layout.preferredWidth: Theme.badgeSize
       Layout.preferredHeight: crashMetrics.height
-      Icon { anchors.centerIn: parent; glyph: Model.Glyph.warn; color: Theme.warn; size: Style.font.icon }
+      TextMetrics { id: crashIconInk; font: crashIcon.font; text: crashIcon.glyph }
+      Icon { id: crashIcon; x: -Math.round(crashIconInk.tightBoundingRect.x); horizontalAlignment: Text.AlignLeft; anchors.verticalCenter: parent.verticalCenter; glyph: Model.Glyph.warn; color: Theme.warn; size: Style.font.icon }
     }
     AppText {
       id: crashText
@@ -341,7 +341,7 @@ Sheet {
     // past the cap the list scrolls: a scrollbar that stays, and a gutter for it (only then, so the rows don't
     // rewrap whenever the bar comes and goes)
     readonly property bool scrolls: list.contentHeight > root.listMaxHeight
-    radius: Style.cornerRadius
+    radius: Theme.radiusSmall
     color: "transparent"
     border.width: Style.normalBorderWidth
     border.color: Theme.hairline
@@ -361,7 +361,7 @@ Sheet {
       delegate: TestResultRow {
         required property var modelData
         required property int index
-        width: list.width - (list.parent.scrolls ? Style.spacing.lg : 0)
+        width: list.width - (list.parent.scrolls ? Theme.gapMd : 0)
         kind: modelData.kind
         test: modelData.test || ({})
         count: modelData.kind === "passedGroup" ? (root.counts.passed || modelData.count) : 0
@@ -382,7 +382,7 @@ Sheet {
   }
   AppText {
     Layout.fillWidth: true
-    Layout.leftMargin: root.inkInset + Style.spacing.rowPaddingX
+    Layout.leftMargin: root.inkInset + Theme.rowPadX
     visible: root.passedOpen && !!root.res && root.res.passedTotal > root.res.passed.length
     text: "Showing " + (root.res ? root.res.passed.length : 0) + " of " + (root.res ? root.res.passedTotal : 0) + " passed tests."
     tone: "faint"; size: "small"
@@ -393,10 +393,12 @@ Sheet {
     Layout.fillWidth: true
     Layout.leftMargin: root.inkInset
     visible: root.view === "build_failed" && root.compileProblems.length > 0
-    spacing: Style.spacing.xs
+    spacing: Theme.gapXs
     Repeater {
       model: root.view === "build_failed" ? root.compileProblems : []
       delegate: BuildDiagnosticRow {
+        radius: Theme.radiusSmall
+        fill: Theme.hoverWash
         required property var modelData
         Layout.fillWidth: true
         diag: modelData
@@ -411,8 +413,8 @@ Sheet {
   // ---------------------------------------------------------------- no test target
   EmptyState {
     Layout.fillWidth: true
-    Layout.topMargin: Style.spacing.lg
-    Layout.bottomMargin: Style.spacing.lg
+    Layout.topMargin: Theme.gapMd
+    Layout.bottomMargin: Theme.gapMd
     visible: root.view === "no_tests"
     compact: true
     glyph: Model.Glyph.testTube
@@ -435,33 +437,34 @@ Sheet {
     Layout.fillWidth: true
     Layout.leftMargin: root.inkInset
     visible: root.view === "host_unsupported"
-    radius: Style.cornerRadius
+    radius: Theme.radiusSmall
     color: Theme.levelFill("warn")
     border.width: Style.normalBorderWidth
     border.color: Util.alpha(Theme.warn, 0.35)
-    implicitHeight: hostCol.implicitHeight + Style.spacing.lg * 2
+    implicitHeight: hostCol.implicitHeight + Theme.gapMd * 2
     // the rows' insets, glyph column and gap (BuildDiagnosticRow), so its glyph and text line up with the imports below
     ColumnLayout {
       id: hostCol
       anchors.fill: parent
-      anchors.topMargin: Style.spacing.lg
-      anchors.bottomMargin: Style.spacing.lg
-      anchors.leftMargin: Style.spacing.rowPaddingX
-      anchors.rightMargin: Style.spacing.md
-      spacing: Style.spacing.xs
+      anchors.topMargin: Theme.gapMd
+      anchors.bottomMargin: Theme.gapMd
+      anchors.leftMargin: Theme.rowPadX
+      anchors.rightMargin: Theme.gapSm
+      spacing: Theme.gapXs
       RowLayout {
         Layout.fillWidth: true
-        spacing: Style.spacing.xl
+        spacing: Theme.gapLg
         FontMetrics { id: hostMetrics; font: hostTitle.font }
         Item {
           Layout.alignment: Qt.AlignTop
-          Layout.preferredWidth: Style.font.iconLarge * 1.4
+          Layout.preferredWidth: Theme.badgeSize
           Layout.preferredHeight: hostMetrics.height
-          Icon { anchors.centerIn: parent; glyph: Model.Glyph.warn; color: Theme.warn; size: Style.font.icon }
+          TextMetrics { id: hostIconInk; font: hostIcon.font; text: hostIcon.glyph }
+          Icon { id: hostIcon; x: -Math.round(hostIconInk.tightBoundingRect.x); horizontalAlignment: Text.AlignLeft; anchors.verticalCenter: parent.verticalCenter; glyph: Model.Glyph.warn; color: Theme.warn; size: Style.font.icon }
         }
         ColumnLayout {
           Layout.fillWidth: true
-          spacing: Style.spacing.xxs
+          spacing: Theme.gapXxs
           AppText { id: hostTitle; Layout.fillWidth: true; text: "This code can't run on the computer"; strong: true; wrapMode: Text.Wrap }
           AppText {
             Layout.fillWidth: true
@@ -486,10 +489,12 @@ Sheet {
     Layout.fillWidth: true
     Layout.leftMargin: root.inkInset
     visible: root.view === "host_unsupported" && root.blockers.length > 0
-    spacing: Style.spacing.xs
+    spacing: Theme.gapXs
     Repeater {
       model: root.view === "host_unsupported" ? root.blockers.slice(0, 20) : []
       delegate: BuildDiagnosticRow {
+        radius: Theme.radiusSmall
+        fill: Theme.hoverWash
         required property var modelData
         Layout.fillWidth: true
         diag: ({ severity: "warning", category: "compiler", message: "import " + (modelData.module || "SwiftUI"),
@@ -504,8 +509,8 @@ Sheet {
   // ---------------------------------------------------------------- the filter matched nothing
   EmptyState {
     Layout.fillWidth: true
-    Layout.topMargin: Style.spacing.lg
-    Layout.bottomMargin: Style.spacing.lg
+    Layout.topMargin: Theme.gapMd
+    Layout.bottomMargin: Theme.gapMd
     visible: root.view === "no_match"
     compact: true
     glyph: Model.Glyph.filter
@@ -538,8 +543,8 @@ Sheet {
   RowLayout {
     Layout.fillWidth: true
     Layout.leftMargin: root.inkInset
-    Layout.topMargin: Style.spacing.xs
-    spacing: Style.spacing.lg
+    Layout.topMargin: Theme.gapXs
+    spacing: Theme.gapMd
     FontMetrics { id: noteMetrics; font: noteText.font }
     Item {
       Layout.alignment: Qt.AlignTop

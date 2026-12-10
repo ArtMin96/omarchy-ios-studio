@@ -8,14 +8,14 @@ import "../components/projects"
 import "../lib/Model.js" as Model
 
 // Projects (projects slice): your xtool apps, Run on iPhone, .ipa builds, 7-day renewal,
-// new-app templates, project settings checks (on each card), watch mode (compile on save, app.watch:
-// in each card's Run menu, `w` for the highlighted one), format and lint (More › Format project… / Lint
+// new-app templates, project settings checks (each card's warnings pill), watch mode (compile on save, app.watch:
+// in each card's Run menu, `w` for the highlighted one), format and lint (⋮ › Code › Format project… / Lint
 // project, `F` / `L` for the highlighted one: ProjectFormatSheet, style warnings in the drawer's
-// Problems), Swift packages (More › Packages…, `P`: ProjectPackagesSheet), the app icon (More › Set icon…:
-// ProjectIconSheet; deep link {action: "icon", path}), hot reload (each card's switch, `H` for the highlighted one;
-// app.hotReload; deep links {action: "hot-reload-start" | "hot-reload-stop" | "hot-reload-restart" |
-// "hot-reload-enable", path}), unit tests (More › Run tests, `T` for the highlighted one: ProjectTestsSheet; deep link
-// {action: "test", path}) and the build drawer.
+// Problems), Swift packages (⋮ › Code › Packages…, `P`: ProjectPackagesSheet), the app icon (⋮ › Project › Set
+// icon…: ProjectIconSheet; deep link {action: "icon", path}), hot reload (each card's chip, `H` for the highlighted
+// one; app.hotReload; deep links {action: "hot-reload-start" | "hot-reload-stop" | "hot-reload-restart" |
+// "hot-reload-enable", path}), unit tests (⋮ › Build › Run tests, `T` for the highlighted one: ProjectTestsSheet;
+// deep link {action: "test", path}) and the build drawer. `m` opens the highlighted card's ⋮ menu.
 Item {
   id: page
   required property var app
@@ -104,7 +104,7 @@ Item {
     if (event.text === "b") { page.panelOpen = !page.panelOpen; return true }
     if (event.text === "e" && cur) { svc.openInEditor(cur); return true }
     if (event.text === "o" && cur) { svc.reveal(cur); return true }
-    if (event.text === "m" && cur) { var it = cards.itemAt(page.cursor); if (it) it.expanded = !it.expanded; return true }
+    if (event.text === "m" && cur) { var it = cards.itemAt(page.cursor); if (it) it.toggleMenu(); return true }
     if (event.text === "a") { page.addExisting(); return true }
     if (event.text === "w" && cur) { page.toggleWatch(cur); return true }
     if (event.text === "F" && cur) { formatSheet.openFor(cur); return true }
@@ -185,7 +185,7 @@ Item {
     anchors.bottom: parent.bottom
     anchors.left: parent.left
     width: page.panelOpen && page.pushLayout ? page.width - page.panelWidth : page.width
-    Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+    Behavior on width { NumberAnimation { duration: Theme.durSlide; easing.type: Easing.Bezier; easing.bezierCurve: Theme.ease } }
 
     title: "Projects"
     subtitle: "Build your apps and run them on your iPhone."
@@ -195,14 +195,16 @@ Item {
       text: page.svc.building ? "Building " + page.svc.build.name : ""
     }
     actions: [
-      IconButton { glyph: Model.Glyph.folderPlus; tooltip: "Add an existing project folder (a)"; onClicked: page.addExisting() },
-      ActionButton { text: "New app"; glyph: Model.Glyph.plus; tooltip: "Create an app from a template (n)"; onClicked: newSheet.open() },
-      IconButton {
+      ActionButton {
+        text: page.panelOpen ? "Hide build" : "Build log"
         glyph: Model.Glyph.console
-        tooltip: page.panelOpen ? "Hide build panel (b)" : "Show build panel (b)"
+        kind: "ghost"
+        tooltip: page.panelOpen ? "Hide the build panel (b)" : "Show the build panel (b)"
         visible: !!page.svc.build.kind
         onClicked: page.panelOpen = !page.panelOpen
-      }
+      },
+      ActionButton { text: "Add folder"; glyph: Model.Glyph.folderPlus; kind: "ghost"; tooltip: "Add an existing project folder (a)"; onClicked: page.addExisting() },
+      ActionButton { text: "New app"; glyph: Model.Glyph.plus; kind: "primary"; tooltip: "Create an app from a template (n)"; onClicked: newSheet.open() }
     ]
 
     // ---- loading / error / setup
@@ -211,7 +213,7 @@ Item {
       visible: page.svc.status === "loading" && !page.svc.loadedOnce
       lines: 3
       rowHeight: Style.space(92)
-      gap: Style.spacing.lg
+      gap: Theme.pageGap
     }
 
     ErrorState {
@@ -232,69 +234,46 @@ Item {
       error: ({ code: "missing-xtool", message: "xtool isn't installed yet, so apps can't be built. Setup installs it for you.", fix: { label: "Install xtool", page: "setup", step: "xtool" } })
     }
 
-    // ---- hints: no iPhone, signing about to expire
-    BorderSurface {
+    // ---- hints: no iPhone, signing about to expire (prominent cards: a wash, an icon badge, one compact action)
+    Card {
       Layout.fillWidth: true
       visible: page.svc.loadedOnce && page.svc.items.length > 0 && !page.svc.canRun
-      radius: Style.cornerRadius
-      color: Theme.levelFill("info")
-      borderSpec: Border.flat(Util.alpha(Commons.Color.accent, 0.35), Style.normalBorderWidth)
-      padding: Style.spacing.xl
-      implicitHeight: hintRow.implicitHeight + contentTopInset + contentBottomInset
-      RowLayout {
-        id: hintRow
-        anchors.fill: parent
-        anchors.topMargin: parent.contentTopInset; anchors.bottomMargin: parent.contentBottomInset
-        anchors.leftMargin: parent.contentLeftInset; anchors.rightMargin: parent.contentRightInset
-        spacing: Style.spacing.xl
-        Icon { glyph: Model.Glyph.phone; color: Commons.Color.accent; size: Style.font.iconLarge }
-        AppText { Layout.fillWidth: true; wrapMode: Text.Wrap; text: "Connect your iPhone to run apps on it. You can still build .ipa files without it." }
-        ActionButton { text: "Open iPhone"; compact: true; onClicked: page.app.nav("device") }
-      }
+      prominent: true
+      accent: Theme.info
+      glyph: Model.Glyph.phone
+      glyphBadge: true
+      title: "Connect your iPhone to run apps on it"
+      subtitle: "You can still build .ipa files without it."
+      actions: [ ActionButton { text: "Open iPhone"; glyph: Model.Glyph.chevronRight; compact: true; onClicked: page.app.nav("device") } ]
     }
 
-    BorderSurface {
+    Card {
       Layout.fillWidth: true
       visible: page.expiring.length > 0
-      radius: Style.cornerRadius
-      color: Theme.levelFill("warn")
-      borderSpec: Border.flat(Util.alpha(Theme.warn, 0.45), Style.normalBorderWidth)
-      padding: Style.spacing.xl
-      implicitHeight: expRow.implicitHeight + contentTopInset + contentBottomInset
-      RowLayout {
-        id: expRow
-        anchors.fill: parent
-        anchors.topMargin: parent.contentTopInset; anchors.bottomMargin: parent.contentBottomInset
-        anchors.leftMargin: parent.contentLeftInset; anchors.rightMargin: parent.contentRightInset
-        spacing: Style.spacing.xl
-        Icon { glyph: Model.Glyph.timer; color: Theme.warn; size: Style.font.iconLarge }
-        ColumnLayout {
-          Layout.fillWidth: true
-          spacing: Style.spacing.xxs
-          AppText {
-            Layout.fillWidth: true; strong: true; wrapMode: Text.Wrap
-            text: {
-              var p = page.expiring[0]
-              if (!p) return ""
-              var d = p.signing.daysLeft
-              var when = d <= 0 ? "has stopped opening" : d < 1 ? "stops opening in " + Math.max(1, Math.round(d * 24)) + " hours" : "stops opening tomorrow"
-              return p.name + " " + when + (page.expiring.length > 1 ? " (and " + Model.plural(page.expiring.length - 1, "more app") + ")" : "")
-            }
-          }
-          AppText { Layout.fillWidth: true; tone: "dim"; size: "small"; wrapMode: Text.Wrap; text: "Free Apple IDs sign apps for 7 days. Re-signing reinstalls it on your iPhone; its data stays." }
-        }
-        ActionButton {
-          text: "Re-sign now"; glyph: Model.Glyph.sync; compact: true
-          enabled: !page.svc.building
-          onClicked: page.startKind(page.expiring[0], "renew")
-        }
+      prominent: true
+      accent: Theme.warn
+      glyph: Model.Glyph.timer
+      glyphBadge: true
+      title: {
+        var p = page.expiring[0]
+        if (!p) return ""
+        var d = p.signing.daysLeft
+        var when = d <= 0 ? "has stopped opening" : d < 1 ? "stops opening in " + Math.max(1, Math.round(d * 24)) + " hours" : "stops opening tomorrow"
+        return p.name + " " + when + (page.expiring.length > 1 ? " (and " + Model.plural(page.expiring.length - 1, "more app") + ")" : "")
       }
+      subtitle: "Free Apple IDs sign apps for 7 days. Re-signing reinstalls it on your iPhone; its data stays."
+      actions: [ ActionButton {
+        text: "Re-sign now"; glyph: Model.Glyph.sync; compact: true
+        disabled: page.svc.building
+        tooltip: page.svc.building ? "Wait for the running build to finish." : ""
+        onClicked: page.startKind(page.expiring[0], "renew")
+      } ]
     }
 
     // ---- empty
     EmptyState {
       Layout.fillWidth: true
-      Layout.topMargin: Style.spacing.huge
+      Layout.topMargin: Theme.gapXxl
       visible: page.svc.loadedOnce && page.svc.status !== "error" && page.svc.items.length === 0
       glyph: Model.Glyph.sparkles
       title: "Make your first iPhone app"
@@ -308,18 +287,19 @@ Item {
     }
 
     // ---- list
-    RowLayout {
+    SectionHeader {
       Layout.fillWidth: true
       visible: page.svc.items.length > 0
-      spacing: Style.spacing.lg
-      SectionHeader { Layout.fillWidth: true; text: "Your apps"; detail: page.query ? page.shown.length + " of " + page.svc.items.length : String(page.svc.items.length) }
-      FilterField {
+      text: "Your apps"
+      badge: page.query ? page.shown.length + " of " + page.svc.items.length : page.svc.items.length
+      trailing: [ FilterField {
         id: search
         visible: page.svc.items.length > 3
-        Layout.preferredWidth: Style.space(220)
+        width: Style.space(220)
+        compact: true
         placeholder: "Filter apps  /"
         onTextChanged: { page.query = text; page.cursor = 0 }
-      }
+      } ]
     }
 
     Repeater {
@@ -364,54 +344,70 @@ Item {
     }
 
     // ---- packages that could become apps
-    SectionHeader {
+    Card {
       Layout.fillWidth: true
-      Layout.topMargin: Style.spacing.lg
       visible: page.svc.convertible.length > 0
-      text: "Swift packages that could be apps"
-      detail: String(page.svc.convertible.length)
-    }
-    Repeater {
-      model: page.svc.convertible
-      delegate: ListRow {
-        required property var modelData
-        Layout.fillWidth: true
-        glyph: Model.Glyph.package
-        title: modelData.name
-        subtitle: modelData.displayPath
-        trailing: [ ActionButton { text: "Make it an app"; compact: true; kind: "ghost"; onClicked: page.svc.convert(modelData.path) } ]
+      title: "Swift packages that could be apps"
+      subtitle: "They have a Package.swift but no xtool.yml yet."
+      badge: page.svc.convertible.length
+      contentSpacing: Theme.gapXs
+      Repeater {
+        model: page.svc.convertible
+        delegate: ListRow {
+          required property var modelData
+          Layout.fillWidth: true
+          bleed: true          // badge and buttons on the card's inner edges
+          glyphBadge: true
+          glyph: Model.Glyph.package
+          glyphColor: Theme.dim
+          title: modelData.name
+          subtitle: modelData.displayPath
+          trailing: [ ActionButton { text: "Make it an app"; compact: true; kind: "ghost"; onClicked: page.svc.convert(modelData.path) } ]
+        }
       }
     }
 
     // ---- recent builds
-    SectionHeader {
+    Card {
       Layout.fillWidth: true
-      Layout.topMargin: Style.spacing.lg
       visible: page.svc.history.length > 0
-      text: "Recent builds"
-      trailing: [ ActionButton { text: "All build logs"; kind: "ghost"; compact: true; onClicked: page.app.nav("logs", { tab: "builds" }) } ]
-    }
-    Repeater {
-      model: page.svc.history.slice(0, 6)
-      delegate: ListRow {
-        required property var modelData
-        Layout.fillWidth: true
-        readonly property string lv: modelData.result === "ok" ? "ok" : modelData.result === "cancelled" ? "info" : "error"
-        glyph: modelData.result === "ok" ? Model.Glyph.checkCircle : modelData.result === "cancelled" ? Model.Glyph.stop : Model.Glyph.error
-        glyphColor: Theme.levelColor(lv)
-        title: modelData.name + " · " + (Model.isWatchBuild(modelData) && modelData.kind === "compile" ? "Compile on save"
-                                         : Model.isWatchBuild(modelData) && modelData.kind === "run" ? "Run on save"
-                                         : ({ run: "Run", ipa: ".ipa", renew: "Re-sign", install: "Reinstall", compile: "Build" }[modelData.kind] || modelData.kind))
-        subtitle: (page.sharedNames[modelData.name] === true ? Model.tildePath(modelData.path, page.app.home) + " · " : "")
-                  + (modelData.result === "ok"
-                     ? "Finished in " + Model.formatDuration(modelData.duration) + (modelData.warnings ? " · " + Model.plural(modelData.warnings, "warning") : "")
-                     : (modelData.errorMessage || "Failed"))
-        meta: Model.relativeTime(modelData.time)
-        trailing: [ IconButton { glyph: Model.Glyph.file; tooltip: "Open this build's log"; visible: !!modelData.logFile; onClicked: page.svc.openBuildLog(modelData.logFile) } ]
+      title: "Recent builds"
+      badge: Math.min(6, page.svc.history.length)
+      badgeLevel: "ok"
+      contentSpacing: Theme.gapXs
+      actions: [ ActionButton { text: "All build logs"; glyph: Model.Glyph.arrowRight; kind: "ghost"; compact: true; onClicked: page.app.nav("logs", { tab: "builds" }) } ]
+      Repeater {
+        model: page.svc.history.slice(0, 6)
+        delegate: ListRow {
+          required property var modelData
+          Layout.fillWidth: true
+          bleed: true
+          glyphBadge: true
+          readonly property string lv: modelData.result === "ok" ? "ok" : modelData.result === "cancelled" ? "info" : "error"
+          glyph: modelData.result === "ok" ? Model.Glyph.checkCircle : modelData.result === "cancelled" ? Model.Glyph.stop : Model.Glyph.error
+          glyphColor: Theme.levelColor(lv)
+          title: modelData.name + " · " + (Model.isWatchBuild(modelData) && modelData.kind === "compile" ? "Compile on save"
+                                           : Model.isWatchBuild(modelData) && modelData.kind === "run" ? "Run on save"
+                                           : ({ run: "Run", ipa: ".ipa", renew: "Re-sign", install: "Reinstall", compile: "Build" }[modelData.kind] || modelData.kind))
+          subtitle: (page.sharedNames[modelData.name] === true ? Model.tildePath(modelData.path, page.app.home) + " · " : "")
+                    + (modelData.result === "ok"
+                       ? "Finished in " + Model.formatDuration(modelData.duration) + (modelData.warnings ? " · " + Model.plural(modelData.warnings, "warning") : "")
+                       : (modelData.errorMessage || "Failed"))
+          // Time and log button as one trailing group on the row's centre line, their inks 8 px apart (the Row's 4,
+          // plus 4, minus the button's own inset around its glyph); the glyph ends on the card's inner edge (bleed).
+          trailing: [
+            Item {
+              implicitWidth: timeText.implicitWidth + (logButton.visible ? Theme.buttonGap - Theme.gapXs - Theme.ghostBleed(logButton) : 0)
+              implicitHeight: timeText.implicitHeight
+              AppText { id: timeText; text: Model.relativeTime(modelData.time); size: "small"; tone: "faint" }
+            },
+            IconButton { id: logButton; glyph: Model.Glyph.file; compact: true; tooltip: "Open this build's log"; visible: !!modelData.logFile; onClicked: page.svc.openBuildLog(modelData.logFile) }
+          ]
+        }
       }
     }
 
-    Item { Layout.preferredHeight: Style.spacing.huge }
+    Item { Layout.preferredHeight: Theme.gapXxl }
   }
 
   // ---------------------------------------------------------------- build drawer

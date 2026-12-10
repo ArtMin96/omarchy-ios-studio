@@ -55,7 +55,7 @@ ColumnLayout {
   readonly property bool empty: status === "ready" && !!reply && (!reply.exists || keys.length === 0)
   // the chevron slot is kept only when a shown row can open, so plain keys start on the row's padding
   readonly property bool anyExpandable: shown.some(function(k) { return root.expandable(k) })
-  readonly property real chevronSlot: anyExpandable ? Style.font.icon + Style.spacing.xl : 0
+  readonly property real chevronSlot: anyExpandable ? Style.font.icon + Theme.gapMd : 0
   readonly property bool locked: view.running
   readonly property string lockReason: view.appName + " is running. Stop it first, or it writes its own copy back over your change."
   readonly property bool narrow: width > 0 && width < Style.space(560)
@@ -65,7 +65,7 @@ ColumnLayout {
     return Math.ceil(Math.min(Math.max(w, Style.space(120)), root.width * 0.38))
   }
 
-  spacing: Style.spacing.lg
+  spacing: Theme.gapMd
 
   onBundleIdChanged: { result = null; reverted = []; expanded = ({}); defaults.reset(); defaults.load() }
 
@@ -208,17 +208,17 @@ ColumnLayout {
   RowLayout {
     Layout.fillWidth: true
     visible: root.status === "ready" && !root.empty
-    spacing: Style.spacing.lg
+    spacing: Theme.buttonGap
     FilterField { id: filter; Layout.fillWidth: true; Layout.maximumWidth: Style.space(360); placeholder: "Filter keys and values" }
     Item { Layout.fillWidth: true }
     ActionButton {
-      text: root.narrow ? "" : "New key"; glyph: Model.Glyph.plus; kind: "ghost"
+      text: root.narrow ? "" : "New key"; glyph: Model.Glyph.plus
       disabled: root.locked
       tooltip: root.locked ? root.lockReason : (root.narrow ? "New key" : "")
       onClicked: editSheet.begin("", undefined, "string")
     }
     ActionButton {
-      text: root.narrow ? "" : "Copy as JSON"; glyph: Model.Glyph.json; kind: "ghost"
+      text: root.narrow ? "" : "Copy as JSON"; glyph: Model.Glyph.json
       tooltip: root.narrow ? "Copy as JSON" : ""
       onClicked: root.copyJson()
     }
@@ -263,11 +263,11 @@ ColumnLayout {
   RowLayout {
     Layout.fillWidth: true
     visible: root.status === "loading" && root.waiting && !!root.reply
-    spacing: Style.spacing.lg
+    spacing: Theme.gapMd
     Spinner { size: Style.font.body; running: parent.visible; color: Commons.Color.accent }
     AppText { Layout.fillWidth: true; text: "Waiting for iOS to save the app's settings…"; size: "small"; tone: "dim"; elide: Text.ElideRight }
   }
-  Skeleton { Layout.fillWidth: true; visible: root.status === "loading" && !root.reply && !root.waiting; lines: 6; rowHeight: Style.space(36); gap: Style.spacing.md }
+  Skeleton { Layout.fillWidth: true; visible: root.status === "loading" && !root.reply && !root.waiting; lines: 6; rowHeight: Style.space(36); gap: Theme.gapSm }
   ErrorState {
     Layout.fillWidth: true
     visible: root.status === "error"
@@ -297,9 +297,13 @@ ColumnLayout {
   // ---- the keys
   ColumnLayout {
     Layout.fillWidth: true
+    // the rows bleed like ListRow { bleed: true }: the wash reaches rowPadX past the page's edges on both
+    // sides, so each key sits on the toolbar's left edge and the row actions on its right edge
+    Layout.leftMargin: -Theme.rowPadX
+    Layout.rightMargin: -Theme.rowPadX
     visible: root.status !== "error" && !root.empty && root.reply !== null
     opacity: root.status === "loading" ? 0.5 : 1
-    spacing: Style.spacing.xxs
+    spacing: Theme.gapXxs
     Repeater {
       model: root.shown
       delegate: DefaultsRow { Layout.fillWidth: true }
@@ -345,25 +349,25 @@ ColumnLayout {
     signal dismissed()
     // narrow strips put the action under the text, so the text keeps its width
     readonly property bool stacked: width > 0 && width < Style.space(640)
-    implicitHeight: noticeRow.implicitHeight + Style.spacing.lg * 2
-    radius: Style.cornerRadius
+    implicitHeight: noticeRow.implicitHeight + Theme.gapMd * 2
+    radius: Theme.radius
     color: Theme.surface
     border.width: Style.normalBorderWidth
     border.color: Theme.hairline
     RowLayout {
       id: noticeRow
       anchors.fill: parent
-      anchors.margins: Style.spacing.lg
-      anchors.leftMargin: Style.spacing.xxl
-      spacing: Style.spacing.lg
+      anchors.margins: Theme.gapMd
+      anchors.leftMargin: Theme.rowPadX
+      spacing: Theme.gapMd
       // the glyph sits on the title's line, whatever the strip's height
       ColumnLayout {
         Layout.fillWidth: true
         Layout.alignment: Qt.AlignVCenter
-        spacing: Style.spacing.xxs
+        spacing: Theme.gapXxs
         RowLayout {
           Layout.fillWidth: true
-          spacing: Style.spacing.lg
+          spacing: Theme.gapMd
           FontMetrics { id: noticeFm; font: noticeTitle.font }
           Item {
             // centred on the title's first line when the title wraps
@@ -382,12 +386,12 @@ ColumnLayout {
         }
         AppText {
           Layout.fillWidth: true
-          Layout.leftMargin: Style.font.icon + Style.spacing.lg
+          Layout.leftMargin: Style.font.icon + Theme.gapMd
           visible: notice.text !== ""; text: notice.text; size: "small"; tone: "dim"; wrapMode: Text.Wrap
         }
         ActionButton {
-          Layout.leftMargin: Style.font.icon + Style.spacing.lg
-          Layout.topMargin: Style.spacing.md
+          Layout.leftMargin: Style.font.icon + Theme.gapMd
+          Layout.topMargin: Theme.gapSm
           visible: notice.actionText !== "" && notice.stacked
           text: notice.actionText; glyph: Model.Glyph.copy; compact: true
           tooltip: notice.actionTip
@@ -408,9 +412,9 @@ ColumnLayout {
   // ---- one key
   component TypeChip: Rectangle {
     property string kind: ""
-    implicitWidth: Math.max(chipMetrics.advanceWidth("string"), chipText.implicitWidth) + Style.spacing.md * 2
-    implicitHeight: chipText.implicitHeight + Style.spacing.xxs * 2
-    radius: Style.cornerRadius
+    implicitWidth: Math.max(chipMetrics.advanceWidth("string"), chipText.implicitWidth) + Theme.gapSm * 2
+    implicitHeight: chipText.implicitHeight + Theme.gapXxs * 2
+    radius: height / 2
     color: "transparent"
     border.width: Style.normalBorderWidth
     border.color: Theme.hairline
@@ -429,7 +433,7 @@ ColumnLayout {
     readonly property bool editable: kind !== "data" && kind !== "uid"
 
     hasCursor: rowHover.hovered
-    implicitHeight: Math.max(Style.space(44), col.implicitHeight + Style.spacing.md * 2)
+    implicitHeight: Math.max(Theme.rowHeight, col.implicitHeight + Theme.gapSm * 2)
 
     HoverHandler { id: rowHover; cursorShape: row.canExpand ? Qt.PointingHandCursor : Qt.ArrowCursor }
 
@@ -437,13 +441,13 @@ ColumnLayout {
       id: col
       anchors.left: parent.left; anchors.right: parent.right
       anchors.verticalCenter: parent.verticalCenter
-      anchors.leftMargin: Style.spacing.rowPaddingX
-      anchors.rightMargin: Style.spacing.md
-      spacing: Style.spacing.md
+      anchors.leftMargin: Theme.rowPadX
+      anchors.rightMargin: Theme.rowPadX
+      spacing: Theme.gapSm
 
       RowLayout {
         Layout.fillWidth: true
-        spacing: Style.spacing.xl
+        spacing: Theme.gapMd
         TapHandler { enabled: row.canExpand; onTapped: root.toggle(row.key) }
         Item {
           visible: root.anyExpandable
@@ -459,10 +463,10 @@ ColumnLayout {
         }
         ColumnLayout {
           Layout.fillWidth: true
-          spacing: Style.spacing.xxs
+          spacing: Theme.gapXxs
           RowLayout {
             Layout.fillWidth: true
-            spacing: Style.spacing.xl
+            spacing: Theme.gapMd
             AppText {
               Layout.preferredWidth: row.width > 0 && root.narrow ? -1 : root.keyWidth
               Layout.fillWidth: root.narrow
@@ -491,7 +495,7 @@ ColumnLayout {
           }
         }
         Row {
-          spacing: Style.spacing.xxs
+          spacing: Theme.gapXs
           IconButton {
             glyph: Model.Glyph.edit
             tooltip: root.locked ? root.lockReason : !row.editable ? "Data values can't be edited here; delete or replace the key" : "Edit"
@@ -511,19 +515,19 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.leftMargin: root.chevronSlot
         // right edge on the drawn edge of the row's buttons (inside their padding), like the toolbar's above
-        Layout.rightMargin: Style.spacing.md + Style.spacing.xxs
-        Layout.bottomMargin: Style.spacing.sm
+        Layout.rightMargin: Theme.gapSm
+        Layout.bottomMargin: Theme.gapXs
         visible: row.open
-        implicitHeight: json.implicitHeight + Style.spacing.lg * 2
-        radius: Style.cornerRadius
+        implicitHeight: json.implicitHeight + Theme.gapMd * 2
+        radius: Theme.radiusSmall
         color: Theme.surface
         border.width: Style.normalBorderWidth
         border.color: Theme.hairline
         TextEdit {
           id: json
           anchors.fill: parent
-          anchors.margins: Style.spacing.lg
-          anchors.leftMargin: Style.spacing.xl
+          anchors.margins: Theme.gapMd
+          anchors.leftMargin: Theme.gapMd
           text: row.open ? JSON.stringify(root.plain(row.value), null, 2) : ""
           readOnly: true
           selectByMouse: true

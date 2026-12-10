@@ -50,7 +50,7 @@ ColumnLayout {
   readonly property string rootPath: listing ? listing.root : (current && !current.developer ? "/Documents" : "/")
   readonly property string defaultSave: (app.demo !== "" ? app.demoDir + "/Imports" : app.home + "/Downloads")
 
-  spacing: Style.spacing.xl
+  spacing: Theme.gapMd
 
   onActiveChanged: if (active) _ensure()
   onCandidatesChanged: if (active) _ensure()
@@ -198,18 +198,18 @@ ColumnLayout {
   RowLayout {
     Layout.fillWidth: true
     visible: !!root.bundleId
-    spacing: Style.spacing.md
+    spacing: Theme.gapSm
     IconButton { id: upButton; Layout.alignment: Qt.AlignTop; glyph: Model.Glyph.arrowUp; tooltip: "Up one folder"; enabled: root.status === "ready" && root.path !== root.rootPath; onClicked: root.up() }
     Flow {
       Layout.fillWidth: true
       Layout.alignment: Qt.AlignVCenter
-      spacing: Style.spacing.md
+      spacing: Theme.gapSm
       Repeater {
         model: root.crumbs()
         delegate: Row {
           required property var modelData
           required property int index
-          spacing: Style.spacing.md
+          spacing: Theme.gapSm
           height: upButton.implicitHeight     // each crumb line as tall as the Up button, so they share a centre line
           Icon { visible: index > 0; anchors.verticalCenter: parent.verticalCenter; glyph: Model.Glyph.chevronRight; size: Style.font.caption; color: Theme.faint }
           AppText {
@@ -240,9 +240,9 @@ ColumnLayout {
   Flow {
     Layout.fillWidth: true
     visible: root.status === "ready" && !root.busy
-    spacing: Style.spacing.lg
+    spacing: Theme.buttonGap
     ActionButton { text: "Add files"; glyph: Model.Glyph.upload; onClicked: addDialog.open() }
-    ActionButton { text: "New folder"; glyph: Model.Glyph.folderPlus; kind: "ghost"; onClicked: { folderName.text = ""; folderSheet.open() } }
+    ActionButton { text: "New folder"; glyph: Model.Glyph.folderPlus; onClicked: { folderName.text = ""; folderSheet.open() } }
     ActionButton {
       text: root.selCount ? "Save " + root.selCount + " to…" : "Save to…"
       glyph: Model.Glyph.download
@@ -273,12 +273,16 @@ ColumnLayout {
     title: root.error && root.error.code === "no-file-sharing" ? "This app doesn't share files" : "Couldn't open this folder"
     onRetry: root.open(root.path)
   }
-  Skeleton { Layout.fillWidth: true; visible: root.status === "loading" && !root.listing; lines: 5; rowHeight: Style.space(40); gap: Style.spacing.md }
+  Skeleton { Layout.fillWidth: true; visible: root.status === "loading" && !root.listing; lines: 5; rowHeight: Style.space(40); gap: Theme.gapSm }
 
   // ---- the folder, also a drop target for files from the desktop
   Item {
     id: dropZone
     Layout.fillWidth: true
+    // ListView rows ignore Layout margins, so the zone reaches rowPadX past the page's edges on both sides
+    // and the rows (bleed) inset their content by the same: badges on the toolbar's left edge, buttons on its right
+    Layout.leftMargin: -Theme.rowPadX
+    Layout.rightMargin: -Theme.rowPadX
     visible: root.status !== "error" && !!root.listing
     implicitHeight: Math.max(list.contentHeight, Style.space(160))
     opacity: root.status === "loading" ? 0.5 : 1
@@ -289,7 +293,7 @@ ColumnLayout {
       anchors.left: parent.left; anchors.right: parent.right
       height: contentHeight
       interactive: false
-      spacing: Style.spacing.xxs
+      spacing: Theme.gapXxs
       model: root.listing ? root.listing.entries : []
       PageViewport { id: viewport; view: list }
       displayMarginBeginning: viewport.marginBeginning
@@ -306,6 +310,8 @@ ColumnLayout {
           hasCursor: hot && !current
           onHovered: function(h) { row.hot = h }
           glyph: isDir ? Model.Glyph.folder : (denied ? Model.Glyph.lock : Model.Glyph.file)
+          glyphBadge: true
+          bleed: true
           glyphColor: isDir ? Commons.Color.accent : Theme.dim
           title: modelData.name
           subtitle: denied ? "Not readable" : ""
@@ -353,13 +359,14 @@ ColumnLayout {
     Rectangle {
       anchors.fill: parent
       visible: drop.containsDrag
-      radius: Style.cornerRadius
+      radius: Theme.radius
+      Behavior on opacity { NumberAnimation { duration: Theme.durHover } }
       color: Util.alpha(Commons.Color.accent, 0.10)
       border.width: Style.space(2)
       border.color: Commons.Color.accent
       ColumnLayout {
         anchors.centerIn: parent
-        spacing: Style.spacing.md
+        spacing: Theme.gapSm
         Icon { Layout.alignment: Qt.AlignHCenter; glyph: Model.Glyph.upload; size: Style.font.iconLarge * 1.6; color: Commons.Color.accent }
         AppText { Layout.alignment: Qt.AlignHCenter; text: "Drop to copy into " + (root.path === "/" ? (root.current ? root.current.name : "the app") : root.path.substring(root.path.lastIndexOf("/") + 1)); strong: true }
       }
@@ -381,7 +388,7 @@ ColumnLayout {
       title: "New folder"
       subtitle: "In " + (root.path === "/" ? (root.current ? root.current.name : "the app") : root.path)
       glyph: Model.Glyph.folderPlus
-      TextField { id: folderName; Layout.fillWidth: true; placeholderText: "Folder name"; onAccepted: root.makeFolder(text) }
+      AppTextField { id: folderName; Layout.fillWidth: true; placeholderText: "Folder name"; onAccepted: root.makeFolder(text) }
       footer: [
         ActionButton { text: "Cancel"; kind: "ghost"; onClicked: folderSheet.close() },
         ActionButton { text: "Create"; kind: "primary"; enabled: folderName.text.trim() !== ""; onClicked: root.makeFolder(folderName.text) }

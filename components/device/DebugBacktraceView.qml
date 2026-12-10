@@ -38,11 +38,12 @@ ColumnLayout {
   }
 
   onBacktraceChanged: root.open = ({})
-  spacing: Style.spacing.sm
+  spacing: Theme.gapXs
 
   RowLayout {
     Layout.fillWidth: true
-    spacing: Style.spacing.md
+    Layout.bottomMargin: Theme.gapXs
+    spacing: Theme.buttonGap
     AppText {
       Layout.fillWidth: true
       text: root.threads.length + " threads" + (root.backtrace && root.backtrace.crashedThread ? " · thread " + root.backtrace.crashedThread + " stopped on an exception" : "")
@@ -65,19 +66,27 @@ ColumnLayout {
 
       Item {
         Layout.fillWidth: true
-        implicitHeight: head.implicitHeight + Style.spacing.sm * 2
+        implicitHeight: Math.max(Theme.controlHeight, head.implicitHeight + Theme.gapXs * 2)
         Rectangle {
-          anchors.fill: parent; radius: Style.cornerRadius
-          color: th.crashed ? Theme.levelFill("error") : (headHover.hovered ? Theme.surfaceRaised : Theme.surface)
+          anchors.fill: parent; radius: Theme.radiusSmall
+          color: th.crashed ? Theme.levelFill("error") : (headHover.hovered ? Theme.surfaceHover : Theme.surface)
+          border.width: Style.normalBorderWidth
+          border.color: th.crashed ? Theme.tintBorder(Theme.error) : Theme.hairline
+          Behavior on color { ColorAnimation { duration: Theme.durHover } }
         }
         HoverHandler { id: headHover; cursorShape: Qt.PointingHandCursor }
         TapHandler { onTapped: root.toggle(th.modelData) }
         RowLayout {
           id: head
           anchors.fill: parent
-          anchors.leftMargin: Style.spacing.md; anchors.rightMargin: Style.spacing.md
-          spacing: Style.spacing.md
-          Icon { glyph: th.expanded ? Model.Glyph.chevronDown : Model.Glyph.chevronRight; size: Style.font.body; color: Theme.dim }
+          anchors.leftMargin: Theme.gapMd; anchors.rightMargin: Theme.gapMd
+          spacing: Theme.gapSm
+          Icon {
+            Layout.preferredWidth: Style.font.body
+            glyph: Model.Glyph.chevronRight; size: Style.font.body; color: Theme.dim
+            rotation: th.expanded ? 90 : 0
+            Behavior on rotation { NumberAnimation { duration: Theme.durBase; easing.type: Easing.OutCubic } }
+          }
           AppText { text: "Thread " + th.modelData.index; strong: true }
           AppText {
             Layout.fillWidth: true
@@ -95,9 +104,10 @@ ColumnLayout {
 
       ColumnLayout {
         Layout.fillWidth: true
-        Layout.leftMargin: Style.spacing.lg
-        Layout.topMargin: Style.spacing.xs
-        Layout.bottomMargin: Style.spacing.sm
+        // frames start under the thread's title (past the chevron)
+        Layout.leftMargin: Theme.gapMd + Style.font.body + Theme.gapSm
+        Layout.topMargin: Theme.gapXs
+        Layout.bottomMargin: Theme.gapXs
         visible: th.expanded
         spacing: 0
         Repeater {
@@ -111,7 +121,6 @@ ColumnLayout {
         }
         AppText {
           visible: th.modelData.numFrames > (th.modelData.frames || []).length
-          Layout.leftMargin: Style.spacing.md
           text: (th.modelData.numFrames - (th.modelData.frames || []).length) + " more frames not shown"
           size: "small"; tone: "faint"
         }

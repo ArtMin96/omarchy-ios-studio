@@ -79,6 +79,8 @@ PageFrame {
   }
   function flatIndex(id) { for (var i = 0; i < page.ordered.length; i++) if (page.ordered[i].id === id) return i; return -1 }
   function stepsIn(group) { return page.svc.steps.filter(function(s) { return s.group === group && s.id !== "platform" }) }
+  function groupGlyph(group) { return group === "System" ? Model.Glyph.terminal : group === "Toolchain" ? Model.Glyph.toolbox : group === "Apple" ? Model.Glyph.apple : group === "iPhone" ? Model.Glyph.phone : Model.Glyph.box }
+  function groupHue(group) { return group === "Apple" ? Theme.hueAccount : group === "iPhone" ? Theme.hueDevice : Theme.hueToolchain }
   function groupDone(group) { return page.stepsIn(group).filter(function(s) { return s.state === "done" }).length }
 
   // ------------------------------------------------------------ view model
@@ -180,7 +182,7 @@ PageFrame {
   Skeleton {
     Layout.fillWidth: true
     visible: !page.svc.loaded && page.svc.status !== "error"
-    lines: 5; rowHeight: Style.space(72); gap: Style.spacing.lg
+    lines: 5; rowHeight: Style.space(72); gap: Theme.pageGap
   }
 
   ErrorState {
@@ -193,161 +195,150 @@ PageFrame {
   }
 
   // ------------------------------------------------------------ hero
-  BorderSurface {
+  // The page's next step while something is missing (the prominent card), a quiet summary once ready.
+  Card {
     id: hero
     Layout.fillWidth: true
     visible: page.svc.loaded
-    radius: Style.cornerRadius
-    color: Theme.surface
-    borderSpec: Border.flat(Theme.hairline, Style.normalBorderWidth)
-    implicitHeight: heroCol.implicitHeight + Style.spacing.panelPadding * 2
+    prominent: !page.ready || page.svc.runningAll
+    contentSpacing: Theme.gapXl
 
-    // same insets as the Home and Apple ID heroes
-    ColumnLayout {
-      id: heroCol
-      anchors.fill: parent
-      anchors.margins: Style.spacing.panelPadding
-      anchors.leftMargin: Style.spacing.panelPadding + Style.spacing.md
-      anchors.rightMargin: Style.spacing.panelPadding + Style.spacing.md
-      spacing: Style.spacing.xxl
+    RowLayout {
+      Layout.fillWidth: true
+      spacing: Theme.gapXl
 
-      RowLayout {
+      ColumnLayout {
         Layout.fillWidth: true
-        spacing: Style.spacing.huge
-
-        ColumnLayout {
-          Layout.fillWidth: true
-          spacing: Style.spacing.md
-          AppText {
-            Layout.fillWidth: true
-            size: "display"; strong: true
-            wrapMode: Text.Wrap
-            text: page.svc.runningAll ? "Setting things up…"
-                : page.ready ? "Ready to build for iPhone"
-                : page.updatesOnly ? (page.autoSteps.length > 1 ? page.autoSteps.length + " updates are ready" : "An update is ready")
-                : page.doneCount * 2 < page.counted.length ? "Let's get your computer ready"
-                : "Almost there"
-          }
-          AppText {
-            Layout.fillWidth: true
-            tone: "dim"; wrapMode: Text.Wrap; lineHeight: 1.25
-            text: {
-              if (page.svc.runningAll) return "You can keep using your computer. iOS Studio will tell you if it needs anything."
-              if (page.ready) return "Swift, xtool and the iOS SDK are installed and you're signed in. Build an app and run it on your iPhone from Projects."
-              var parts = []
-              if (page.autoSteps.length) parts.push(Model.setupAutoText(page.autoSteps, page.autoTime))
-              var manual = page.manualSteps.map(function(s) { return s.id === "xcode" ? "download Xcode" : s.id === "apple-id" ? "sign in to Apple" : s.id === "iphone" ? "pair your iPhone" : s.title.toLowerCase() })
-              if (manual.length) parts.push("a few things need you: " + manual.join(", "))
-              return parts.length ? parts.join("; ") + "." : "A few optional extras are left."
-            }
-          }
-        }
-
-        // readiness count: the number is the status, not decoration
-        ColumnLayout {
-          Layout.alignment: Qt.AlignTop
-          spacing: 0
-          AppText {
-            Layout.alignment: Qt.AlignRight
-            text: page.doneCount + "/" + page.counted.length
-            size: "heading"; strong: true
-            tone: page.ready ? "ok" : "primary"
-          }
-          AppText { Layout.alignment: Qt.AlignRight; text: "ready"; size: "small"; tone: "dim" }
-        }
-      }
-
-      // one segment per step, in install order
-      RowLayout {
-        Layout.fillWidth: true
-        spacing: Style.spacing.xs
-        Repeater {
-          model: page.counted
-          delegate: Rectangle {
-            id: seg
-            required property var modelData
-            readonly property string vs: page.viewState(modelData)
-            Layout.fillWidth: true
-            implicitHeight: Style.space(6)
-            radius: Style.cornerRadius > 0 ? height / 2 : 0
-            color: vs === "done" ? Theme.success
-                 : vs === "running" ? Commons.Color.accent
-                 : vs === "update" ? Util.alpha(Commons.Color.accent, 0.5)    // works; not at the tested version yet
-                 : vs === "failed" ? Commons.Color.urgent
-                 : Util.alpha(Commons.Color.foreground, 0.12)
-            Behavior on color { ColorAnimation { duration: 220 } }
-            SequentialAnimation on opacity {
-              running: seg.vs === "running" && seg.visible; loops: Animation.Infinite
-              NumberAnimation { to: 0.45; duration: 700; easing.type: Easing.InOutSine }
-              NumberAnimation { to: 1; duration: 700; easing.type: Easing.InOutSine }
-              onStopped: seg.opacity = 1
-            }
-            HoverHandler { id: segHover; cursorShape: Qt.PointingHandCursor }
-            TapHandler { onTapped: { page.highlight = modelData.id; highlightTimer.restart(); scrollTimer.target = modelData.id; scrollTimer.restart() } }
-            PanelToolTip { visible: segHover.hovered; text: modelData.title + ": " + (modelData.detail || modelData.state) }
-          }
-        }
-      }
-
-      // overall progress while "Install everything" runs
-      ProgressTrack {
-        Layout.fillWidth: true
-        visible: page.svc.runningAll
-        readonly property var r: page.svc.runningStep ? page.run(page.svc.runningStep) : null
-        readonly property var s: page.svc.runningStep ? page.svc.step(page.svc.runningStep) : null
-        value: r && r.fraction >= 0 ? r.fraction : 0
-        indeterminate: !r || r.fraction < 0
-        label: (s ? s.title : "Preparing") + (r && r.detail ? " · " + r.detail : "")
-        trailing: r ? page.etaText(r.eta) : ""
-      }
-
-      RowLayout {
-        Layout.fillWidth: true
-        spacing: Style.spacing.lg
-        visible: !page.ready || page.svc.runningAll
-
-        ActionButton {
-          visible: !page.svc.installing && page.autoSteps.length > 0
-          text: !page.updatesOnly ? "Install everything" : page.autoSteps.length > 1 ? "Update all" : "Update"
-          glyph: Model.Glyph.download
-          kind: "primary"
-          tooltip: (page.updatesOnly ? "Updates " : "Installs ") + page.autoSteps.map(function(s) { return s.title }).join(", ") + " (i)"
-          onClicked: page.installAll()
-        }
-        ActionButton {
-          visible: !page.svc.installing && page.next && page.next.interactive
-          text: page.next ? (page.next.id === "xcode" ? "Download Xcode " + (page.svc.xcode.needed || "") : (page.next.action && page.next.action.label) || page.next.title) : ""
-          glyph: page.next && page.next.id === "xcode" ? Model.Glyph.cloudDownload : page.actionGlyph(page.next || {})
-          kind: page.autoSteps.length > 0 ? "secondary" : "primary"
-          onClicked: { page.scrollToStep(page.next.id); page.actOn(page.next) }
-        }
-        ActionButton {
-          visible: page.svc.installing
-          text: "Stop"
-          glyph: Model.Glyph.stop
-          kind: "ghost"
-          onClicked: page.app.confirm({
-            title: "Stop installing?",
-            message: "The current step stops where it is. You can start it again later; finished steps stay installed.",
-            confirmText: "Stop", cancelText: "Keep going", destructive: true, glyph: Model.Glyph.stop,
-            onConfirm: function() { page.svc.cancel() }
-          })
-        }
-        Item { Layout.fillWidth: true }
+        spacing: Theme.gapSm
         AppText {
-          visible: !page.svc.installing && page.autoSteps.some(function(s) { return s.needsRoot })
-          text: "You'll be asked for your password once."
-          size: "small"; tone: "faint"
+          Layout.fillWidth: true
+          size: "display"; strong: true
+          wrapMode: Text.Wrap
+          text: page.svc.runningAll ? "Setting things up…"
+              : page.ready ? "Ready to build for iPhone"
+              : page.updatesOnly ? (page.autoSteps.length > 1 ? page.autoSteps.length + " updates are ready" : "An update is ready")
+              : page.doneCount * 2 < page.counted.length ? "Let's get your computer ready"
+              : "Almost there"
+        }
+        AppText {
+          Layout.fillWidth: true
+          tone: "dim"; wrapMode: Text.Wrap; lineHeight: 1.25
+          text: {
+            if (page.svc.runningAll) return "You can keep using your computer. iOS Studio will tell you if it needs anything."
+            if (page.ready) return "Swift, xtool and the iOS SDK are installed and you're signed in. Build an app and run it on your iPhone from Projects."
+            var parts = []
+            if (page.autoSteps.length) parts.push(Model.setupAutoText(page.autoSteps, page.autoTime))
+            var manual = page.manualSteps.map(function(s) { return s.id === "xcode" ? "download Xcode" : s.id === "apple-id" ? "sign in to Apple" : s.id === "iphone" ? "pair your iPhone" : s.title.toLowerCase() })
+            if (manual.length) parts.push("a few things need you: " + manual.join(", "))
+            return parts.length ? parts.join("; ") + "." : "A few optional extras are left."
+          }
         }
       }
 
-      RowLayout {
-        Layout.fillWidth: true
-        visible: page.ready && !page.svc.runningAll
-        spacing: Style.spacing.lg
-        ActionButton { text: "Go to Projects"; glyph: Model.Glyph.hammer; kind: "primary"; onClicked: page.app.nav("projects") }
-        ActionButton { text: "See the toolchain"; glyph: Model.Glyph.toolbox; kind: "ghost"; onClicked: page.app.nav("toolchain") }
+      // readiness count: the number is the status, not decoration
+      ColumnLayout {
+        Layout.alignment: Qt.AlignTop
+        spacing: 0
+        AppText {
+          Layout.alignment: Qt.AlignRight
+          text: page.doneCount + "/" + page.counted.length
+          size: "heading"; strong: true
+          tone: page.ready ? "ok" : "primary"
+        }
+        AppText { Layout.alignment: Qt.AlignRight; text: "ready"; size: "small"; tone: "dim" }
       }
+    }
+
+    // one pill segment per step, in install order
+    RowLayout {
+      Layout.fillWidth: true
+      spacing: Theme.gapXxs
+      Repeater {
+        model: page.counted
+        delegate: Rectangle {
+          id: seg
+          required property var modelData
+          readonly property string vs: page.viewState(modelData)
+          Layout.fillWidth: true
+          implicitHeight: Style.space(6)
+          radius: height / 2
+          color: vs === "done" ? Theme.success
+               : vs === "running" ? Commons.Color.accent
+               : vs === "update" ? Util.alpha(Commons.Color.accent, 0.5)    // works; not at the tested version yet
+               : vs === "failed" ? Commons.Color.urgent
+               : Util.alpha(Commons.Color.foreground, 0.12)
+          Behavior on color { ColorAnimation { duration: Theme.durSlide } }
+          SequentialAnimation on opacity {
+            running: seg.vs === "running" && seg.visible; loops: Animation.Infinite
+            NumberAnimation { to: 0.45; duration: Theme.dur(700); easing.type: Easing.InOutSine }
+            NumberAnimation { to: 1; duration: Theme.dur(700); easing.type: Easing.InOutSine }
+            onStopped: seg.opacity = 1
+          }
+          HoverHandler { id: segHover; cursorShape: Qt.PointingHandCursor }
+          TapHandler { onTapped: { page.highlight = modelData.id; highlightTimer.restart(); scrollTimer.target = modelData.id; scrollTimer.restart() } }
+          PanelToolTip { visible: segHover.hovered; text: modelData.title + ": " + (modelData.detail || modelData.state) }
+        }
+      }
+    }
+
+    // overall progress while "Install everything" runs
+    ProgressTrack {
+      Layout.fillWidth: true
+      visible: page.svc.runningAll
+      readonly property var r: page.svc.runningStep ? page.run(page.svc.runningStep) : null
+      readonly property var s: page.svc.runningStep ? page.svc.step(page.svc.runningStep) : null
+      value: r && r.fraction >= 0 ? r.fraction : 0
+      indeterminate: !r || r.fraction < 0
+      label: (s ? s.title : "Preparing") + (r && r.detail ? " · " + r.detail : "")
+      trailing: r ? page.etaText(r.eta) : ""
+    }
+
+    RowLayout {
+      Layout.fillWidth: true
+      spacing: Theme.buttonGap
+      visible: !page.ready || page.svc.runningAll
+
+      ActionButton {
+        visible: !page.svc.installing && page.autoSteps.length > 0
+        text: !page.updatesOnly ? "Install everything" : page.autoSteps.length > 1 ? "Update all" : "Update"
+        glyph: Model.Glyph.download
+        kind: "primary"
+        tooltip: (page.updatesOnly ? "Updates " : "Installs ") + page.autoSteps.map(function(s) { return s.title }).join(", ") + " (i)"
+        onClicked: page.installAll()
+      }
+      ActionButton {
+        visible: !page.svc.installing && page.next && page.next.interactive
+        text: page.next ? (page.next.id === "xcode" ? "Download Xcode " + (page.svc.xcode.needed || "") : (page.next.action && page.next.action.label) || page.next.title) : ""
+        glyph: page.next && page.next.id === "xcode" ? Model.Glyph.cloudDownload : page.actionGlyph(page.next || {})
+        kind: page.autoSteps.length > 0 ? "secondary" : "primary"
+        onClicked: { page.scrollToStep(page.next.id); page.actOn(page.next) }
+      }
+      ActionButton {
+        visible: page.svc.installing
+        text: "Stop"
+        glyph: Model.Glyph.stop
+        kind: "ghost"
+        onClicked: page.app.confirm({
+          title: "Stop installing?",
+          message: "The current step stops where it is. You can start it again later; finished steps stay installed.",
+          confirmText: "Stop", cancelText: "Keep going", destructive: true, glyph: Model.Glyph.stop,
+          onConfirm: function() { page.svc.cancel() }
+        })
+      }
+      Item { Layout.fillWidth: true }
+      AppText {
+        visible: !page.svc.installing && page.autoSteps.some(function(s) { return s.needsRoot })
+        text: "You'll be asked for your password once."
+        size: "small"; tone: "faint"
+      }
+    }
+
+    RowLayout {
+      Layout.fillWidth: true
+      visible: page.ready && !page.svc.runningAll
+      spacing: Theme.buttonGap
+      ActionButton { text: "Go to Projects"; glyph: Model.Glyph.hammer; kind: "primary"; onClicked: page.app.nav("projects") }
+      ActionButton { text: "See the toolchain"; glyph: Model.Glyph.toolbox; kind: "ghost"; onClicked: page.app.nav("toolchain") }
     }
   }
 
@@ -372,38 +363,35 @@ PageFrame {
   }
 
   // ------------------------------------------------------------ steps, by group
+  // One collapsible card per group. A group that is all done (or optional) folds to its header with a green
+  // check; a group with work left opens by itself, and a deep link opens the group of its step.
   Repeater {
     model: page.svc.loaded ? page.svc.groups : []
-    delegate: ColumnLayout {
-      id: groupCol
+    delegate: Card {
+      id: groupCard
       required property var modelData
       readonly property var list: page.stepsIn(modelData)
-      // a group that is all done (or optional) folds away; the user can open it
+      readonly property int done: page.groupDone(modelData)
       readonly property bool settled: list.every(function(s) { return s.state === "done" || s.state === "optional" }) && !list.some(function(s) { var r = page.run(s.id); return r && (r.state === "running" || r.state === "failed") })
-      property bool userOpen: false
-      readonly property bool open: !settled || userOpen || list.some(function(s) { return s.id === page.highlight })
+      property var userOpen: undefined      // the user's choice; until then, open while there is work left
+      readonly property bool open: list.some(function(s) { return s.id === page.highlight }) || (userOpen === undefined ? !settled : userOpen)
       Layout.fillWidth: true
-      spacing: Style.spacing.lg
       visible: list.length > 0
 
-      SectionHeader {
-        Layout.fillWidth: true
-        text: groupCol.modelData
-        detail: groupCol.settled ? "all done" : page.groupDone(groupCol.modelData) + " of " + groupCol.list.length + " done"
-        trailing: [
-          ActionButton {
-            visible: groupCol.settled
-            compact: true
-            kind: "ghost"
-            text: groupCol.open ? "Hide" : "Show " + groupCol.list.length
-            glyph: groupCol.open ? Model.Glyph.chevronUp : Model.Glyph.chevronDown
-            onClicked: groupCol.userOpen = !groupCol.userOpen
-          }
-        ]
-      }
+      title: modelData
+      glyph: settled ? Model.Glyph.check : page.groupGlyph(modelData)
+      glyphBadge: true
+      glyphColor: settled ? Theme.success : page.groupHue(modelData)
+      // the count in the header's meta, the same place for a folded group and an open one
+      meta: settled ? (list.length === 1 ? "Done" : "All " + list.length + " done") : done + " of " + list.length + " done"
+      collapsible: true
+      expanded: open
+      contentSpacing: Theme.gapMd
+      // the header toggles the user's choice; `expanded` follows `open` again (a deep link can still open it)
+      onToggled: function(e) { groupCard.userOpen = e; groupCard.expanded = Qt.binding(function() { return groupCard.open }) }
 
       Repeater {
-        model: groupCol.open ? groupCol.list : []
+        model: groupCard.open ? groupCard.list : []
         delegate: StepRow {
           id: row
           required property var modelData
@@ -470,12 +458,25 @@ PageFrame {
     }
   }
 
-  // footnote
-  AppText {
+  // footnote: a lock on the text's first line, on the page's left edge, kept to a readable measure
+  RowLayout {
     Layout.fillWidth: true
+    Layout.maximumWidth: Style.space(620)
     visible: page.svc.loaded
-    text: "iOS Studio installs only into your home folder, except system packages and Swift, which go through your package manager after you enter your password."
-    size: "small"; tone: "faint"; wrapMode: Text.Wrap
+    spacing: Theme.iconGap
+    Item {
+      Layout.alignment: Qt.AlignTop
+      implicitWidth: Style.font.bodySmall
+      implicitHeight: footMetrics.height
+      Icon { anchors.centerIn: parent; glyph: Model.Glyph.lock; size: Style.font.bodySmall; color: Theme.faint }
+    }
+    AppText {
+      id: footText
+      Layout.fillWidth: true
+      text: "iOS Studio installs only into your home folder, except system packages and Swift, which go through your package manager after you enter your password."
+      size: "small"; tone: "faint"; wrapMode: Text.Wrap; lineHeight: 1.2
+      FontMetrics { id: footMetrics; font: footText.font }
+    }
   }
 
   // ------------------------------------------------------------ guides
@@ -486,7 +487,7 @@ PageFrame {
       readonly property var xc: page.svc.xcode || {}
       readonly property var w: page.svc.xip || { state: "idle" }
       readonly property string ver: xc.needed || "27.1"
-      spacing: Style.spacing.lg
+      spacing: Theme.gapLg
 
       GuideLine {
         n: 1
@@ -500,27 +501,29 @@ PageFrame {
       }
 
       // live watcher state
-      BorderSurface {
+      Rectangle {
         Layout.fillWidth: true
-        radius: Style.cornerRadius
+        radius: Theme.radiusSmall
         visible: xg.w.state !== "idle"
-        color: xg.w.state === "rejected" ? Theme.levelFill("error") : xg.w.state === "found" ? Theme.levelFill("ok") : Theme.levelFill("info")
-        borderSpec: Border.flat(Theme.hairline, Style.normalBorderWidth)
-        implicitHeight: watchCol.implicitHeight + Style.spacing.xl * 2
+        readonly property color tone: xg.w.state === "rejected" ? Theme.errorTint : xg.w.state === "found" ? Theme.success : Commons.Color.accent
+        color: Theme.tintFill(tone)
+        border.width: Style.normalBorderWidth
+        border.color: Theme.tintBorder(tone)
+        implicitHeight: watchCol.implicitHeight + Theme.tilePadding * 2
         ColumnLayout {
           id: watchCol
           anchors.fill: parent
-          anchors.margins: Style.spacing.xl
-          spacing: Style.spacing.md
+          anchors.margins: Theme.tilePadding
+          spacing: Theme.gapMd
           readonly property var w: xg.w
           RowLayout {
-            spacing: Style.spacing.lg
-            Spinner { size: Style.font.title; running: ["watching", "downloading", "checking"].indexOf(watchCol.w.state) >= 0; visible: running }
+            spacing: Theme.iconGap
+            Spinner { size: Style.font.body; running: ["watching", "downloading", "checking"].indexOf(watchCol.w.state) >= 0; visible: running }
             Icon {
               visible: watchCol.w.state === "found" || watchCol.w.state === "rejected"
               glyph: watchCol.w.state === "found" ? Model.Glyph.checkCircle : Model.Glyph.warn
               color: watchCol.w.state === "found" ? Theme.success : Commons.Color.urgent
-              size: Style.font.title
+              size: Style.font.body
             }
             AppText {
               Layout.fillWidth: true
@@ -553,7 +556,7 @@ PageFrame {
 
       Flow {
         Layout.fillWidth: true
-        spacing: Style.spacing.lg
+        spacing: Theme.buttonGap
         ActionButton {
           text: "Download Xcode " + xg.ver
           glyph: Model.Glyph.cloudDownload
@@ -586,8 +589,8 @@ PageFrame {
   Component {
     id: pairGuide
     ColumnLayout {
-      spacing: Style.spacing.lg
       id: pg
+      spacing: Theme.gapLg
       readonly property var s: page.svc.step("iphone") || {}
       AppText {
         Layout.fillWidth: true
@@ -610,7 +613,7 @@ PageFrame {
     }
   }
 
-  // A numbered instruction line with a connector, used by the guides.
+  // A numbered (or glyph) instruction line used by the guides: an accent IconBadge, 12 px, title and text.
   component GuideLine: RowLayout {
     id: gl
     property int n: 0
@@ -619,22 +622,18 @@ PageFrame {
     property string text: ""
     property bool last: false
     Layout.fillWidth: true
-    spacing: Style.spacing.xl
+    spacing: Theme.gapLg
 
-    Rectangle {
+    IconBadge {
       Layout.alignment: Qt.AlignTop
-      implicitWidth: Style.font.title * 1.8
-      implicitHeight: implicitWidth
-      radius: Style.cornerRadius > 0 ? width / 2 : 0
-      color: Theme.levelFill("info")
-      border.width: Style.normalBorderWidth
-      border.color: Util.alpha(Commons.Color.accent, 0.35)
-      AppText { anchors.centerIn: parent; visible: gl.glyph === ""; text: String(gl.n); size: "small"; strong: true; tone: "accent" }
-      Icon { anchors.centerIn: parent; visible: gl.glyph !== ""; glyph: gl.glyph; color: Commons.Color.accent; size: Style.font.body }
+      glyph: gl.glyph
+      text: gl.glyph === "" ? String(gl.n) : ""
+      tint: Commons.Color.accent
     }
     ColumnLayout {
       Layout.fillWidth: true
-      spacing: Style.spacing.xxs
+      Layout.alignment: Qt.AlignVCenter
+      spacing: Theme.gapXxs
       AppText { Layout.fillWidth: true; text: gl.title; strong: true; wrapMode: Text.Wrap }
       AppText { Layout.fillWidth: true; text: gl.text; size: "small"; tone: "dim"; wrapMode: Text.Wrap; lineHeight: 1.2 }
     }

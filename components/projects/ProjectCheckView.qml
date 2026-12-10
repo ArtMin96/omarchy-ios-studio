@@ -9,18 +9,16 @@ import "../../lib/Model.js" as Model
 // Project settings check on a ProjectCard (projects slice): config mistakes xtool only reports late
 // or never (misspelled xtool.yml keys, missing usage descriptions, icon, entitlements, bundle id,
 // version), from `projects check` (helper/iosstudio/features/project_check.py) via ProjectService.check/checkFor.
-//   ProjectCheckView { project: root.project; svc: root.svc; showClean: root.expanded }
-// A one-line summary ("2 settings warnings"), expanding to the issues (BuildDiagnosticRow; a click
-// opens the file at its line) with "Check again". Loading, error and "No problems found" states.
-// Warnings only: nothing here blocks a build.
+//   ProjectCheckView { id: check; project: root.project; svc: root.svc; open: root.checkOpen }
+// The card shows the summary as a pill on its chip row (`pillText` / `pillLevel`, "" when there's nothing to
+// say) and binds `open` to it: open, this shows the headline with "Check again" and the issues
+// (BuildDiagnosticRow; a click opens the file at its line). Loading, error and "No problems found" states.
+// Clicking the headline emits closeRequested(). Warnings only: nothing here blocks a build.
 ColumnLayout {
   id: root
 
   property var project: ({})
   property var svc: null
-  // Show the row when there's nothing to fix (or the first check is still running). The card
-  // passes its "More" state, so a clean project doesn't add a line to every card.
-  property bool showClean: false
   property bool open: false
 
   readonly property var entry: svc && project && project.path ? svc.checkFor(project.path) : null
@@ -33,10 +31,18 @@ ColumnLayout {
   readonly property int warnings: result && result.counts ? (result.counts.warning || 0) + (result.counts.error || 0) : issues.length
   readonly property string level: total === 0 ? "ok" : (warnings > 0 ? "warn" : "info")
   readonly property bool busyBuilding: !!(svc && svc.building && svc.build.path === project.path)
+  // The card's chip: "" hides it (clean, or the first check still running).
+  readonly property string pillText: failed ? "Settings check failed"
+    : total === 0 ? ""
+    : warnings > 0 ? Model.plural(warnings, "warning") : Model.plural(total, "settings note")
+  readonly property string pillLevel: failed ? "error" : warnings > 0 ? "warn" : "info"
+  readonly property string pillTip: failed ? "Couldn't check this project's settings. Click for details."
+    : (root.open ? "Hide the settings check" : "xtool.yml, Info.plist, icon or entitlements need a look. Click to see them.")
 
-  onTotalChanged: if (total === 0) open = false
-  visible: failed || total > 0 || (showClean && checkState !== "none")
-  spacing: Style.spacing.sm
+  signal closeRequested()
+
+  visible: open && checkState !== "none"
+  spacing: Theme.gapXs
 
   function headline() {
     if (failed) return "Couldn't check this project's settings"
@@ -50,36 +56,45 @@ ColumnLayout {
     if (failed) return Model.errorMessage(entry.error)
     if (loading && !result) return ""
     if (total === 0) return "xtool.yml, Info.plist, icon, entitlements and bundle ID look right."
-    return root.open ? "Fix these before building; they don't stop a build." : "Found before building. Click to see them."
+    return "Fix these before building; they don't stop a build."
   }
 
-  Rectangle { Layout.fillWidth: true; implicitHeight: Style.normalBorderWidth; color: Theme.hairline }
+  Rectangle { Layout.fillWidth: true; Layout.bottomMargin: Theme.gapXs; implicitHeight: Style.normalBorderWidth; color: Theme.hairline }
 
   // ---- summary row
-  CursorSurface {
+  Rectangle {
     id: head
     Layout.fillWidth: true
-    implicitHeight: headRow.implicitHeight + Style.spacing.lg * 2
-    readonly property bool canOpen: root.total > 0 && !root.failed
-    hasCursor: canOpen && headHover.hovered
+    // Bled like the issue rows (BuildDiagnosticRow { bleed: true }): the glyph and the chevron sit on the
+    // card's content edges, the hover wash reaches rowPadX past them on both sides.
+    Layout.leftMargin: -Theme.rowPadX
+    Layout.rightMargin: -Theme.rowPadX
+    implicitHeight: headRow.implicitHeight + Theme.gapMd * 2
+    radius: Theme.radiusSmall
+    color: headHover.hovered ? Theme.hoverWash : "transparent"
+    Behavior on color { ColorAnimation { duration: Theme.durHover } }
 
-    // Same insets, glyph column and gap as the BuildDiagnosticRow issues below it, so the glyphs
-    // share a centre line and the texts a left edge. The glyph is centred across the two lines,
-    // as in ListRow.
+    // Same insets, glyph column and gap as the BuildDiagnosticRow issues below it, so the glyphs share a
+    // left edge and the texts too. The glyph is centred across the two lines.
     RowLayout {
       id: headRow
       anchors.fill: parent
-      anchors.leftMargin: Style.spacing.rowPaddingX
-      anchors.rightMargin: Style.spacing.md
-      spacing: Style.spacing.xl
+      anchors.leftMargin: Theme.rowPadX
+      anchors.rightMargin: Theme.rowPadX
+      spacing: Theme.gapLg
 
       Item {
         Layout.alignment: Qt.AlignVCenter
-        Layout.preferredWidth: Style.font.iconLarge * 1.4
+        Layout.preferredWidth: Theme.badgeSize
         Layout.preferredHeight: Style.font.iconLarge
-        Spinner { anchors.centerIn: parent; visible: root.loading && !root.result; running: visible; size: Style.font.icon }
+        Spinner { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; visible: root.loading && !root.result; running: visible; size: Style.font.icon }
+        // the ink on the left edge, like the rows' glyphs
+        TextMetrics { id: headInk; font: headIcon.font; text: headIcon.glyph }
         Icon {
-          anchors.centerIn: parent
+          id: headIcon
+          x: -Math.round(headInk.tightBoundingRect.x)
+          horizontalAlignment: Text.AlignLeft
+          anchors.verticalCenter: parent.verticalCenter
           visible: !(root.loading && !root.result)
           glyph: root.failed ? Model.Glyph.error : root.total === 0 ? Model.Glyph.shieldCheck : Model.Glyph.warn
           color: root.failed ? Theme.error : Theme.levelColor(root.level)
@@ -88,8 +103,8 @@ ColumnLayout {
       }
       ColumnLayout {
         Layout.fillWidth: true
-        spacing: Style.spacing.xxs
-        AppText { Layout.fillWidth: true; text: root.headline(); strong: root.total > 0 || root.failed; elide: Text.ElideRight }
+        spacing: Theme.gapXxs
+        AppText { Layout.fillWidth: true; text: root.headline(); strong: true; elide: Text.ElideRight }
         AppText { Layout.fillWidth: true; visible: text !== ""; text: root.detail(); tone: root.failed ? "error" : "dim"; size: "small"; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight }
       }
       ActionButton {
@@ -105,15 +120,14 @@ ColumnLayout {
       }
       // Same size and right inset as the rows' open-in-editor glyph, so the two line up.
       Icon {
-        visible: head.canOpen
-        glyph: root.open ? Model.Glyph.chevronUp : Model.Glyph.chevronDown
-        color: Theme.dim
+        glyph: Model.Glyph.chevronUp
+        color: headHover.hovered ? Commons.Color.foreground : Theme.dim
         size: Style.font.bodySmall
         Layout.alignment: Qt.AlignVCenter
       }
     }
-    HoverHandler { id: headHover; cursorShape: head.canOpen ? Qt.PointingHandCursor : Qt.ArrowCursor }
-    TapHandler { onTapped: if (head.canOpen) root.open = !root.open }
+    HoverHandler { id: headHover; cursorShape: Qt.PointingHandCursor }
+    TapHandler { onTapped: root.closeRequested() }
   }
 
   // ---- issues
@@ -122,6 +136,7 @@ ColumnLayout {
     delegate: BuildDiagnosticRow {
       required property var modelData
       Layout.fillWidth: true
+      bleed: true
       diag: modelData
       projectPath: root.project.path || ""
       app: root.svc ? root.svc.app : null
@@ -131,7 +146,7 @@ ColumnLayout {
   }
   AppText {
     Layout.fillWidth: true
-    Layout.leftMargin: Style.spacing.rowPaddingX + Style.font.iconLarge * 1.4 + Style.spacing.xl   // the rows' text edge
+    Layout.leftMargin: Theme.badgeSize + Theme.gapLg   // the rows' text edge (their glyph column + gap)
     visible: root.open && !root.failed && !!root.result && root.result.truncated === true
     text: "Showing " + root.issues.length + " of " + root.total + ". Fix these and check again to see the rest."
     tone: "faint"
