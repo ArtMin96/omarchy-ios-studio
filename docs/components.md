@@ -8,7 +8,7 @@ import QtQuick
 import QtQuick.Layouts
 import qs.Commons                  // Style, Util, Border
 import qs.Commons as Commons       // Commons.Color.*
-import qs.Ui                       // Button, TextField, ToggleSwitch, Dropdown, …
+import qs.Ui                       // CursorSurface, BorderSurface, … (form controls: the App* wrappers below)
 import "../components/common"      // everything below (from pages/; "../common" from components/<area>/)
 import "../lib/Model.js" as Model  // Glyph, formatters (from pages/ or services/; "../../lib/…" from components/<area>/)
 ```
@@ -24,11 +24,11 @@ Quickshell picks up new files in a `components/` folder automatically (no qmldir
 |---|---|
 | `components/common/` | widgets used by more than one area: everything documented below, plus `LogView`, `BuildDiagnosticRow`, `DiffView`, `StateView`, `PageViewport` |
 | `components/device/` | the iPhone page: `DeviceHero`, the tab views (`Device*View`), app data, `Debug*`, `PerfChart`, `Screenshot*` |
-| `components/projects/` | the Projects page: `ProjectCard`, `BuildPanel`, `RunSplitButton`, `WatchStateLabel`, `EditorDebugBar`, `HotReloadBar`, `HotReloadStubNote`, `StyleWarningsSection`, its sheets |
+| `components/projects/` | the Projects page: `ProjectCard`, `ProjectChip`, `ProjectActionsMenu`, `BuildPanel`, `RunSplitButton`, `WatchStateLabel`, `EditorDebugBar`, `HotReloadBar`, `HotReloadStubNote`, `StyleWarningsSection`, its sheets |
 | `components/logs/` | the Logs page: `Log*Tab`, `LogSyslogView`, `Crash*` |
 | `components/account/` | the Apple ID page: `AccountSignInSheet`, `AccountRevokeWarning` |
-| `components/settings/` | Settings parts: `AgentsSection`, `EditorSection`, `EditorSetupRow`, `IconTile` |
-| `components/toolchain/` | the Toolchain page: `UpdatesSection` (update channel, Check now, one row per tool with an update, notices, progress) |
+| `components/settings/` | Settings parts: `AgentsSection`, `EditorSection`, `EditorSetupRow`, `LauncherShortcutRow` |
+| `components/toolchain/` | the Toolchain page: `UpdatesSection` (the current channel with a Change link to Settings, Check now, one row per tool with an update, notices, progress) |
 | `core/` (repo root) | non-visual: `Cli`, `Stream`, `Resource`, `ThemeWatcher`, `Host`, `CommandCheck` |
 
 An area folder imports `"../common"` (and `"../../core"` when it uses `Stream`, `Resource`, `Host` or
@@ -82,12 +82,12 @@ PageFrame {
 |---|---|
 | `app.nav(page, params?)` | Switch page. Accepts aliases (`"iphone"`, `"sdk"`). Params land in `app.pageParams` and, once, in `activated(params)`. |
 | `app.openSetupStep(id)` | `nav("setup", {step: id})` |
-| `app.toast(text, level?)` | level: `info` (default), `ok`, `warn`, `error` |
+| `app.toast(text, level?, opts?)` | level: `info` (default), `ok`, `warn`, `error`. `opts`: `body` (a dim line under `text`, which then reads as a bold title), `action: {text, onClick}` (a compact button; clicking it runs `onClick` and dismisses), `timeout` (ms; default 3.2 s, warn 5 s, error 7 s, +3 s with an action). Hovering holds a toast, clicking it dismisses it. |
 | `app.confirm({title, message, confirmText, cancelText, destructive, glyph, onConfirm, onCancel})` | Cancel is the default button. Use it for every destructive action. Returns a handle. A dialog asked for while another is open is queued and shown after it, so no question is lost. |
 | `app.closeConfirm(handle)` | Close that dialog (or drop it from the queue) unanswered: neither callback runs. Use it when whatever asked has gone away (e.g. the job that wanted an answer ended). |
 | `app.notify(title, body, glyph)` | Desktop notification, only when the window isn't focused and notifications are on. |
 | `app.cli` | Shared `Cli` instance (see below). |
-| `app.settings`, `app.setting(key, fallback)`, `app.setSetting(key, value)` | `~/.config/ios-studio/settings.json`. Keys: `projectRoots` (array; empty = the detected defaults, see `common.default_project_roots()`), `editorCommand` ("" = Omarchy editor), `editorSetup` (vscode|zed|neovim: your editor for Swift, set by Settings › Code editor and by `editor setup`), `defaultDevice` (UDID), `notifications`, `autoRenew`, `autoRenewDays`, `firstRunDone`, `toolchainChannel` (`tested` | `latest`, Toolchain › Updates; the helper's `updates channel` writes it too), plus `opaqueWindow`, `agentsDemo`, the Logs page's `logsLevel`, `logsProcess`, `logsKeepStreaming` and Screen › Compare's `compareProject`. Pages may add keys. |
+| `app.settings`, `app.setting(key, fallback)`, `app.setSetting(key, value)` | `~/.config/ios-studio/settings.json`. Keys: `projectRoots` (array; empty = the detected defaults, see `common.default_project_roots()`), `editorCommand` ("" = Omarchy editor), `editorSetup` (vscode|zed|neovim: your editor for Swift, set by Settings › Code editor and by `editor setup`), `defaultDevice` (UDID), `notifications`, `autoRenew`, `autoRenewDays`, `firstRunDone`, `toolchainChannel` (`tested` | `latest`, Settings › General › Toolchain versions; the helper's `updates channel` writes it too), plus `opaqueWindow`, `agentsDemo`, the Logs page's `logsLevel`, `logsProcess`, `logsKeepStreaming` and Screen › Compare's `compareProject`. Pages may add keys. |
 | `app.setup`, `app.toolchain`, `app.account`, `app.device`, `app.projects`, `app.logs`, `app.watch`, `app.editorDebug`, `app.hotReload`, `app.tests` | Services (`app.watch`: watch mode, see WatchService below; `app.editorDebug`: debug in editor, see EditorDebugService; `app.hotReload`: hot reload, see HotReloadService; `app.tests`: unit tests, see TestService) |
 | `app.navLink(link, tab?)`, `app.cyclePage(delta)` | Deep link (see below); next/previous page (`Ctrl+Tab`). |
 | `app.page`, `app.pageParams`, `app.windowFocused`, `app.shortcutsOpen`, `app.demo` (the demo variant, "" when off) | State |
@@ -384,15 +384,22 @@ slot), `clickable` + `clicked()`, `hasCursor`, `contentSpacing`, `padding`, and:
 |---|---|
 | `badge`, `badgeLevel` | A count pill right after the title (`""`/`0` hides it); accent, or tinted by `badgeLevel` |
 | `meta` | A faint caption at the right of the header |
+| `subtitleWrap` | The subtitle wraps to as many lines as it needs (default: 2 lines, then an ellipsis) |
 | `glyphBadge` | The glyph in a 28 px `IconBadge` tinted with `glyphColor` |
 | `collapsible`, `expanded`, `toggled(bool)` | The header toggles the body; the chevron turns and the body fades (180 ms) |
 | `prominent`, `accent` | The hero wash: `tintFill(accent)` / `tintBorder(accent)`, glyph in the accent. One per page |
-| `hoverChevron` | A clickable card fades in a chevron at the right on hover |
+| `hoverChevron` | A clickable card fades in a chevron at the right of the title line on hover. It takes no room, and doesn't show while `meta` or a header action is there |
 | `accentEdge`, `edgeColor` | Older name for the prominent look (in `edgeColor`); `edgeColor` is also the hover border of a clickable card |
+
+A trailing ghost button (or `IconButton`) in the header actions moves out by its padding (`Theme.ghostBleed`), so
+its text or glyph ends on the content edge and its hover wash reaches into the card padding. A badge after the
+title keeps the full title (the free room goes after the badge).
 
 Hover on a clickable card lifts the fill and lights the border in `edgeColor`; press scales it to 0.985.
 Children go into a ColumnLayout, so use `Layout.fillWidth: true` on them. Without `glyphBadge` the glyph is
 centred on the title's line; the subtitle starts on the content's left edge (under the glyph), like the body.
+With `glyphBadge` the title sits `Theme.gapLg` (12 px) after the badge, the same gap as `ListRow` / `QuietNote`,
+so a card's title and the titles of `ListRow { glyphBadge: true; bleed: true }` rows under it share one x.
 ```qml
 Card {
   Layout.fillWidth: true
@@ -417,7 +424,7 @@ IconBadge { glyph: Model.Glyph.check; tint: Theme.success; size: Theme.heroBadge
 
 A number in the metric-tile style: `label` (caption) with a `glyph` in `tint`, a big bold `value` (+ `unit`) in
 `valueColor`, a `sub` line, an optional pill `meter` (0…1, -1 hides) with a `marker` line, `compact` (heading-size
-value, 10 px padding), `clickable` + `clicked()` (hover border in `tint`, chevron fades in, press 0.985). Children
+value, 10 px padding), `padding` (default `Theme.tilePadding` 12), `clickable` + `clicked()` (hover border in `tint`, chevron fades in, press 0.985). Children
 go under the sub line.
 ```qml
 GridLayout { columns: 3; columnSpacing: Theme.gridGap; rowSpacing: Theme.gridGap
@@ -459,15 +466,18 @@ PageFrame {
 
 `title`, `subtitle`, `glyph` (a 40 px accent `IconBadge` before the text; `glyphColor`), `status` (an item next to
 the title, e.g. a `StatusPill { dot: true }`), `actions` (right). The status and the actions sit on the title's
-centre line. PageFrame already includes one.
+centre line; a trailing ghost or icon button moves out by its padding so its text / glyph meets the content edge.
+PageFrame already includes one.
 
 ## SectionHeader
 
-A quiet group label (body, bold, sentence case) with a hairline rule, an optional `glyph`, `detail` (a faint count
-on the label's baseline) and `trailing` items. For a group that wants a count badge, a collapse chevron or
-header actions, prefer a `Card` with `badge` / `collapsible` / `actions`.
+A quiet group label (body, bold, sentence case) with a hairline rule, an optional `glyph`, `badge` (a count pill
+after the label, the same pill as Card's `badge`; `""`/`0` hides it), `badgeLevel` (`""` = accent, `"quiet"` = dim,
+for counts that only inform, or `ok`/`warn`/`error`), `detail` (a faint caption on the label's baseline) and
+`trailing` items. Group counts use `badge`. For a collapse chevron or a framed group, prefer a `Card`.
 ```qml
-SectionHeader { Layout.fillWidth: true; text: "Installed apps"; detail: "12"; trailing: [ IconButton { glyph: Model.Glyph.refresh } ] }
+SectionHeader { Layout.fillWidth: true; text: "Installed apps"; badge: apps.length; trailing: [ IconButton { glyph: Model.Glyph.refresh } ] }
+SectionHeader { Layout.fillWidth: true; text: "Today"; badge: 4; badgeLevel: "quiet" }
 ```
 
 ## StatusPill
@@ -475,10 +485,13 @@ SectionHeader { Layout.fillWidth: true; text: "Installed apps"; detail: "12"; tr
 A pill (fill 0.14, border 0.32 in the level colour). `level` (`ok|warn|error|info|busy`, aliases normalised),
 `text`, `glyph` (override), `showGlyph`, `quiet` (no fill, for dense rows), `dot` (a 6 px dot instead of the glyph
 and a bold caption, in the foreground for ok/info/busy and in the tint for warn/error: the conductor status
-pill), `compact` (caption size, for rows). `busy` spins; don't leave `level: "busy"` on a pill that is hidden or shows
+pill), `compact` (caption size, for rows), `live` (the dot, or a glyph that doesn't spin, pulses softly in opacity
+for state that is streaming right now: Measuring, Live from…, a live screen view, hot reload watching; no pulse
+with reduced motion, as it runs on `Theme.dur`). `busy` spins; don't leave `level: "busy"` on a pill that is hidden or shows
 nothing in progress (bind it to the work, e.g. `svc.building ? "busy" : "info"`).
 ```qml
 StatusPill { level: exp.level; text: exp.text }   // exp = Model.expiryStatus(profile.expires)
+StatusPill { dot: true; live: sess.running; level: "ok"; text: "Measuring · 2 min" }
 ```
 
 ## Badge
@@ -491,8 +504,9 @@ Badge { level: "warn"; text: "3" }
 
 ## InfoRow / KeyValueList
 
-`InfoRow`: `label`, `value`, `glyph`, `level` (tints the value and adds a glyph), `copyable` (copies with
-wl-copy, emits `copied(value)`), `labelWidth`, `trailing`.
+`InfoRow`: `label`, `value`, `glyph`, `level` (tints the value and adds a glyph), `copyable` (a copy button right
+after the value, shown while the row is hovered; copies with wl-copy, emits `copied(value)`), `labelWidth`,
+`trailing` (at the far right).
 `KeyValueList`: `rows: [{label, value, level?, glyph?, copy?}]`, `labelWidth`, `separators`; `copied(value)`.
 ```qml
 KeyValueList {
@@ -508,9 +522,26 @@ KeyValueList {
 Selectable row on the shared cursor model: a rounded wash (`radiusSmall`) for the cursor, an accent tint for
 `current`. Props: `glyph`, `glyphColor`, `glyphBadge` (the glyph in a 28 px `IconBadge` tinted with `glyphColor`),
 `title` (bold), `subtitle`, `meta` (on the title's line; under the subtitle in rows narrower than 560 px),
-`badgeLevel`, `hasCursor`, `current`, `trailingOnHover` (the trailing controls show only on hover or cursor; they
-keep their space, so nothing jumps), `trailing`, `leading`; read-only `hot`; signals `clicked()`,
-`doubleClicked()`, `hovered(bool)`.
+`badgeLevel` (a level-coloured 6 px `Badge` dot 6 px after the title's text, centred on its line; the title
+takes its own width and elides only when the dot and the meta need the room; e.g. a new crash, a build with
+warnings), `hasCursor`, `current`, `trailingOnHover` (the trailing controls show only on hover or cursor; they
+keep their space, so nothing jumps), `trailing` (children of mixed heights share one centre line; an empty slot
+takes no room), `leading`, `bleed`; read-only `hot`; signals `clicked()`, `doubleClicked()`, `hovered(bool)`.
+
+A plain glyph (no `glyphBadge`) takes the badge's column (`Theme.badgeSize`, 28 px) with its ink on the column's
+left edge, so plain and badged rows share one glyph x and one title x (glyph x + 40) in the same list.
+
+`bleed: true` is for rows in a Card's ColumnLayout: the row reaches `Theme.rowPadX` into the card padding on both
+sides (the cursor wash sits the same distance from the card border left and right) and insets its content by the
+same amount, so the glyph starts and the trailing ends on the card's content edges (a trailing ghost / icon button
+by its ink). Use it instead of negative `Layout` margins. `QuietNote { bleed: true }` and
+`ErrorState { banner: true; bleed: true }` line up with such rows.
+
+Negative `Layout.leftMargin/rightMargin: -Theme.rowPadX` is only for what `bleed` can't reach: a ListView whose
+delegates bleed (Layout margins don't reach ListView delegates: BuildPanel's and LogBuildsTab's Problems,
+DeviceContainerView's file list) and hand-built rows that bleed the same way (Toolchain's disk rows, AgentsSection's
+tool rows, ProjectCheckView's summary row, DebugSessionPanel's reading note, DeviceAppDataDefaults' key list).
+Each says so in a comment, and always both sides.
 ```qml
 Repeater {
   model: svc.apps
@@ -531,7 +562,11 @@ In-page tabs with one accent underline that slides to the current tab (rounded h
 `tabs: [{key, label, glyph?, count?, level?}]`, `current`,
 `cursorIndex`; `selected(key)`. Labels never truncate: when the tabs don't fit, their padding tightens
 first; if they still don't fit, the strip scrolls sideways (wheel or drag) with faded edges, and the
-`current` tab is scrolled into view whenever it changes, so a page's ←/→ keys always land on a visible tab.
+`current` tab is scrolled into view whenever it changes (and when the strip starts to overflow), so a page's ←/→
+keys always land on a visible tab. Edges: like a bled `ListRow`, the first tab's glyph starts on the page's
+content edge and the tab padding and hover wash reach out into the gutter (scrolled to the end, the last tab's
+content ends on the right edge); the underline spans the current tab's content. Give it room to bleed: no
+clipping parent right at its edges.
 ```qml
 PageTabs { Layout.fillWidth: true; tabs: [{key: "live", label: "Live"}, {key: "crashes", label: "Crashes", count: 2, level: "warn"}]; current: page.tab; onSelected: function(k) { page.tab = k } }
 ```
@@ -590,11 +625,15 @@ EmptyState { Layout.fillWidth: true; glyph: Model.Glyph.phone; title: "No iPhone
 
 Plain-language error with a one-click fix. `app` (needed for the fix button), `error` (the helper error
 object `{code, message, fix?: {label, page, step?, action?, url?}, detail?}`), or `message`; `title`,
-`compact`, `banner` (slim inline strip), `showRetry`, `retryText`; signals `retry()`, `fixed(fix)`.
+`compact`, `banner` (slim inline strip), `bleed` (banner only: reaches `Theme.rowPadX` past the content edges like
+`ListRow { bleed: true }`), `showRetry`, `retryText`; signals `retry()`, `fixed(fix)`.
 The fix button opens `fix.url` externally when present, else calls `app.nav(fix.page, fix)`.
 "Show details" reveals `detail`, selectable. Fills and borders use `Theme.errorTint`. In a banner the error glyph
 sits on the message's first line when the message wraps (everything is centred when it's one line); the message
-takes the width the buttons leave and wraps anywhere, so a long unbroken error never runs under the button.
+takes the width the buttons leave and wraps anywhere, so a long unbroken error never runs under the button. The
+banner has ListRow's anatomy: the glyph's ink on the left edge of a `Theme.badgeSize` column at `Theme.rowPadX`,
+`Theme.gapLg`, then the message; with `bleed: true` next to bleeding rows the glyph sits on the content edge and the
+message on the rows' title x.
 ```qml
 ErrorState { Layout.fillWidth: true; app: page.app; error: svc.error; visible: svc.status === "error"; onRetry: svc.refresh() }
 ErrorState { Layout.fillWidth: true; app: page.app; error: svc.error; banner: true }
@@ -649,7 +688,9 @@ Fast, bounded, monospace log list. Feed it with `lines: [...]` (declarative) or 
 / `appendMany(arr)` / `clear()` (streams; batched every 80 ms, keeps the last `maxLines`, default 5000).
 Props: `follow`, `paused`, `wrap`, `showToolbar` (filter field, All/Warnings/Errors, pause, follow, copy,
 clear), `toolbarExtra` (your own toolbar items), `showMeta` (left column from `meta`, e.g. the process
-name), `filter`, `levelFilter` (`""|"info"|"warn"|"error"` = minimum level), `emptyText`; read-only
+name), `filter`, `levelFilter` (`""|"info"|"warn"|"error"` = minimum level), `emptyText`, `showEmpty` (default
+true; false hides the built-in "Nothing logged yet." / "No lines match the filter." note, for a caller that shows
+its own `EmptyState` for both cases, as LogConsoleTab does); read-only
 `count`, `shownCount`; `text()`, `copyAll()`, `scrollToEnd()`; signals `lineCopied(text)` (on a
 double-click), `copiedAll(n)`. The level is guessed from the text when omitted. Its buffers are appended and
 trimmed in place (never copied per flush), like LogSyslogView's.
@@ -664,6 +705,10 @@ In-window modal for forms (sign-in, 2FA, pickers). Declare it anywhere in your p
 into the window overlay, so the scrim covers the whole app. Props: `title`, `subtitle`, `glyph`, `opened`,
 `dismissible`, `busy` (progress strip, blocks dismissal), `preferredWidth`, `footer` (buttons, right
 aligned). Body children go into a ColumnLayout. `open()`, `close()`; signals `shown()`, `closed()`.
+The header is the shared `SheetHeader` (40 px badge, title, subtitle, close button); the footer is a row at the
+right content edge, buttons `Theme.buttonGap` apart: put the primary button last. Padding is `Theme.sheetPadding`
+everywhere, the panel `Theme.radiusLarge` with a hairline border, and it opens with a 12 px rise and a 0.98 → 1
+scale on `Theme.durSlide`/`Theme.ease`. `margin` (40 px) is the least room kept around it on a small window.
 Esc, the close button or a scrim click dismiss it. Wheel and hover over the scrim or the panel stop there, so
 the page behind never scrolls or highlights while a sheet is open.
 ```qml
@@ -671,8 +716,8 @@ Sheet {
   id: signIn
   title: "Sign in to Apple ID"; subtitle: "Your password is sent only to Apple."; glyph: Model.Glyph.apple
   busy: svc.signingIn
-  TextField { id: email; Layout.fillWidth: true; placeholderText: "Apple ID (email)" }
-  TextField { id: pw; Layout.fillWidth: true; placeholderText: "Password"; password: true; onAccepted: go() }
+  AppTextField { id: email; Layout.fillWidth: true; placeholderText: "Apple ID (email)" }
+  AppTextField { id: pw; Layout.fillWidth: true; placeholderText: "Password"; password: true; onAccepted: go() }
   footer: [ ActionButton { text: "Cancel"; kind: "ghost"; onClicked: signIn.close() },
             ActionButton { text: "Sign in"; kind: "primary"; onClicked: go() } ]
   onShown: email.forceActiveFocus()
@@ -686,17 +731,41 @@ Hosted by `shell.qml`. Pages use them only through `app.confirm(...)`, `app.toas
 the keyboard. `Host.covers(item, Host.top)` is true while an overlay is open and `item` isn't inside it;
 `ActionButton`, `IconButton` and `RunSplitButton` use it to hide their tooltips under a confirm dialog or sheet
 (the pointer hasn't moved, so their hover would otherwise keep the tooltip up over the dim layer). Do the same for a
-hand-made `PanelToolTip`. Sheets, the confirm dialog and toasts use `Theme.radiusLarge` and an `IconBadge` for their
-glyph. The Sidebar's current page is a rounded accent-tinted tile (no edge bar), Settings sits under a hairline,
-and the footer's `?` is a keycap pill. ShortcutSheet shows `Model.SHORTCUTS` by group (Navigate, Actions, Projects, Help)
-beside the page list. A toast's level glyph sits on its first text line, so a two-line toast keeps it beside
-the first line rather than centred on the block.
+hand-made `PanelToolTip`.
+
+- **ConfirmHost** is the Sheet's panel and `SheetHeader` without the close button, with the buttons at the right
+  edge (Cancel, then the answer). `destructive` makes the badge, the border and the confirm button urgent.
+- **ToastHost**: a stack at the bottom right. Each toast is a card (`Theme.radius`, hairline; urgent border for
+  errors): a level `IconBadge` centred on the text, the text (bold over a dim `body` when there is one) and an
+  optional action. Toasts slide in from the right and fade and slide out. See `app.toast` above.
+- **ShortcutSheet** lists `Model.SHORTCUTS` by `group`, with a "Pages" grid (1–8) after the first group, every key
+  as a `KeyCombo`. The keys sit in one shared column, as wide as the widest single alternative, so every
+  description starts at the same x; the first keycap row and the first text line share a centre line. Two
+  balanced columns when there is room, one otherwise; it scrolls (scrollbar, fade at the bottom) on a small window.
+  `currentPage` (shell.qml passes `app.page`) marks that page's group "This page". A new shortcut goes into
+  `Model.SHORTCUTS` in the same change as its key handler.
+- **Sidebar**: the current page is a rounded accent-tinted tile (no edge bar), Settings sits under a hairline, and
+  the footer's `?` is a `Keycap` on the nav icons' column.
+- **SheetHeader**: the header of Sheet, ConfirmHost and ShortcutSheet. Props: `glyph`, `tint`, `glyphColor`,
+  `title`, `subtitle`, `closable`, `closeEnabled`, `closeTip`; signal `closeRequested()`. A one-line title centres
+  on the 40 px badge; the close button is centred on the badge and its X's ink meets the content's right edge.
+- **Keycap**: one key as a keycap (rounded, hairline border, subtle fill, a 1 px heavier bottom lip, monospace
+  caption). Props: `text`, `compact` (18 px instead of 20), `hot` (brighter, for hover or the cursor). Every key the
+  UI shows uses it.
+- **KeyCombo**: a shortcut string as keycaps. `"Ctrl+Tab"` (or `"Ctrl Tab"`) joins caps with a faint `+`; `"j k"`
+  sets them side by side; two spaces (or `" / "`) separate alternatives with a faint `/`; `"1 – 8"` is a range.
+  Props: `keys`, `compact`, `hot`; read-only `stacked`, `widestAlternative`. Given a `width` too narrow for one
+  line, the alternatives stack one per line on the left edge, without the `/`.
+  ```qml
+  KeyCombo { keys: "Ctrl+PgDn  Ctrl+PgUp"; compact: true }
+  ```
 
 ## Also available from qs.Ui
 
-`Button`, `ButtonGroup`, `TextField` (`password: true`), `NumberField`, `Toggle` (labelled row),
-`ToggleSwitch`, `Dropdown`, `SearchableDropdown`, `MultiSelect`, `PanelSeparator`, `PanelToolTip`,
-`CursorSurface`, `BorderSurface`. See `/usr/share/omarchy/shell/Ui/*.qml`. Don't use `KeyboardPanel`,
+`SearchableDropdown`, `MultiSelect`, `PanelSeparator`, `PanelToolTip`, `CursorSurface`, `BorderSurface`. The kit's
+`Button`, `ButtonGroup`, `TextField`, `NumberField`, `Toggle`, `ToggleSwitch` and `Dropdown` exist too, but pages
+use ActionButton, ButtonGroupLite, `SettingRow` + the App* form controls instead (they stay rounded when Hyprland's
+rounding is 0 and share the app's heights and focus ring). See `/usr/share/omarchy/shell/Ui/*.qml`. Don't use `KeyboardPanel`,
 `PopupCard`, `Panel` or the bar widgets (they are layer-shell only).
 
 ---
@@ -705,7 +774,8 @@ the first line rather than centred on the block.
 
 - **QuietNote**: slim, left-aligned "nothing here yet" line for small dashboard sections where a full
   `EmptyState` would outweigh the lists beside it. Props: `glyph`, `title`, `text`, `level` (tints the glyph).
-  The glyph is centred on the title's first line.
+  The glyph is centred on the title's first line. `title` and `text` are both optional (a text-only note has no
+  empty title line).
   ```qml
   QuietNote { Layout.fillWidth: true; glyph: Model.Glyph.hammer; title: "No builds yet"; text: "Builds you run show up here." }
   ```
@@ -798,8 +868,8 @@ live mirror when no frame can be seen). Frames are double-buffered: the next one
   DeviceInspectRow { glyph: Model.Glyph.tap; title: "Sign in"; secondary: "Button · loginButton"
                      pressable: true; onPressRequested: view.press(el) }
   ```
-- **ScreenshotCompareView**: Screen › Compare (`app`). A project (Dropdown over `app.projects.items`: the
-  `compareProject` setting, else the last build's project, else the first) and a screen name (TextField; the
+- **ScreenshotCompareView**: Screen › Compare (`app`). A project (AppSelect over `app.projects.items`: the
+  `compareProject` setting, else the last build's project, else the first) and a screen name (AppTextField; the
   project's baselines are listed below it as `ListRow`s, a click picks the name, the bin deletes). Compare takes a
   screenshot with `app.device.screenshot()` and calls `screenshots compare`; Save as baseline / Replace baseline
   takes one and calls `screenshots save` (replacing asks first). The result: a verdict `StatusPill` (Same ok,
@@ -837,7 +907,7 @@ live mirror when no frame can be seen). Frames are double-buffered: the next one
   under the description) and `separator`. Its children are the control on the right.
   ```qml
   SettingRow { title: "Notifications"; description: "Tell me when a build finishes."
-    ToggleSwitch { checked: app.settings.notifications; onToggled: app.setSetting("notifications", !checked) } }
+    AppSwitch { checked: app.settings.notifications; onToggled: app.setSetting("notifications", !checked) } }
   ```
 - **AccountSignInSheet**: the Apple ID sign-in sheet (email and password, 2FA code, team picker), driven by
   `app.account`'s sign-in flow. Props: `app`; `begin(email?)`; signal `signedIn(status)`. The password stays in
@@ -847,9 +917,9 @@ live mirror when no frame can be seen). Frames are double-buffered: the next one
 - **ProjectCard**: one project on the Projects page. Props: `project`, `svc` (`app.projects`), `hasCursor`,
   `expanded`, `sameName` (another listed project has this name, from `Model.sharedNames`: the folder line, always
   on the card as `displayPath` elided in the middle, then reads dim instead of faint); read-only `narrow`. The folder
-  keeps up to 220 px before it elides; the editor hint after it gives way first. Run is the main action, the rest sit behind More. Signals `run()`, `buildIpa()`,
+  keeps up to 220 px before it elides; the editor hint after it gives way first. Run is the main action; every other action is in the ⋮ menu (ProjectActionsMenu). `openMenu()` opens it (the page's `m` key on the highlighted card), `toggleMenu()` opens or closes it; `checkOpen` (the warnings chip toggles it) shows the ProjectCheckView issues under the card. Signals `run()`, `buildIpa()`,
   `checkBuild()`, `renew()`, `openEditor()`, `openFolder()`, `removeFromList()`, `toggleAutoRenew()`,
-  `openBuildSettings()`, `editPresets()` (Edit presets… in Run's menu, or More › Run presets), `showBuild()`,
+  `openBuildSettings()`, `editPresets()` (Edit presets… in Run's menu, or ⋮ › Project › Run presets), `showBuild()`,
   `hovered(bool)`; read-only `blocked` (a generated project its build settings don't allow yet) and `runPreset` (the
   selected preset's name, from `svc.selectedPreset(project)`). Run is a RunSplitButton; a selected preset shows as
   a faint "Runs with <name>" after the bundle ID, which elides before the bundle ID does. It asks
@@ -862,19 +932,19 @@ live mirror when no frame can be seen). Frames are double-buffered: the next one
   `watchState` (`watchSvc.forProject(project)`) and `watchInfo` (`watchSvc.label(…)`); signal `showProblems()`. While
   the project is watched, a WatchStateLabel takes the place of the title row's last-build pill (the "Building…" pill
   still wins during a manual build) and the project name keeps up to 140 px before it elides. The toggle itself
-  lives in Run's menu, so nothing is added to the right cluster. Format and lint: More has Format project… and Lint
-  project (ghost compact, after Check build); signals `formatProject()` (the page opens ProjectFormatSheet) and
+  lives in Run's menu, so nothing is added to the right cluster. Format and lint: the ⋮ menu's Code group has Format project… and Lint
+  project; signals `formatProject()` (the page opens ProjectFormatSheet) and
   `lintProject()` (the page calls `svc.showLint` and opens the drawer on Problems). Read-only `lintEntry`
   (`svc.lintFor(project)`): Lint project spins while it runs, and `lintTip` adds the last count and when.
-  `F` / `L` on the page do the same for the highlighted card. Packages: More has Packages… (after Lint project);
+  `F` / `L` on the page do the same for the highlighted card. Packages: the Code group has Packages… (after Lint project);
   signal `managePackages()` (the page opens ProjectPackagesSheet). `P` on the page does the same.
-  Unit tests: More has Run tests (after Check build); signal `runTests()` (the page opens ProjectTestsSheet and starts
+  Unit tests: the Build group has Run tests (after Check build); signal `runTests()` (the page opens ProjectTestsSheet and starts
   a run). Read-only `testsSvc` (`svc.app.tests`), `testsRunning` and `testsTip`; disabled, with the reason, while this
   project builds. `T` on the page does the same.
-  App icon: More has Set icon…; signal `setIcon()` (the page opens ProjectIconSheet). The card's icon loads with
+  App icon: the Project group has Set icon…; signal `setIcon()` (the page opens ProjectIconSheet). The card's icon loads with
   `cache: false`, so a new icon at the same path shows after the refresh.
   Debug in editor: prop `debugSvc` (defaults to `svc.app.editorDebug`), read-only `debugEntry`, `debugLive`,
-  `debugBlocker` (no bundle ID, no iPhone) and `debugTip`. More has Debug in editor (after Open in editor; disabled
+  `debugBlocker` (no bundle ID, no iPhone) and `debugTip`. The Build group has Debug in editor ( disabled
   with the reason in its tooltip while a bridge runs or it can't start, spinning while it starts). An
   EditorDebugBar under the details shows the bridge's state, also on a collapsed card.
 - **EditorDebugBar**: debug in editor's state on a project card, a slim strip (raised surface; green-tinted while
@@ -894,10 +964,9 @@ live mirror when no frame can be seen). Frames are double-buffered: the next one
   its helper SIGTERM). An ended bridge leaves the card after 20 s; an error stays until dismissed or retried. Its
   own streams get `{"cancel": true}` when the app quits. See [features/editor-debugging.md](features/editor-debugging.md).
 - **Hot reload on the project card**: ProjectCard's prop `hrSvc` (defaults to `svc.app.hotReload`), read-only
-  `hrSetting`, `hrEntry`, `hrOn`, `hrSwitching`, `hrBlocker` and `hrTip`. The right cluster has a "Hot reload" switch
-  before More (flash glyph, label, ToggleSwitch; the whole group is one click target with the tooltip, and `H` on
-  the page toggles the highlighted card). On a card between 640 and 900 px the label hides, so the project name
-  keeps its room. The switch flips at once and shows busy while `enable`/`disable` runs. HotReloadBar follows
+  `hrSetting`, `hrEntry`, `hrOn`, `hrSwitching`, `hrBlocker` and `hrTip`. The chip row has a "Hot reload" ProjectChip
+  (flash glyph, lit while on, the tooltip says what a click does; `H` on the page toggles the highlighted card). It
+  flips at once and spins while `enable`/`disable` runs. HotReloadBar follows
   EditorDebugBar under the details, also on a collapsed card; HotReloadStubNote shows while it's off in mode stub.
 - **HotReloadBar**: a project's hot reload session, a slim strip like EditorDebugBar (raised surface; green-tinted
   for a moment after a reload, red on a failed reload or a failed start). Props: `app`, `project`, `svc`
@@ -1009,9 +1078,10 @@ live mirror when no frame can be seen). Frames are double-buffered: the next one
   the app" preview with the generated arguments tagged by their source. It validates like the helper (name, codes,
   env names) and shows the helper's error when a save is refused. Loads and saves through `svc.loadPresets` /
   `svc.savePreset`. See [features/run-presets.md](features/run-presets.md).
-- **ProjectCheckView**: the project check on a ProjectCard. Props: `project`, `svc`, `showClean` (show the row for a
-  clean project or a first check still running; the card passes its More state), `open` (issues shown). A summary
-  row ("2 settings warnings", a spinner while the first check runs, "Couldn't check…" on an error) with Check again
+- **ProjectCheckView**: the project check on a ProjectCard. Props: `project`, `svc`, `open` (issues shown; the card
+  binds its `checkOpen`); signal `closeRequested()`; read-only `pillText` / `pillLevel` / `pillTip` (the card's
+  warnings chip: "2 warnings", "1 settings note", "Settings check failed"; "" when there's nothing to say). Open, a
+  summary row (the headline, a spinner while the first check runs, "Couldn't check…" on an error) with Check again
   (off while this project is building), expanding to one BuildDiagnosticRow per issue (`showChip: false`; a click
   opens the file at the line) and a "Showing N of M" line when the result was cut. Reads `svc.checkFor(project)`.
   See [features/project-check.md](features/project-check.md).
@@ -1043,6 +1113,16 @@ live mirror when no frame can be seen). Frames are double-buffered: the next one
   never elides the count), no steps, banners, tabs or
   Log, and a ghost Show build (when there is a build; it clears `lintFocus`), centred on the close button. Signal
   `formatRequested(path)` (the section's Format project…).
+- **ProjectChip**: a small clickable pill on a ProjectCard's chip row under the bundle ID (the Hot reload toggle, the
+  settings-warnings pill that opens the check, the run preset), the same 22 px as a StatusPill so a row mixing the
+  two lines up. Props: `glyph`, `text`, `on` (accent wash), `level` (warn/error: tinted and always washed), `tint`,
+  `busy` (a spinner; clicks are swallowed), `chevron` ("down"/"up"), `tooltip`, `disabled`; read-only `hot`; signal
+  `clicked()`.
+- **ProjectActionsMenu**: a project card's ⋮ menu. Props: `sections` (`[{title, column, items: [{id, label, glyph,
+  key, disabled, busy, tip, danger, toggle, hidden}]}]`), `cursor`; signal `picked(id)`. Labelled groups in two
+  columns (Build and Code on the left, Signing and Project on the right); each action shows its page shortcut as a
+  `Keycap`, a `toggle` draws an AppSwitch instead and keeps the menu open. Keys: ↑/↓ (j/k) move, ←/→ (h/l) switch
+  column, Enter picks, Esc closes, and an action's own letter picks it.
 - **StyleWarningsSection**: the style warnings of one project (`app`, `svc`, `path`), from `svc.lintFor(path)`.
   A SectionHeader "Style" with the count ("5", "5 hidden", "checking…"; none when there are no warnings) and ghost compact Hide/Show (the
   `showStyleWarnings` setting) and Check again (`svc.lint`; busy while it runs); a faint line with the tools, the
@@ -1053,7 +1133,9 @@ live mirror when no frame can be seen). Frames are double-buffered: the next one
   line starts with the rule; the hovered row gets the cursor highlight, and signal `rowHovered()` lets the panel drop
   its own row cursor; a click opens the file at the line). Loading, error, "No
   style warnings" (with the tools line) and hidden states are status lines on the rows' glyph column and text edge.
-  Read-only `total`, `shown`, `visibleCount`. A truncated or timed-out result says so under the rows.
+  The section sits on the drawer's content edges: the header text, the tools line and the status lines start at
+  the content edge, and the rows set `bleed: true`, so their glyphs share that x and their hover wash reaches
+  `Theme.rowPadX` past it. Read-only `total`, `shown`, `visibleCount`. A truncated or timed-out result says so under the rows.
 - **ProjectFormatSheet**: "Format project…" (`app`, `svc`; `openFor(project)` opens and runs the dry run through
   `svc.formatPreview`). `phase`: `loading` (LoadingState; Esc still closes), `ready`, `error` (ErrorState with the
   helper's hint; its fix button closes the sheet) or `applying` (the Sheet's busy strip). Ready: "N files would
@@ -1098,7 +1180,7 @@ live mirror when no frame can be seen). Frames are double-buffered: the next one
     afterwards "N packages updated" with "swift-collections 1.1.3 → 1.1.4" lines, "Everything is up to date",
     cancelled or the error, with a dismiss ×.
   - `add`: Package URL (validated as you type: https/ssh/git@ or a local path; a URL already in the project is
-    named), Version rule Dropdown (Up to next major/minor, Exact version, Branch, Revision; one-line explanation
+    named), Version rule AppSelect (Up to next major/minor, Exact version, Branch, Revision; one-line explanation
     each; as tall as the field beside it) beside Version/Branch/Commit (empty = the newest release; hidden for a
     local path), Add to target (the list's `targets`, `app_target` first choice; hidden when there are none). Two
     columns while the body is at least 560 px wide. Footer Back and primary Add package, `disabled` with the first
@@ -1137,7 +1219,7 @@ live mirror when no frame can be seen). Frames are double-buffered: the next one
   +/- marks and file paths stay in place while it scrolls sideways (the font is monospace, so widths come from one
   character's advance).
 - **BuildDiagnosticRow**: one build diagnostic. Props: `diag` (`{severity, message, category?, file?, line?, col?,
-  hint?, details?}`, see `helper/iosstudio/features/diagnostics.py`), `projectPath`, `hasCursor`; signals `clicked()` (opens the file at
+  hint?, details?}`, see `helper/iosstudio/features/diagnostics.py`), `projectPath`, `hasCursor`, `bleed`; signals `clicked()` (opens the file at
   the line; only for diagnostics with a file), `hovered(bool)`. `category` is one of `compiler`, `linker`,
   `package`, `signing`, `device`, `toolchain`, `config`, `other` (a row with a file and no category counts as
   `compiler`). Non-compiler rows show their category label, up to three `details` lines and the `hint` (what to do).
@@ -1149,7 +1231,12 @@ live mirror when no frame can be seen). Frames are double-buffered: the next one
   Style section header) and its glyph is `Theme.dim` (`Theme.warn` for a rule set to
   error), never the error colour. Short of room, the location line first middle-elides the folder, hiding it once
   fewer than about 6 of its characters would show, then elides the lead ("Style · line_leng… · "); the file
-  name:line:col stays whole unless it alone is wider than the row.
+  name:line:col stays whole unless it alone is wider than the row. Row anatomy as ListRow: the severity glyph's
+  ink on the left of a `Theme.badgeSize` column (centred on the message's first line), `Theme.gapLg`, the text, so
+  the message starts where `ListRow { glyphBadge: true }` titles do. `bleed: true` (in a Card's ColumnLayout) puts the
+  glyph and the open-in-editor mark on the content edges and lets the hover wash reach `Theme.rowPadX` past them,
+  like ListRow's `bleed`; in a ListView (where Layout margins don't apply) the list spans the bleed itself
+  (`Layout.leftMargin`/`rightMargin: -Theme.rowPadX`) and its rows set `bleed: true`, as in LogBuildsTab's Problems.
 - **ProjectService test runs** (`app.projects`): `showTestRun({path, name, ok, code, message, counts, duration,
   diagnostics, log, logFile, filter})` shows a finished unit test run in the build panel like a finished build
   (`build.kind: "test"`): failing tests and compile errors in `diagnostics`, the log tail in Log, then emits
@@ -1214,7 +1301,8 @@ live mirror when no frame can be seen). Frames are double-buffered: the next one
   signal `copyRequested()`.
 - **LogConsoleTab**: the Logs page's Console tab (`app`): what an app launched with the console prints, in a
   LogView without its toolbar (stderr lines are `warn`/`error`, meta = time). Launch, the session picker, filter,
-  stderr-only (when the streams are split), pause, copy, export and clear. Read-only `view`, `search`;
+  stderr-only (when the streams are split), pause, copy, export and clear. One EmptyState covers nothing printed
+  yet (with Launch) and a filter that hides every line ("No lines match", with Clear filter). Read-only `view`, `search`;
   `togglePause()`, `copySelected()`. See [features/app-console.md](features/app-console.md).
 - **LogBuildsTab**: the Logs page's Build logs tab (`app`): build history (rows: kind · duration, then when ·
   problem counts; the glyph shows the result; when builds from two folders share a name, `folderText(b)` puts
@@ -1333,7 +1421,7 @@ live mirror when no frame can be seen). Frames are double-buffered: the next one
       "file"` with `refreshError.message` or `warning`, or when `verified` is false; "was already gone" for
       `none`. A read shows "Waiting for iOS to save the app's settings…" (LoadingState, or a spinner line over
       the list) while it's waited out, and a Notice names the keys in `reverted`.
-    - **DeviceAppDataStores**: store picker (a Dropdown when there are several), kind, size and folder (the
+    - **DeviceAppDataStores**: store picker (an AppSelect when there are several), kind, size and folder (the
       folder goes when the line is short), the table list with row counts and a Show internal tables switch under
       it (Core Data's `Z_*` bookkeeping, hidden by default), and the open table 50 rows at a time with
       Previous/Next. Rows are asked for by the store's phone `path`.
@@ -1355,7 +1443,7 @@ live mirror when no frame can be seen). Frames are double-buffered: the next one
   `app.device.profilesResource`, nothing shown before the first load) and Location tab (a simulated GPS
   location from presets or latitude/longitude). Props: `app`.
 - **EditorSection**: Settings › Code editor (a Card). Props: `app` (uses `app.projects`: `editorInfo`,
-  `loadEditors()`, `editorSetup(id, confirm, …)`). "Your editor" is a Dropdown (Omarchy default, each installed
+  `loadEditors()`, `editorSetup(id, confirm, …)`). "Your editor" is an AppSelect (Omarchy default, each installed
   editor, Other command… with a field) that writes `editorSetup` (the helper's `preferred`) and `editorCommand`
   together through `choose(id, keepCustom)`. "Swift completion" lists one EditorSetupRow per installed editor and one
   quiet "Not installed: …" line (or "No supported editor found"), with a Skeleton while loading and an ErrorState on
@@ -1364,10 +1452,7 @@ live mirror when no frame can be seen). Frames are double-buffered: the next one
   `editorConfig(action)` (`scope: "user"` but not iOS Studio's settings.json, which is also user scope), `stateText`,
   `stateLevel`, `commandOf(editor)`, `openDocs()`. Deep link `nav("settings", {section: "editor"})`. See
   [features/editor-setup.md](features/editor-setup.md).
-- **IconTile**: the fixed 32 px glyph square at the start of a Settings row (editors, AI tools). Props: `glyph`,
-  `level` ("" neutral, or ok/warn/error/info: tinted fill, edge and glyph), `glyphColor`, `spinning`; `side`. A
-  neutral tile has a visible edge too, so it reads the same size as a tinted one.
-- **EditorSetupRow**: one installed editor in EditorSection, laid out like the AI tools rows (an IconTile, name and a
+- **EditorSetupRow**: one installed editor in EditorSection, laid out like the AI tools rows (an `IconBadge`, name and a
   quiet pill: Ready, Not set up, One step left, Set up by hand; the note below; a fixed-width button slot). Props:
   `section`, `editor` (an `editor status` entry), `plan` (`{state: loading|ready|error|running|done, result,
   error}`), `first`, `slotWidth`; signals `setupRequested()`, `applyRequested()`, `cancelRequested()`. A
@@ -1376,6 +1461,13 @@ live mirror when no frame can be seen). Frames are double-buffered: the next one
   Neovim config for every project.", plus the backup when there is one), then Apply (Change <editor> config when it touches that config) and Cancel. Once done,
   it lists what it did and the next step. Neovim without LazyVim (`editor.lazyvim === false`) gets no Set up, only
   Snippet (opens the docs).
+- **LauncherShortcutRow**: Settings › Desktop integration › Launcher shortcut. Props: `app`, `status` (`app status`'s
+  `keybinding`: `{enabled, key, label, combo, conflict, suggested, suggestedLabel, suggestedCombo}`); signal
+  `changed()`. The shortcut shows as a `KeyCombo` in a clickable key box: click it (or Enter) and press a combo that
+  starts with Super. `app key-check` names whatever already uses it (Omarchy's bindings or yours); Save writes it
+  with `app keybinding --enabled true --key …`, Remove with `--enabled false`, Esc cancels. Add takes the helper's
+  suggestion (Super + Alt + I). While capturing, a Wayland shortcuts inhibitor (Quickshell 0.2+, when the
+  compositor offers it) lets combos Hyprland already binds reach the box, so a taken one is named instead of run.
 - **AgentsSection**: the Settings › AI agents card (helper `agents` group). Props: `app`. Public
   `refresh()` and `prepare(repair)`; SettingsPage deep-links to it with `nav("settings", {section: "agents"})`.
 - **DeviceNetworkView / DeviceCaptureView**: the iPhone page's Network tab. Props: `app`, `active` (loads the

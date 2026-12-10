@@ -7,8 +7,9 @@ rcodesign. The iOS SDK, Xcode and Swift only get notices.
 
 ## Channels
 
-The Toolchain page has a Tested / Latest (untested) choice. It's saved as `toolchainChannel` in
-`~/.config/ios-studio/settings.json` and defaults to `tested`.
+Settings › General › Toolchain versions has the Tested / Latest choice (machine-wide, so it lives in Settings;
+Toolchain › Updates shows the current channel with a Change link, `app.nav("settings", { section: "updates" })`).
+It's saved as `toolchainChannel` in `~/.config/ios-studio/settings.json` and defaults to `tested`.
 
 - **Tested** is the versions this iOS Studio release was tested with. It's the same as having no update
   channel at all.

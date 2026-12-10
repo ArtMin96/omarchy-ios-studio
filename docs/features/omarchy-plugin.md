@@ -62,12 +62,16 @@ same list with full paths. Everything is in the home folder, without a password:
 - `~/.local/share/applications/ios-studio.desktop` and the icon `~/.local/share/icons/hicolor/scalable/apps/ios-studio.svg`
 - `~/.local/bin/ios-studio`, a link to the app's launcher
 - `~/.config/omarchy/hooks/theme-set.d/ios-studio-theme`, the Omarchy theme hook
-- a marked block (`-- ios-studio: opacity rule start` … `end`) in `~/.config/hypr/hyprland.lua` that keeps the
-  window opaque, followed by `hyprctl reload`; the file is backed up to `~/.local/state/ios-studio/backups/` first
-  and restored if `hyprctl configerrors` reports anything. Skipped when Settings › Opaque window is off or `hyprctl`
-  isn't installed.
+- two marked blocks in `~/.config/hypr/hyprland.lua`, followed by `hyprctl reload`: `-- ios-studio: opacity rule
+  start` … `end` keeps the window solid when Omarchy makes windows see-through (Glassy, Super + Backspace; skipped
+  when Settings › Keep the window solid is off), and `-- ios-studio: titlebar rule start` … `end` hides Omarchy 4.6's
+  floating-window titlebar (`hyprbars:no_bar`) behind an `if hl.plugin and hl.plugin.hyprbars` check, so older
+  Omarchy versions without titlebars load it without an error. The file is backed up to
+  `~/.local/state/ios-studio/backups/` first and restored if `hyprctl configerrors` reports anything new. Both are
+  skipped when `hyprctl` isn't installed.
 - `~/.config/ios-studio`, `~/.local/state/ios-studio`, `~/.cache/ios-studio`
-- `Commons` and `Ui` links inside the app folder
+- `Commons` and `Ui` links inside the app folder. Never inside the plugin folder: Omarchy 4.6 rejects a plugin
+  folder with any symlink in it, so `install.sh` refuses to link there (tests/cli/test_install_window_rules.py checks it)
 
 No packages, services or timers: automatic re-signing's user timer and the launcher shortcut only come from Settings.
 The theme hook is written in a private `mktemp -d` folder that is removed however `install.sh` ends.

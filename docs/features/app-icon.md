@@ -74,6 +74,10 @@ iosstudio-helper projects icon --path … --image … --background "#1e90ff" --f
 iosstudio-helper projects pick-file --kind image --title "Choose an image"                       # {"path": … | null}
 ```
 
+`pick-file` (and `projects pick-folder`) use the desktop's file chooser through the xdg-desktop-portal, so it works on
+a stock Omarchy, which has neither zenity nor kdialog; zenity and then kdialog are the fallbacks. With none of them the
+error is `no-picker` and you type the path instead.
+
 The answer's `data`: `name`, `path`, `source` (`path`, `width`, `height`, `format`, `hasAlpha`), `fit` (what
 Auto resolved to), `background`, `target` (relative), `targetPath`, `replaces`, `yml` (`add`, `change` or
 `keep`), `previous` (the old `iconPath` or null), `preview` (a PNG in `~/.cache/ios-studio/icons/`),

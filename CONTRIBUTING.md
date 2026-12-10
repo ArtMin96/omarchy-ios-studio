@@ -149,10 +149,16 @@ ColumnLayout {
 }
 ```
 
-Data that several pages need belongs in a service in `services/`, as a `Resource` property. Use sizes from
-`Style.*` and colours from `Commons.Color.*` / `Theme`, never hard-coded pixels or colours; destructive
-actions go through `app.confirm(...)`. Check the view in demo mode with a zoomed screenshot (icon and text
-alignment, spacing). APIs: [docs/components.md](docs/components.md).
+Data that several pages need belongs in a service in `services/`, as a `Resource` property. Build the view from
+the design system in `components/common/` (docs/components.md › Design language): `Theme` tokens for spacing
+(`Theme.gap*`, `buttonGap` between buttons), radii (`Theme.radius` / `radiusSmall` / `radiusLarge`, pills at
+`height / 2`, never `Style.cornerRadius`), heights and durations (`Theme.dur*`); the App* form controls
+(`AppSwitch`, `AppTextField`, `AppSelect`, `AppNumberField`, `AppCheckbox`) instead of the kit's; `Card`,
+`ListRow { bleed: true }` for rows on a card's content edges, `IconBadge`, `StatTile`, and `Keycap`/`KeyCombo` to
+show a shortcut. Colours come from `Commons.Color.*` / `Theme`, never hex; category hues only for icon badges and
+charts. Destructive actions go through `app.confirm(...)`. Check the view in demo mode with zoomed screenshots
+(one left edge per page, icon and text alignment, spacing, narrow widths). APIs:
+[docs/components.md](docs/components.md).
 
 ### Change the hot reload runtime
 

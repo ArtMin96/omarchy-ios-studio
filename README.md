@@ -6,7 +6,7 @@ Build iPhone apps on Omarchy Linux and run them on your own iPhone, without a Ma
 
 ![iOS Studio home page](docs/screenshots/home.png)
 
-iOS Studio is a desktop app for [Omarchy](https://omarchy.org/). It installs the iOS toolchain, signs you in to your Apple ID, pairs your iPhone and builds your apps. After the install below, you can do everything from the app window. It uses your Omarchy theme and font and changes with them.
+iOS Studio is a desktop app for [Omarchy](https://omarchy.org/). It installs the iOS toolchain, signs you in to your Apple ID, pairs your iPhone and builds your apps. After the install below, you can do everything from the app window. It uses your Omarchy theme and font and changes with them: cards, rows and controls are soft layers of the theme's own colours, so every theme, dark or light, looks native.
 
 ## What it does
 
@@ -19,7 +19,7 @@ iOS Studio is a desktop app for [Omarchy](https://omarchy.org/). It installs the
 | Projects | Create an app from a template, build it, run it on your iPhone and re-sign it. New apps come with `AGENTS.md` and `CLAUDE.md`, so coding agents build through iOS Studio instead of looking for Xcode. A failed build lists each problem with its file and line, or with a hint when the problem is outside your code. Watch mode (in the Run button's menu) compiles on every save, so errors show up in Problems a few seconds after you stop typing (optionally running the app after each clean build); the card and the sidebar show how the last compile went. Hot reload (a switch on the project card) puts the Swift code you save into the app already running on your iPhone a couple of seconds later, without a new build and install, which is the closest thing to SwiftUI previews on Linux; a change it can't swap in, such as a new type or stored property, is refused with the reason and a Run again button. Each project card warns about settings mistakes before you build: misspelled `xtool.yml` keys, a missing camera or location permission text in `Info.plist`, a bad icon, entitlements a free Apple ID can't use, an asset catalog that `Package.swift` doesn't list as resources (xtool would leave it out of the app). Format project (in the card's ⋮ menu) shows swift-format's changes as a diff before writing them, using the project's `.swift-format`, and Lint project puts style warnings from swift-format (and SwiftLint, if installed) in Problems with their file and line, apart from the build's own problems and hideable. Debug in editor attaches VS Code's or Zed's debugger to the app on your iPhone: press F5 in the editor, and breakpoints stop the app with its stack and variables, and `p` and `po` print Swift values in the editor's debug console. Set icon… makes the app icon from any picture: it shows how it looks on the Home Screen, then saves a 1024×1024 PNG without transparency and sets `iconPath` in `xtool.yml`. Run tests (in the card's ⋮ menu, next to Check build) runs the project's unit tests on the computer with `swift test`, no iPhone needed: XCTest and Swift Testing tests of logic in a library target that only uses Foundation, each failure with its file and line, also in Problems; the App with unit tests template comes with one. Packages… lists a project's Swift packages and adds one by its Git URL (fetched and linked to the app, then a compile-only Check build), updates them or removes one after showing the change to `Package.swift`. Run presets save launch arguments, environment variables and an app language per project, so Run can open the app in German or with a debug flag; the Run button's menu picks one. Projects that build through their own scripts get build settings: a prebuild command, environment variables, an open-file limit and permission to build a generated `xtool.yml`. |
 | Logs | Read your iPhone's live log, see what your app prints (`print()`), open crash reports with the file and line your app crashed on, and look back at build logs. |
 | Toolchain | Check versions and disk usage, free space, repair or remove everything. The app checks for toolchain updates once a day: stay on Tested (the versions this release was tested with) or switch to Latest, and an update that fails its check is undone. |
-| Settings | Project folders, your editor and Swift completion for it (Zed, Neovim with LazyVim, VS Code: set up in one click), notifications, automatic re-signing, AI agents (and whether new apps get agent instructions), a launcher shortcut, tiled or floating, opaque window. |
+| Settings | Project folders (Browse… uses your desktop's file chooser), your editor (Omarchy's default, which is Plain on a new Omarchy 4.6 install) and Swift completion for it (Zed, Neovim with LazyVim, VS Code: set up in one click), notifications, automatic re-signing, which toolchain versions to use (tested or latest), AI agents (and whether new apps get agent instructions), a launcher shortcut you pick by pressing it, tiled or floating (without Omarchy 4.6's extra titlebar), a solid window when Omarchy makes windows see-through. |
 
 On the iPhone page you can:
 
@@ -35,7 +35,7 @@ On the iPhone page you can:
 
 ![iPhone › Performance](docs/screenshots/performance.png)
 
-Press `?` in the app to see the keyboard shortcuts.
+Press `?` in the app to see the keyboard shortcuts. Most actions have a single-key shortcut, shown as a keycap next to the action in menus and tooltips.
 
 ## What Linux can't do
 
@@ -46,7 +46,7 @@ Press `?` in the app to see the keyboard shortcuts.
 
 ## Install
 
-You need Omarchy. iOS Studio installs as an Omarchy plugin: there's no script to download or run. Add it from the [Omarchy plugin marketplace](https://plugins.omarchy.org/), or in a terminal (Super + Return) with Omarchy's plugin command (`omarchy plugin install` is the same command):
+You need Omarchy 4.0 or newer (it's tested on 4.6). iOS Studio installs as an Omarchy plugin: there's no script to download or run. Add it from the [Omarchy plugin marketplace](https://plugins.omarchy.org/), or in a terminal (Super + Return) with Omarchy's plugin command (`omarchy plugin install` is the same command):
 
 ```bash
 omarchy plugin add https://github.com/ArtMin96/omarchy-ios-studio --enable
@@ -72,7 +72,7 @@ The install (the plugin's `install.sh`, run by the panel) only changes files in 
 - `~/.local/share/applications/ios-studio.desktop` and `~/.local/share/icons/hicolor/scalable/apps/ios-studio.svg`: the app launcher entry and its icon
 - `~/.local/bin/ios-studio`: the `ios-studio` command (a link into the app folder)
 - `~/.config/omarchy/hooks/theme-set.d/ios-studio-theme`: an Omarchy theme hook that recolours an open window
-- `~/.config/hypr/hyprland.lua`: a block marked `-- ios-studio: opacity rule start` / `end` that keeps the window opaque, then `hyprctl reload`. The file is backed up first to `~/.local/state/ios-studio/backups/` and the change is undone if it causes a new Hyprland error. A missing `hyprland.lua` is never created. Settings › Opaque window turns it off, and later installs and updates then leave it out.
+- `~/.config/hypr/hyprland.lua`: two marked blocks, then `hyprctl reload`. `-- ios-studio: opacity rule start` / `end` keeps the window solid when Omarchy makes windows see-through (Window Transparency › Glassy, or Super + Backspace); windows are solid otherwise. Settings › Keep the window solid turns it off, and later installs and updates then leave it out. `-- ios-studio: titlebar rule start` / `end` stops Omarchy 4.6 from drawing its titlebar over iOS Studio's own header when the window floats; on older Omarchy versions, which have no titlebars, it does nothing. The file is backed up first to `~/.local/state/ios-studio/backups/` and the change is undone if it causes a new Hyprland error. A missing `hyprland.lua` is never created.
 - `~/.config/ios-studio`, `~/.local/state/ios-studio` and `~/.cache/ios-studio`: folders for settings, history and caches
 - the `Commons` and `Ui` links inside the app folder, to Omarchy's UI kit
 
@@ -81,7 +81,7 @@ It adds no timers or services and installs no packages. The iOS tools come from 
 ### Updating
 
 1. Update the plugin with `omarchy plugin update io.github.artmin96.ios-studio` (or `omarchy plugin update` for all plugins). That brings the plugin folder up to date, not iOS Studio itself.
-2. Click the phone icon. When the installed copy is older than the plugin, the panel says "Update available", lists what the update does and asks first. Update moves `~/.local/share/omarchy-ios-studio` forward to the plugin's version, copied from the plugin folder (nothing is downloaded), repairs the launcher entry, the command, the theme hook and the Hyprland rule, and opens iOS Studio. Reopen it if it was already open.
+2. Click the phone icon. When the installed copy is older than the plugin, the panel says "Update available", lists what the update does and asks first. Update moves `~/.local/share/omarchy-ios-studio` forward to the plugin's version, copied from the plugin folder (nothing is downloaded), repairs the launcher entry, the command, the theme hook and the Hyprland rules, and opens iOS Studio. Reopen it if it was already open.
 
 Your settings, history and projects are left alone. If you changed files in the app folder or made commits there, the update stops with a message and changes nothing. A git checkout made for development (see From source) isn't updated by the button.
 

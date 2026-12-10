@@ -52,8 +52,8 @@ APIs: [docs/components.md](../../docs/components.md). Wiring: [docs/development.
 
 ## Look and detail
 
-- Sizes from `Style.font.*`, spacing from `Style.spacing.*` / `Style.space(px)`, colours from `Commons.Color.*`
-  or `Theme.*` (`Theme.levelColor(level)` for ok/warn/error/info/busy). No hard-coded pixels, ms or hex colours.
+- Sizes from `Style.font.*` and the `Theme` tokens (`controlHeight`, `rowHeight`, `badgeSize`, `cardPadding`…),
+  spacing from `Theme.gap*` (`Style.space(px)` only for one-off sizes), colours from `Commons.Color.*` or `Theme.*` (`Theme.levelColor(level)` for ok/warn/error/info/busy). No hard-coded pixels, ms or hex colours.
 - Radii: `Theme.radius` (surfaces), `Theme.radiusSmall` (nested rows, fields, tab hovers), `Theme.radiusLarge`
   (sheets, dialogs); pills (`height / 2`) for buttons, chips, badges, meters. Never `Style.cornerRadius` (0 when
   Hyprland rounding is off).
@@ -62,12 +62,19 @@ APIs: [docs/components.md](../../docs/components.md). Wiring: [docs/development.
   directly. Controls and buttons share 28 px (`compact` 24).
 - Spacing from `Theme.gap*` (`gapXs` 4 … `gapXxl` 24): `Theme.buttonGap` between buttons in a row,
   `Theme.iconGap` from an icon to its text; don't stack a Layout margin on a Card's padding.
+- One left edge per page: title, section headers, cards and row glyphs. Row anatomy: glyph or `IconBadge` in a
+  `Theme.badgeSize` column, `Theme.gapLg`, title and subtitle, then right-aligned meta and actions `buttonGap` apart.
+- Rows in a Card line up with its content edges through `ListRow { bleed: true }` / `QuietNote { bleed: true }` /
+  `ErrorState { banner: true; bleed: true }`, never negative `Layout` margins; header actions already end on the
+  content edge (`Theme.ghostBleed`). The only `-Theme.rowPadX` margins are a ListView of bleeding delegates and
+  hand-built rows that bleed the same way (listed in docs/components.md › ListRow), both sides, with a comment.
 - Durations via `Theme.dur*` (`durPress`, `durHover`, `durBase`, `durSlide`, `durEnter`, `dur(ms)`), never raw
   ms, so reduce-motion works; sliding things use `Easing.Bezier` with `Theme.ease`.
 - Depth from alpha layers (`Theme.surface`/`surfaceHover`, `hairline`, `tintFill`/`tintBorder`), no shadows.
   Category hues (`Theme.hueDevice`…) only for icon badges and charts; one prominent card and one solid primary
   button per view. Reuse `IconBadge`, `StatTile`, `LinkTile`, `Card { badge; collapsible; prominent }` and
-  `ListRow { glyphBadge; trailingOnHover }` before drawing your own (docs/components.md › Design language).
+  `ListRow { glyphBadge; trailingOnHover }`, `SheetHeader`, and `Keycap` / `KeyCombo` for shortcuts before drawing
+  your own (docs/components.md › Design language).
 - Icons sit vertically centred with their text; gaps and indents use the same tokens as neighbouring rows;
   text wraps or elides cleanly at narrow widths.
 - No clutter: fold new controls into existing ones (the split Run button, a ⋮ menu) before adding buttons.

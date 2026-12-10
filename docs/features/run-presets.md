@@ -98,7 +98,7 @@ pt-BR or zh-Hans." The Run presets sheet checks the same rules while you type.
   keys move in the menu, Enter picks, Esc closes. When Run is off (another build running, no iPhone), the
   menu still works.
 - **"Runs with German"** after the bundle ID on the project card shows the selected preset.
-- **More › Run presets** and **Edit presets…** open the Run presets sheet: the list (Use for Run, edit,
+- **⋮ › Project › Run presets** and **Edit presets…** open the Run presets sheet: the list (Use for Run, edit,
   delete, New preset) and an editor with name, language (Same as the iPhone, a list of 13, or Other language code… for any code), region
   (with a "Use de_DE" suggestion for the chosen language), launch arguments, environment variables and the
   UI test mode switch. "What Run passes to the app" previews the exact arguments and environment. Deleting

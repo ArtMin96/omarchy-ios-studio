@@ -40,6 +40,9 @@ helper/
       flags.py               parse_flags(): --key value / --flag -> dict
       jsonc.py               JSON with comments, span-preserving (editor and agent configs)
       xtool_yml.py           xtool.yml reader and a key update that keeps the rest of the file
+      desktop.py             show_in_folder() (FileManager1 over D-Bus, nautilus, xdg-open) and choose() (the portal's
+                             file chooser through portal_chooser.py, zenity, kdialog): each way feature-detected
+      portal_chooser.py      a child-process script for the system Python with PyGObject (never imported by the helper)
     features/              one module or package per helper group, plus logic the daemon features share
       projects/              groups `projects`, `build`: model.py (discovery, templates), store.py (projects.json, builds.json,
                              build-logs/), build.py (the build flow), runner.py (BuildRunner: xtool output -> events),
@@ -61,7 +64,7 @@ helper/
       editor_setup/          group `editor`: editors.py (once per machine), project.py (per project), actions.py, env.py, demo.py
       agents/                group `agents` (connect the MCP server to AI tools): clients.py, writers.py, server.py, rpc.py, demo.py
       account.py             group `account` (xtool)
-      appconfig.py           group `app`: launcher keybinding, window rule, opacity, about
+      appconfig.py           group `app`: launcher shortcut (picker checks), window rules (float, solid, titlebar), about
       debugger.py            group `debug` (LLDB on your own apps); lldb_driver.py runs inside lldb's Python
       lldb_shadow.py         the shadow toolchain lldb runs from, so Swift expressions work for iOS (ensure, for_lldb)
       editor_debug*.py       `debug editor-config` / `editor` / `editor-status`: Debug in editor (VS Code, Zed via lldb-dap)

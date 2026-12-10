@@ -6,6 +6,12 @@ Open iOS Studio from the app launcher. You can also jump straight to a page with
 
 In a narrow window, such as tiled next to your editor, the sidebar shrinks to icons. Hover an icon to see the page name. Badges turn into dots.
 
+## How it looks
+
+iOS Studio draws everything in your Omarchy theme's colours and font. Cards, rows and buttons are soft, rounded layers of the theme's own colours, so a dark or light theme both look native, and a theme switch recolours an open window. Every page lines up on one left edge: the title, section headers, cards and the icons in list rows. Hues are kept for the round icon badges and the charts; green, yellow and red always mean ready, needs attention and failed. Animations follow Hyprland's: with Hyprland's animations off, iOS Studio doesn't animate either.
+
+Single-key shortcuts appear as keycaps next to the action they run, in menus, tooltips and the `?` sheet.
+
 ## The pages
 
 ### Home
@@ -120,18 +126,18 @@ Packet capture needs a USB cable, because the phone only shares its traffic over
 
 ![Projects](screenshots/projects.png)
 
-Your apps. iOS Studio looks for xtool projects (a folder with `Package.swift` and `xtool.yml`) in your project folders, which you set in Settings. A copy of an app in another folder under them is listed too, as its own card: each card shows its folder under the bundle ID, and when two apps share a name, that line, their rows under Recent builds, on Home and in Logs › Build logs name the folder so you can tell them apart. ⋮ More › Remove from list hides a card you don't want; the folder stays on disk.
+Your apps. iOS Studio looks for xtool projects (a folder with `Package.swift` and `xtool.yml`) in your project folders, which you set in Settings. A copy of an app in another folder under them is listed too, as its own card: each card shows its folder under the bundle ID, and when two apps share a name, that line, their rows under Recent builds, on Home and in Logs › Build logs name the folder so you can tell them apart. ⋮ › Project › Remove from list hides a card you don't want; the folder stays on disk.
 
 - New app (`n`) creates an app from a template: a simple SwiftUI app, a tabs app, a list with a detail screen, or an app with unit tests (its logic in a separate target whose tests run on this computer). It also gets `AGENTS.md` and `CLAUDE.md`, which tell coding agents to build through iOS Studio instead of Xcode (see [Connect an AI agent](#connect-an-ai-agent)).
 - The folder button (`a`) adds a project you already have. A plain Swift package can be turned into an app; iOS Studio adds an `xtool.yml` (and `AGENTS.md` and `CLAUDE.md` when they're missing) and leaves your code alone.
 - Run builds the app, signs it, installs it on your iPhone and opens it, with its output shown in Logs › Console. It needs a connected iPhone; without one, Run takes you to the iPhone page.
 - The arrow next to Run picks a run preset: launch arguments, environment variables and a language that Run opens the app with. A card with one selected says "Runs with German" after the bundle ID (see [Run with a preset](#run-with-a-preset-language-arguments-environment)).
 - The same menu turns on Watch for changes (`w`): the project compiles each time you save, and the card shows how it went ("Watching · compiled 12 s ago", "Compiling…", "Watching · 2 errors"). Click that text to open the problems. See [Compile on save](#compile-on-save-watch-mode).
-- The Hot reload switch (`H`), just before ⋮ More on the card, puts the Swift code you save into the app already running on your iPhone, without a new build. While it's on, a bar under the card shows each reload. See [Hot reload a SwiftUI view](#hot-reload-a-swiftui-view).
-- Each project card also has Check build (compile only), Run tests, Format project…, Lint project, Packages…, Set icon…, Build .ipa, Re-sign & reinstall, Auto-renew, Run presets, Build settings, Open in editor, Debug in editor and Open folder. Check build, Run tests and Build .ipa work without an iPhone; Re-sign & reinstall needs one.
+- Under the bundle ID, a row of small chips shows the project's state at a glance: how long its signing lasts, Hot reload, settings warnings and the run preset. The Hot reload chip (`H`) turns hot reload on or off: it puts the Swift code you save into the app already running on your iPhone, without a new build. While it's on, the chip is lit and a bar under the card shows each reload. See [Hot reload a SwiftUI view](#hot-reload-a-swiftui-view).
+- ⋮ on the card (`m` on the highlighted card) opens every other action, in four groups: Build (Check build, Build .ipa, Run tests, Debug in editor), Code (Format project…, Lint project, Packages…, Open in editor, Open folder), Signing (Re-sign & reinstall, the Auto-renew switch) and Project (Set icon…, Run presets…, Build settings…, Check settings, Remove from list). Each action shows its shortcut as a keycap; in the menu, the arrow keys (or `h` `j` `k` `l`) move, `Enter` picks and the shortcut letter picks that action. Check build, Run tests and Build .ipa work without an iPhone; Re-sign & reinstall needs one.
 - A project whose `xtool.yml` is generated by its own scripts has its build buttons off until its Build settings allow it (see [Build a project that has its own build script](#build-a-project-that-has-its-own-build-script)).
 - A card whose folder line ends with "Build once to enable completion" has no build server file yet, so your editor can't offer completion in it. Any build (Check build is enough) fixes that. Editors themselves are set up once in Settings (see [Set up my editor](#set-up-my-editor-vs-code-zed-neovim)).
-- Below a project's details, a line like "2 settings warnings" means the project check found mistakes in its settings (see [Settings warnings on a project card](#settings-warnings-on-a-project-card)).
+- A warnings chip such as "2 warnings" means the project check found mistakes in its settings. Click it to open the list under the card (see [Settings warnings on a project card](#settings-warnings-on-a-project-card)).
 - The build panel (`b`) shows progress, a Problems list and the full log. Hiding the panel doesn't stop the build.
 - Run tests (`T`) runs the project's unit tests on this computer, without the iPhone, and lists each failure with its file and line. See [Test my app's logic](#test-my-apps-logic).
 - Format project… (`F`) shows what swift-format would change before it writes anything; Lint project (`L`) lists style warnings in the build panel's Problems. See [Format and lint my code](#format-and-lint-my-code).
@@ -160,10 +166,10 @@ Four tabs:
 
 ![Toolchain](screenshots/toolchain.png)
 
-Updates come first. Choose which versions you want:
+Updates come first. Which versions they offer is set once for the computer, in Settings › General › Toolchain versions (the Change link next to the channel in Updates opens it):
 
 - Tested (the default) keeps the versions this iOS Studio release was tested with.
-- Latest (untested) offers the newest releases of omarchy-apple-dev, xtool, pymobiledevice3, ipsw and rcodesign, marked untested.
+- Latest offers the newest releases of omarchy-apple-dev, xtool, pymobiledevice3, ipsw and rcodesign, marked untested.
 
 iOS Studio checks for new versions at most once a day, and only while its window is in front. Check now checks right away. When everything is current, the section is a single line ("Up to date · checked 3 h ago"). When a tool has an update, it gets a row with the installed and new version, a link to its release notes and an Update button. With more than one update, Update all appears in the section header. Nothing installs until you click.
 
@@ -177,36 +183,39 @@ Below that are the installed versions of xtool, Swift, the iOS SDK, pymobiledevi
 
 ![Settings](screenshots/settings.png)
 
-- Project folders: where iOS Studio looks for apps. Until you change the list, it uses whichever of `~/Developer`, `~/Projects`, `~/projects`, `~/Code`, `~/code`, `~/src`, `~/dev` and `~/Work` exist. New apps go to `~/Developer` (created when you make your first app), or to the first folder in your list.
-- Code editor: your editor (Omarchy's default, an installed one or any other command), which Open in editor and error links use, and Swift completion for Zed, Neovim and VS Code. See [Set up my editor](#set-up-my-editor-vs-code-zed-neovim).
+- Project folders: where iOS Studio looks for apps. Type a folder or press Browse…, which opens your desktop's file chooser (Folio's on Omarchy 4.6). Until you change the list, it uses whichever of `~/Developer`, `~/Projects`, `~/projects`, `~/Code`, `~/code`, `~/src`, `~/dev` and `~/Work` exist. New apps go to `~/Developer` (created when you make your first app), or to the first folder in your list.
+- Code editor: your editor (Omarchy's default, an installed one or any other command), which Open in editor and error links use, and Swift completion for Zed, Neovim and VS Code. Omarchy's default is the one you picked with `omarchy default editor`, or Plain on a new Omarchy 4.6 install. Plain, Zed, VS Code and terminal editors open at the error's line; any other editor gets the file through Omarchy's own launcher. See [Set up my editor](#set-up-my-editor-vs-code-zed-neovim).
 - Default iPhone, for when more than one is connected.
 - Notifications for a finished build, a connected iPhone or signing that's about to expire. They only appear while you're in another window.
+- Toolchain versions: Tested (the default) installs the versions this iOS Studio release was tested with; Latest offers the newest releases, marked untested. Toolchain › Updates uses it (see [Toolchain](#toolchain)).
 - Re-sign apps automatically: adds a background job that checks once a day at 10:00 and renews the apps you marked with Auto-renew. See [Renew before the 7 days run out](#renew-before-the-7-days-run-out).
 - AI agents: connects coding agents such as Claude Code to iOS Studio, and Add agent instructions to new apps (on by default). See [AI agents](#connect-an-ai-agent) below.
-- Open with Super + Shift + I adds a shortcut to `~/.config/hypr/bindings.lua`. iOS Studio backs up the file first, never creates it if it's missing, and undoes the change only if it causes a new Hyprland error (errors you already had don't count).
+- Launcher shortcut: the keys that open iOS Studio from anywhere. Add takes the suggestion (Super + Alt + I, free on stock Omarchy), or click the keys and press the ones you want; they must start with Super. iOS Studio checks them against your Hyprland key bindings and Omarchy's, and if they're taken it says what uses them. Save writes the shortcut to `~/.config/hypr/bindings.lua`; click the keys again to change it, or Remove it. iOS Studio backs up the file first, never creates it if it's missing, and undoes the change only if it causes a new Hyprland error (errors you already had don't count).
 - Window: tile like other apps, or open as a floating window.
-- Opaque window (on by default) keeps the window solid so text is easier to read. Turn it off to use Omarchy's slightly see-through windows.
+- Keep the window solid (on by default): windows are solid unless Omarchy makes them see-through, with Window Transparency › Glassy or Super + Backspace. This keeps iOS Studio solid then, so text stays easy to read. Turn it off to let it fade like your other windows.
+- When the window floats, Omarchy 4.6 adds a titlebar to floating windows. iOS Studio has its own header, so it asks for none (Super + T still tiles it).
 - About shows versions and where iOS Studio keeps its files, plus Run setup again.
 - Uninstall iOS Studio removes the launcher entry, the icon, the `ios-studio` command, the theme hook and iOS Studio's Hyprland rules and shortcut, turns off automatic re-signing and disconnects your AI agents, then quits. It's the same as `ios-studio --uninstall`. The toolchain stays; Toolchain › Remove everything removes it, including the UxPlay firewall rules, and avahi if Setup enabled it.
 
 ## Keyboard shortcuts
 
-Press `?` in the app to see these.
+Press `?` in the app to see these. They work anywhere outside a text field.
 
 | Keys | Action |
 |---|---|
 | `1` – `8` | Jump to a page |
-| `Ctrl Tab` | Next / previous page |
-| `j` `k` / `↑` `↓` | Move the cursor |
-| `Enter` | Open or run the highlighted item |
-| `Esc` | Close the top sheet, clear search, or go back |
+| `Ctrl+Tab` (`Ctrl+Shift+Tab`), `Ctrl+PgDn` / `Ctrl+PgUp` | Next / previous page |
 | `r` | Refresh this page |
-| `/` | Search on this page |
-| `x` | Remove the highlighted item (asks first) |
-| `c` | Copy the highlighted value |
+| `/` | Search (iPhone, Projects, Logs) |
+| `Esc` | Close the top sheet, leave a text field, or go back |
 | `?` | Show or hide the shortcut sheet |
+| `j` `k` / `↑` `↓` | Move the highlight in a list |
+| `g` `G` / `Home` `End` | First / last item |
+| `Enter` | Open or run the highlighted item |
+| `c` | Copy the highlighted value |
+| `h` `l` / `←` `→` | Switch tabs (iPhone, Logs) |
 
-Projects also has `n` (new app), `a` (add a project), `b` (build panel), `B` (Check build), `w` (watch the highlighted project for changes, or stop), `F` (format the highlighted project), `L` (lint it) `P` (its Swift packages), `H` (hot reload on or off), `T` (run its unit tests) and `D` (Debug in editor, start or stop); the shortcut sheet lists these under Projects. On the Device log and the Console, `Space` pauses. On iPhone › Apps, `Enter` opens the highlighted app's details, `o` opens the app on the iPhone, `x` removes it and `c` copies its bundle ID; in the details `Backspace` or `Esc` goes back to the list. On iPhone › Screen › Elements, `Enter` presses the highlighted element on your iPhone, and on Audit it shows the issue's element; `s` takes a screenshot.
+Projects also has `Enter` (run the highlighted project), `n` (new app), `a` (add a project), `B` (Check build), `b` (build panel), `e` (open in your editor), `o` (show in the file manager), `m` (more actions), `w` (compile on save, on or off), `F` (format), `L` (lint), `P` (Swift packages), `D` (Debug in editor, start or stop), `H` (hot reload on or off) and `T` (run the unit tests). On iPhone › Apps, `Enter` opens the highlighted app's details, `o` opens the app on the iPhone, `x` or `Delete` removes it (it asks first) and `c` copies its bundle ID; in the details `Backspace` or `Esc` goes back to the list. On iPhone › Screen, `s` takes a screenshot; on Elements `Enter` presses the highlighted element on your iPhone, and on Audit it shows the issue's element. On Logs, `s` starts or stops the iPhone log, `Space` pauses the iPhone log or the Console and `G` jumps to the newest line. On Setup, `i` installs everything that installs by itself. In a confirm dialog, `←` `→` (or `h` `l`, `Tab`) choose a button, `Enter` or `Space` presses it, `n` cancels and `y` confirms (except when it removes something).
 
 ## Common tasks
 
@@ -351,7 +360,7 @@ iOS Studio also deletes its own oldest files as new ones arrive. It keeps the lo
 
 Some mistakes in a project's settings don't stop a build. xtool ignores an `xtool.yml` key it doesn't know, so a misspelled `bundleId:` does nothing. An app that uses the camera without a camera permission text (`NSCameraUsageDescription`) in its `Info.plist` builds and opens, then crashes the first time it asks for the camera. iOS Studio checks each project for mistakes like these when you open Projects, when you move to a card and after each build. It only reads your files and takes under a second.
 
-When it finds something, the card shows a line like "2 settings warnings". Click it to see each one with its file and line and a hint saying what to fix; click an issue to open that line in your editor. After you fix it, press Check again. The card's More also shows "no problems found" for a clean project.
+When it finds something, the card's chip row shows a pill like "2 warnings" (yellow), "1 settings note" (only notes) or "Settings check failed". Click it to see each one under the card with its file and line and a hint saying what to fix; click an issue to open that line in your editor. After you fix it, press Check again. ⋮ › Project › Check settings runs the check on demand and shows "No problems found" for a clean project.
 
 It checks:
 
@@ -407,7 +416,7 @@ See [features/editor-setup.md](features/editor-setup.md) for the files each edit
 
 A run preset saves how Run opens your app, so you don't type it again: the app in German, a debug menu switched on, test data instead of the real server. Each project has its own presets.
 
-1. On Projects, click the arrow next to Run and choose New preset… (or Edit presets… once there are some). More › Run presets opens the same sheet.
+1. On Projects, click the arrow next to Run and choose New preset… (or Edit presets… once there are some). ⋮ › Project › Run presets opens the same sheet.
 2. Give it a name, such as German.
 3. Language: the language the app's text shows in, for this launch only. Region formats dates, numbers and currency; Use de_DE fills in the usual one for the language.
 4. Launch arguments: Add argument for each one, for example `-ShowDebugMenu` and `YES`. Environment variables: Add variable for each `NAME = value`.

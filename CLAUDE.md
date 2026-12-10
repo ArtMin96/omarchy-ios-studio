@@ -53,7 +53,7 @@ Real-path checks without a phone: the same commands without `IOSSTUDIO_DEMO` (th
 
 ## Where new code goes
 
-- Shared helper utilities: `helper/iosstudio/core/` (output, subproc, fileio, appdirs, jsonc, xtool_yml). Reuse them.
+- Shared helper utilities: `helper/iosstudio/core/` (output, subproc, fileio, appdirs, jsonc, xtool_yml, desktop). Reuse them.
 - A helper command group: `helper/iosstudio/features/<pkg>/` (thin `commands.py` + logic modules), one line in
   `MODULES` in `helper/iosstudio/cli.py`, a demo answer in `helper/iosstudio/demo/`.
 - A phone feature: `helper/iosstudio/device/features/<name>/real.py` and `demo.py` (+ `core.py` for shared logic);

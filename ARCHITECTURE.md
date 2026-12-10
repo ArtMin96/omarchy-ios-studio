@@ -41,7 +41,7 @@ data with no side effects, on a separate socket (`ios-studio-demo/`).
 
 | Layer | Folder | What's in it |
 |---|---|---|
-| Helper core | `helper/iosstudio/core/` | `output` (the JSON protocol), `subproc` (`Runner`, `tool_env`), `appdirs` (XDG paths), `fileio` (locks, atomic writes), `flags`, `jsonc`, `xtool_yml` |
+| Helper core | `helper/iosstudio/core/` | `output` (the JSON protocol), `subproc` (`Runner`, `tool_env`), `appdirs` (XDG paths), `fileio` (locks, atomic writes), `flags`, `jsonc`, `xtool_yml`, `desktop` (file manager and file chooser) |
 | Helper features | `helper/iosstudio/features/` | one module or package per helper group (`projects/`, `setup/`, `updates/`, `watch/`, `packages/`, `hotreload/`, `testing/`, `editor_setup/`, `agents/`, `format.py`, `account.py`, …). `setup/channel.py` resolves the versions Setup installs (the update channel's pins) and keeps an update's backups; `updates/` checks upstream releases and applies toolchain updates with them (see [docs/features/toolchain-updates.md](docs/features/toolchain-updates.md)). `cli.py` maps a group to its module and imports it lazily. |
 | Helper demo | `helper/iosstudio/demo/` | the made-up answers for demo mode |
 | In-app runtime | `templates/hot-reload/` | the only iOS Studio code that runs inside the user's app: the Swift package hot reload copies into a project (`full/`: C loader + Swift API; `stub/`: the same API as no-ops). See [docs/features/hot-reload.md](docs/features/hot-reload.md) |
@@ -82,6 +82,20 @@ module imports only `core/` and `backends/`, never another tool module.
   (12 KB by default). Every call answers within 25 s (`mcp/iosstudio_mcp/core/deadline.py`); longer work becomes a job in the
   one `JobManager` and returns a `job_id` that `ios_job_status`, `ios_job_respond` and `ios_job_cancel`
   understand. Writes are separate tools from reads, and destructive ones dry-run until `confirm=true`.
+- **One design system for the UI.** `components/common/Theme.qml` holds every token: alpha-layer surfaces over the
+  Omarchy theme's colours (`surface`, `hairline`, `tintFill`/`tintBorder`), radii (`radius`, `radiusSmall`,
+  `radiusLarge`, pills at `height / 2`; never `Style.cornerRadius`, which is 0 when Hyprland rounding is off), one
+  spacing scale (`gapXxs` … `gapXxl`, `buttonGap`, `rowPadX`, `cardPadding`, `pageGap`), heights and motion
+  (`dur*`, 0 when Hyprland animations are off). Pages build from the shared pieces in `components/common/`: the
+  App* form controls (wrappers over the kit's), `Card`, `ListRow` (with `bleed` so rows sit on a card's content
+  edges), `IconBadge`, `StatTile`, `SheetHeader`, `Keycap`/`KeyCombo`. See
+  [docs/components.md](docs/components.md#design-language).
+- **Omarchy 4.0 and newer.** Desktop integration is feature-detected rather than version-checked:
+  `core/desktop.py` shows files through the freedesktop FileManager1 call (Folio on 4.6) and asks for folders through
+  the xdg-desktop-portal (zenity or kdialog as fallbacks); `features/appconfig.py` checks a launcher shortcut against
+  Omarchy's and the user's Hyprland bindings, keeps the window solid under Omarchy's transparency and hides 4.6's
+  floating-window titlebar behind an `hl.plugin.hyprbars` check; opening files follows Omarchy's default editor
+  (Plain on a new 4.6 install).
 
 ## Performance rules
 
