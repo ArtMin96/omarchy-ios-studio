@@ -394,7 +394,7 @@ The UI and error rules are in [ARCHITECTURE.md](../ARCHITECTURE.md#key-patterns)
 - Nothing animates unseen: an `Icon` with `spinning` turns only while it's visible and the window isn't hidden, a
   StatusPill's `level: "busy"` is bound to work that is running (never left on a hidden pill), and an endless
   animation of your own checks `visible` too. A hidden spinner keeps the whole window redrawing.
-- Settings edits to Hyprland files only touch marker-delimited blocks, back the file up first and roll back only if `hyprctl configerrors` reports an error that wasn't there before the edit; a missing hyprland.lua/bindings.lua is never created (`hypr-config` error). The auto-renew service unit has `ConditionFileIsExecutable=` on the helper, so a deleted app folder skips the timer's run instead of failing and retrying.
+- Settings edits to Hyprland files only touch marker-delimited blocks, back the file up first (unique names, newest 10 per file), write atomically with fsync, and roll back to the exact previous bytes (atomically, then reload again) when `hyprctl reload` fails, `hyprctl configerrors` fails, times out or can't be read, or reports an error that wasn't in the before-snapshot (`appconfig._replace`). Without a running Hyprland (`HYPRLAND_INSTANCE_SIGNATURE` unset) the change is checked first with `Hyprland --verify-config` on a temp copy of the config folder, or made with a `note` saying it wasn't checked. A missing hyprland.lua/bindings.lua is never created (`hypr-config` error). The auto-renew service unit has `ConditionFileIsExecutable=` on the helper, so a deleted app folder skips the timer's run instead of failing and retrying.
 
 ## Reference
 

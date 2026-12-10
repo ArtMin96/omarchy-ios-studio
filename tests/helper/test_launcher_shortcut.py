@@ -54,7 +54,13 @@ def hypr(tmp_path, monkeypatch):
     (h / "bindings.lua").write_text("-- mine\n")
     (h / "hyprland.lua").write_text("-- mine\n")
     monkeypatch.setattr(ac.subproc, "which", lambda name: None)
+    monkeypatch.delenv("HYPRLAND_INSTANCE_SIGNATURE", raising=False)   # no Hyprland: edits aren't checked
     return h
+
+
+def plain(d: dict) -> dict:
+    """The reply without the "not checked" note (no Hyprland runs in these tests)."""
+    return {k: v for k, v in d.items() if k != "note"}
 
 
 def tools(monkeypatch, *, omarchy: str | None = None, binds: list | None = None, omarchy_rc: int = 0) -> list:
@@ -199,7 +205,7 @@ def test_key_check(hypr, monkeypatch, capsys):
 def test_save_change_and_remove(hypr, monkeypatch, capsys):
     tools(monkeypatch, omarchy=STOCK_46)
     ac.keybinding({"enabled": "true"})                                  # no key: the suggestion
-    assert data(capsys) == {"enabled": True, "key": "SUPER + ALT + I", "label": "Super + Alt + I"}
+    assert plain(data(capsys)) == {"enabled": True, "key": "SUPER + ALT + I", "label": "Super + Alt + I"}
     assert f'o.bind("SUPER + ALT + I", "iOS Studio", "{ac.LAUNCHER}")' in ac.BINDINGS.read_text()
     ac.keybinding({"enabled": "true", "key": "super+ctrl+F5"})          # change: the block moves to the new key
     text = ac.BINDINGS.read_text()
@@ -209,7 +215,7 @@ def test_save_change_and_remove(hypr, monkeypatch, capsys):
     assert 'o.bind("SUPER + CTRL + F5"' in ac.BINDINGS.read_text()
     data(capsys)
     ac.keybinding({"enabled": "false"})
-    assert data(capsys) == {"enabled": False, "key": "SUPER + CTRL + F5"}
+    assert plain(data(capsys)) == {"enabled": False, "key": "SUPER + CTRL + F5"}
     assert ac.BINDINGS.read_text() == "-- mine\n"
 
 
@@ -242,7 +248,7 @@ def test_an_old_opacity_block_is_rewritten(hypr):
 
 def test_titlebar_rule_is_guarded_and_removable(hypr, capsys):
     ac.titlebar({"hide": "on"})
-    assert data(capsys) == {"hidden": True}
+    assert plain(data(capsys)) == {"hidden": True}
     text = ac.HYPRLAND.read_text()
     assert f"{ac.TITLEBAR_START}\nif hl.plugin and hl.plugin.hyprbars then\n" in text
     assert '["hyprbars:no_bar"] = true' in text

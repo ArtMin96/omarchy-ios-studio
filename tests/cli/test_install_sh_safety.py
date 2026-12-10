@@ -134,6 +134,7 @@ def test_the_hyprland_rule_is_written_marked_and_validated(home: dict) -> None:
     hypr = home["home"] / ".config/hypr/hyprland.lua"
     hypr.parent.mkdir(parents=True)
     hypr.write_text("-- mine\n")
+    home["env"]["HYPRLAND_INSTANCE_SIGNATURE"] = "test"     # a running Hyprland session (the fake answers for it)
     r = run(home, git_clone_of_this_repo(home) / "install.sh")
     assert r.returncode == 0, r.stdout + r.stderr
     text = hypr.read_text()

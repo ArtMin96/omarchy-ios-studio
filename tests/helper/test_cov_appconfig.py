@@ -10,6 +10,8 @@ import pytest
 from iosstudio.core.output import HelperError
 from iosstudio.features import appconfig as ac
 
+NOT_CHECKED = "Hyprland isn't running, so the change will be checked when it starts."
+
 
 def data(capsys) -> dict:
     return json.loads(capsys.readouterr().out.splitlines()[-1])["data"]
@@ -24,6 +26,7 @@ def hypr(tmp_path, monkeypatch):
     monkeypatch.setattr(ac, "HYPRLAND", h / "hyprland.lua")
     monkeypatch.setattr(ac, "BACKUPS", tmp_path / "backups")
     monkeypatch.setattr(ac.subproc, "which", lambda name: None)
+    monkeypatch.setenv("HYPRLAND_INSTANCE_SIGNATURE", "test")   # live once install() puts hyprctl on "PATH"
     return h
 
 
@@ -68,7 +71,7 @@ def test_keybinding_on_off_keeps_the_rest(hypr, capsys):
     assert len(list(ac.BACKUPS.glob("bindings.lua.*"))) >= 1
     ac.keybinding({"enabled": "off"})
     assert ac.BINDINGS.read_text() == "-- mine\no.bind(\"SUPER + A\", \"x\", \"y\")\n"
-    assert data(capsys) == {"enabled": False, "key": ac.DEFAULT_KEY}
+    assert data(capsys) == {"enabled": False, "key": ac.DEFAULT_KEY, "note": NOT_CHECKED}
 
 
 def test_window_rule_and_opacity(hypr, capsys):
@@ -161,11 +164,11 @@ def test_key_conflict(hypr, monkeypatch, capsys):
 def test_backups_keep_ten(hypr, monkeypatch):
     ac.BACKUPS.mkdir()
     for i in range(12):
-        (ac.BACKUPS / f"bindings.lua.{1000 + i}").write_text(str(i))
-    ac.BINDINGS.write_text("x\n")
-    ac._backup(ac.BINDINGS)
-    assert len(list(ac.BACKUPS.glob("bindings.lua.*"))) == 10
-    assert ac._backup(hypr / "missing.lua") is None
+        (ac.BACKUPS / f"bindings.lua.{1000 + i}").write_text(str(i))     # older builds' <epoch> names
+    newest = ac._backup(ac.BINDINGS, b"x\n")
+    kept = sorted(ac.BACKUPS.glob("bindings.lua.*"))
+    assert len(kept) == ac.KEEP_BACKUPS and kept[-1] == newest and newest.read_bytes() == b"x\n"
+    assert not (ac.BACKUPS / "bindings.lua.1000").exists()             # the oldest went first
 
 
 def test_migrate_rewrites_the_legacy_class_only_inside_our_blocks(hypr, capsys):
@@ -174,7 +177,7 @@ def test_migrate_rewrites_the_legacy_class_only_inside_our_blocks(hypr, capsys):
                            f'o.window({legacy}, {{ float = true }})\n{ac.WIN_END}\n')
     ac.BINDINGS.write_text("unrelated\n")
     assert ac.migrate({}) == 0
-    assert data(capsys) == {"migrated": [str(ac.HYPRLAND)]}
+    assert data(capsys) == {"migrated": [str(ac.HYPRLAND)], "note": NOT_CHECKED}
     text = ac.HYPRLAND.read_text()
     assert text.startswith(f"o.window({legacy}")                       # a hand-written rule is not ours
     assert f'{ac.WIN_START}\no.window("{ac.CLASS_MATCH}"' in text

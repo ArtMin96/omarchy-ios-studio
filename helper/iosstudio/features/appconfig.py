@@ -1,15 +1,20 @@
 """App integration (group "app"): launcher keybinding, window rules, about info.
 
-Edits only marker-delimited blocks in the user's existing Hyprland Lua files (it never creates them),
-backs the file up first (~/.local/state/ios-studio/backups/), validates with `hyprctl reload` +
-`hyprctl configerrors`, and restores the backup if the change brought new errors (errors Hyprland
-already reported before the edit are left alone and don't undo it).
+Edits only marker-delimited blocks in the user's existing Hyprland Lua files (it never creates them).
+Every edit (see _replace): a unique backup first (~/.local/state/ios-studio/backups/, newest 10 per file),
+an atomic fsynced write, then `hyprctl reload` + `hyprctl configerrors` against a snapshot taken before
+the edit. A failed reload, a failed or timed-out check, or an error that wasn't there before puts the
+exact old bytes back atomically and reloads again (errors Hyprland already reported are left alone).
+Without a running Hyprland the change is checked first with `Hyprland --verify-config` on a temp copy.
 """
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
+import subprocess
+import tempfile
 import time
 from pathlib import Path
 
@@ -29,6 +34,8 @@ SUGGESTED_KEYS = ("SUPER + ALT + I", "SUPER + CTRL + SHIFT + I", "SUPER + ALT + 
 DEFAULT_KEY = SUGGESTED_KEYS[0]
 LAUNCHER = str(appdirs.LOCAL_BIN / "ios-studio")
 BACKUPS = appdirs.STATE_DIR / "backups"
+KEEP_BACKUPS = 10               # per config file
+HYPRCTL_TIMEOUT = 15            # seconds, every hyprctl / Hyprland --verify-config call
 
 BIND_START, BIND_END = "-- ios-studio: keybinding start", "-- ios-studio: keybinding end"
 WIN_START, WIN_END = "-- ios-studio: window rule start", "-- ios-studio: window rule end"
@@ -78,28 +85,56 @@ def _has_block(path: Path, start: str) -> bool:
     return start in _read(path)
 
 
-def _backup(path: Path) -> Path | None:
-    if not path.exists():
-        return None
+class _Unchecked(Exception):
+    """Hyprland couldn't be asked whether the config is fine (failed or timed out, or an answer we can't read)."""
+
+
+def _backup(path: Path, data: bytes) -> Path:
+    """Keep `data` (the file before our edit) as BACKUPS/<name>.<time>.<random>: unique even for two edits in the
+    same second, written and fsynced before the edit. Only the newest KEEP_BACKUPS per file stay."""
     BACKUPS.mkdir(parents=True, exist_ok=True)
-    dest = BACKUPS / f"{path.name}.{int(time.time())}"
-    shutil.copy2(path, dest)
-    # keep the 10 newest per file
-    olds = sorted(BACKUPS.glob(f"{path.name}.*"))[:-10]
-    for o in olds:
-        o.unlink(missing_ok=True)
-    return dest
+    stamp = time.strftime("%Y%m%d-%H%M%S") + f"-{time.time_ns() % 1_000_000_000:09d}"
+    fd, name = tempfile.mkstemp(prefix=f"{path.name}.{stamp}.", dir=BACKUPS)
+    try:
+        os.write(fd, data)
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    # Names sort by time (older builds' <epoch> names sort first, so they go first).
+    for old in sorted(BACKUPS.glob(f"{path.name}.*"))[:-KEEP_BACKUPS]:
+        old.unlink(missing_ok=True)
+    return Path(name)
 
 
 _LINE_NO = re.compile(r"\b(line|:)\s*\d+")
+_HYPRCTL_FAILED = ("couldn't connect", "hyprland_instance_signature", "unknown request")   # hyprctl, not Hyprland
 
 
-def _config_errors() -> list[str] | None:
-    """What `hyprctl configerrors` reports now (one entry per non-blank line); None without hyprctl."""
-    if not subproc.which("hyprctl"):
-        return None
-    res = subproc.run_cmd(["hyprctl", "configerrors"], timeout=15)
-    return [l.strip() for l in (res.stdout or "").splitlines() if l.strip()]
+def _live() -> bool:
+    """A running Hyprland we can reload and ask (`hyprctl` reaches the session's instance)."""
+    return bool(os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")) and bool(subproc.which("hyprctl"))
+
+
+def _hyprctl(*args: str) -> subprocess.CompletedProcess:
+    res = subproc.run_cmd(["hyprctl", *args], timeout=HYPRCTL_TIMEOUT, check=False)
+    out = (res.stdout or "").strip()
+    if res.returncode != 0:
+        why = "didn't answer in time" if res.returncode == 124 else f"failed ({(res.stderr or out).strip()[:200]})"
+        raise _Unchecked(f"hyprctl {' '.join(args)} {why}")
+    if any(out.lower().startswith(p) for p in _HYPRCTL_FAILED):
+        raise _Unchecked(f"hyprctl {' '.join(args)}: {out[:200]}")
+    return res
+
+
+def _config_errors() -> list[str]:
+    """What `hyprctl configerrors` reports now (one entry per non-blank line). Raises _Unchecked."""
+    return [line.strip() for line in (_hyprctl("configerrors").stdout or "").splitlines() if line.strip()]
+
+
+def _reload() -> None:
+    out = (_hyprctl("reload").stdout or "").strip()
+    if out not in ("", "ok"):
+        raise _Unchecked(f"hyprctl reload: {out[:200]}")
 
 
 def _new_errors(before: list[str], after: list[str]) -> list[str]:
@@ -109,37 +144,122 @@ def _new_errors(before: list[str], after: list[str]) -> list[str]:
     return [e for e in after if _LINE_NO.sub(r"\1N", e) not in old]
 
 
-def _validate_or_restore(path: Path, backup: Path | None, before: list[str] | None) -> None:
-    """Reload Hyprland and undo the edit if it brought errors that weren't reported before it.
+def _verify_offline(path: Path, new: bytes) -> list[str] | None:
+    """No Hyprland running: `Hyprland --verify-config` on a temp copy of the config folder with `new` in place of
+    `path`, compared with the same check of the folder as it is. The errors the change adds; None when there's no
+    Hyprland to ask. The user's files are not touched."""
+    exe = subproc.which("Hyprland")
+    if not exe:
+        return None
+    with tempfile.TemporaryDirectory(prefix="ios-studio-hypr-") as tmp:
+        home = Path(tmp)
+        conf = home / ".config"
+        conf.mkdir()
+        shutil.copytree(path.parent, conf / "hypr", symlinks=True)
+        # Omarchy's bootstrap loads ~/.config/?.lua and ~/.local/state/?.lua (theme, toggles): link the rest in.
+        real_conf = appdirs.HOME / ".config"
+        for entry in real_conf.iterdir() if real_conf.is_dir() else ():
+            if entry.name != "hypr":
+                (conf / entry.name).symlink_to(entry)
+        if (appdirs.HOME / ".local").is_dir():
+            (home / ".local").symlink_to(appdirs.HOME / ".local")
+        main = conf / "hypr" / HYPRLAND.name
+        env = {"HOME": str(home), "HYPRLAND_INSTANCE_SIGNATURE": ""}
 
-    `before` is _config_errors() taken before the write (None: no hyprctl, nothing to check)."""
-    if before is None or not subproc.which("hyprctl"):
-        return
-    subproc.run_cmd(["hyprctl", "reload"], timeout=15)
-    errors = _new_errors(before, _config_errors() or [])
-    if errors:
-        if backup:
-            shutil.copy2(backup, path)
+        def check() -> list[str]:
+            res = subproc.run_cmd([exe, "--verify-config", "-c", str(main)], timeout=HYPRCTL_TIMEOUT, env=env,
+                                  check=False)
+            if res.returncode == 124:
+                raise _Unchecked("Hyprland --verify-config didn't answer in time")
+            out = res.stdout or ""
+            if "Config parsing result:" not in out:
+                raise _Unchecked(f"Hyprland --verify-config: {(res.stderr or out).strip()[-200:]}")
+            lines = [ln.strip() for ln in out.split("Config parsing result:", 1)[1].splitlines() if ln.strip()]
+            return [] if lines == ["config ok"] else lines
+
+        before = check()
+        target = conf / "hypr" / path.name
+        target.unlink(missing_ok=True)
+        target.write_bytes(new)
+        return _new_errors(before, check())
+
+
+def _not_accepted(errors: list[str], restored: bool, backup: Path | None) -> HelperError:
+    if restored:
+        msg = "Hyprland didn't accept the change, so iOS Studio put your config back as it was."
+    else:
+        msg = (f"Hyprland didn't accept the change, and iOS Studio couldn't put your config back. A copy of it "
+               f"from before the change is in {backup}." if backup else
+               "Hyprland didn't accept the change, and iOS Studio couldn't put your config back.")
+    return HelperError("hypr-config", msg, fix("Try again", "settings"), detail="\n".join(errors))
+
+
+def _replace(path: Path, old: bytes, new: bytes) -> str:
+    """Write `new` over `path` (which holds `old`) and make sure Hyprland takes it.
+
+    Running Hyprland: snapshot `hyprctl configerrors`, back the file up, write atomically, reload, and treat a
+    failed reload, a failed or timed-out check, or an error that wasn't reported before as a failed edit: the old
+    bytes go back atomically, Hyprland reloads again and a `hypr-config` error says what happened. No running
+    Hyprland: the change is checked with `Hyprland --verify-config` on a temp copy first. Returns a note for the
+    reply ("" when the change was checked)."""
+    mode = path.stat().st_mode & 0o7777
+    if not _live():
+        try:
+            errors = _verify_offline(path, new)
+        except (_Unchecked, OSError) as e:
+            errors, note = None, f"Hyprland isn't running and its config check didn't work ({e}), so the change wasn't checked."
         else:
-            path.unlink(missing_ok=True)
-        subproc.run_cmd(["hyprctl", "reload"], timeout=15)
-        raise HelperError("hypr-config", "Hyprland didn't accept the change, so it was undone.",
-                          detail="\n".join(errors))
+            note = "" if errors is not None else "Hyprland isn't running, so the change will be checked when it starts."
+        if errors:
+            raise HelperError("hypr-config", "Hyprland wouldn't accept the change, so iOS Studio didn't make it.",
+                              fix("Try again", "settings"), detail="\n".join(errors))
+        _backup(path, old)
+        fileio.atomic_write(path, new, mode=mode, fsync=True)
+        return note
+    try:
+        before = _config_errors()
+    except _Unchecked as e:
+        raise HelperError("hypr-config", "iOS Studio couldn't check your Hyprland config, so it didn't change it.",
+                          fix("Try again", "settings"), detail=str(e)) from None
+    backup = _backup(path, old)
+    fileio.atomic_write(path, new, mode=mode, fsync=True)
+    try:
+        _reload()
+        errors = _new_errors(before, _config_errors())
+    except _Unchecked as e:
+        errors = [str(e)]
+    except Exception as e:          # anything else after the write still puts the old file back
+        errors = [f"{type(e).__name__}: {e}"]
+    if not errors:
+        return ""
+    try:
+        fileio.atomic_write(path, old, mode=mode, fsync=True)
+        restored = True
+    except OSError as e:
+        restored = False
+        errors.append(f"restore failed: {e}")
+    try:
+        _reload()
+    except _Unchecked as e:
+        errors.append(f"reload after the restore: {e}")
+    raise _not_accepted(errors, restored, backup)
 
 
-def _write_block(path: Path, start: str, end: str, body: str | None) -> None:
-    """body=None removes the block; otherwise replaces it where it is, or adds it at the end of the file."""
+def _write_block(path: Path, start: str, end: str, body: str | None) -> str:
+    """body=None removes the block; otherwise replaces it where it is, or adds it at the end of the file.
+    Returns a note for the reply ("" when nothing needs saying)."""
     if path.is_symlink():
         raise HelperError("unsafe-file", f"{path.name} is a symlink; iOS Studio won't edit it.")
     if not path.exists():
         if body is None:
-            return    # nothing to remove: don't create the file or reload Hyprland
+            return ""    # nothing to remove: don't create the file or reload Hyprland
         # Never create it: a new file would hold only our block and replace the user's whole config.
         raise HelperError("hypr-config", f"Couldn't find your Hyprland config file {path.name} in "
                           f"{path.parent}, so iOS Studio didn't change anything. Restore the file "
                           "(Omarchy's Refresh Hyprland config in the Omarchy menu does this), then try again.",
                           fix("Try again", "settings"))
-    text = _read(path)
+    old = path.read_bytes()
+    text = old.decode()
     block = re.compile(re.escape(start) + r".*?" + re.escape(end), re.S)
     if body is not None and len(block.findall(text)) == 1:
         new = block.sub(lambda _: f"{start}\n{body}\n{end}", text)   # in place: a repair changes nothing else
@@ -148,11 +268,12 @@ def _write_block(path: Path, start: str, end: str, body: str | None) -> None:
         if body is not None:
             new += f"\n{start}\n{body}\n{end}\n"
     if new == text:
-        return
-    before = _config_errors()
-    backup = _backup(path)
-    fileio.atomic_write(path, new)
-    _validate_or_restore(path, backup, before)
+        return ""
+    return _replace(path, old, new.encode())
+
+
+def _noted(data: dict, note: str) -> dict:
+    return {**data, "note": note} if note else data
 
 
 class KeyProblem(ValueError):
@@ -301,8 +422,8 @@ def keybinding(flags: dict) -> int:
     enable = flags.get("enable") is True or str(flags.get("enabled", "")).lower() in ("1", "true", "on", "yes")
     if not enable:
         was = _bound_key()
-        _write_block(BINDINGS, BIND_START, BIND_END, None)
-        return ok({"enabled": False, "key": was or DEFAULT_KEY})
+        note = _write_block(BINDINGS, BIND_START, BIND_END, None)
+        return ok(_noted({"enabled": False, "key": was or DEFAULT_KEY}, note))
     if BINDINGS.is_symlink() or not BINDINGS.exists():
         _write_block(BINDINGS, BIND_START, BIND_END, "")             # refuses, before any binding is looked up
     binds = _bindings()
@@ -314,8 +435,8 @@ def keybinding(flags: dict) -> int:
     if info["conflict"]:
         raise HelperError("key-taken", f"{info['label']} is already used for “{info['conflict']}”. "
                           "Pick another shortcut.")
-    _write_block(BINDINGS, BIND_START, BIND_END, f'o.bind("{info["key"]}", "iOS Studio", "{LAUNCHER}")')
-    return ok({"enabled": True, "key": info["key"], "label": info["label"]})
+    note = _write_block(BINDINGS, BIND_START, BIND_END, f'o.bind("{info["key"]}", "iOS Studio", "{LAUNCHER}")')
+    return ok(_noted({"enabled": True, "key": info["key"], "label": info["label"]}, note))
 
 
 def window_rule(flags: dict) -> int:
@@ -326,10 +447,10 @@ def window_rule(flags: dict) -> int:
         w = int(flags.get("width") or 1180)
         h = int(flags.get("height") or 780)
         body = f'o.window("{CLASS_MATCH}", {{ float = true, center = true, size = {{ {w}, {h} }} }})'
-        _write_block(HYPRLAND, WIN_START, WIN_END, body)
+        note = _write_block(HYPRLAND, WIN_START, WIN_END, body)
     else:
-        _write_block(HYPRLAND, WIN_START, WIN_END, None)
-    return ok({"mode": mode})
+        note = _write_block(HYPRLAND, WIN_START, WIN_END, None)
+    return ok(_noted({"mode": mode}, note))
 
 
 def _on_off(flags: dict, name: str) -> bool:
@@ -342,35 +463,36 @@ def _on_off(flags: dict, name: str) -> bool:
 def opacity(flags: dict) -> int:
     """`app opacity --opaque on|off`: keep the window solid when Omarchy fades windows (Glassy, Super + Backspace)."""
     on = _on_off(flags, "opaque")
-    _write_block(HYPRLAND, OPAQUE_START, OPAQUE_END, OPAQUE_RULE if on else None)
-    return ok({"opaque": on})
+    note = _write_block(HYPRLAND, OPAQUE_START, OPAQUE_END, OPAQUE_RULE if on else None)
+    return ok(_noted({"opaque": on}, note))
 
 
 def titlebar(flags: dict) -> int:
     """`app titlebar --hide on|off`: no Omarchy titlebar over iOS Studio's own header when it floats."""
     hide = _on_off(flags, "hide")
-    _write_block(HYPRLAND, TITLEBAR_START, TITLEBAR_END, TITLEBAR_RULE if hide else None)
-    return ok({"hidden": hide})
+    note = _write_block(HYPRLAND, TITLEBAR_START, TITLEBAR_END, TITLEBAR_RULE if hide else None)
+    return ok(_noted({"hidden": hide}, note))
 
 
 def migrate(flags: dict) -> int:
     """`app migrate`: point blocks written for the old app id at the current one, keeping each choice."""
-    changed = []
+    changed, notes = [], []
     for path in (BINDINGS, HYPRLAND):
-        text = _read(path)
-        if not text or path.is_symlink():
+        if path.is_symlink():
+            continue
+        old = path.read_bytes() if path.is_file() else b""
+        text = old.decode()
+        if not text:
             continue
         new = text
         for start, end in ((BIND_START, BIND_END), (WIN_START, WIN_END), (OPAQUE_START, OPAQUE_END),
                            (TITLEBAR_START, TITLEBAR_END)):
             new = _block_re(start, end).sub(lambda m: LEGACY_CLASS_RE.sub(f'"{CLASS_MATCH}"', m.group(0)), new)
         if new != text:
-            before = _config_errors()
-            backup = _backup(path)
-            fileio.atomic_write(path, new)
-            _validate_or_restore(path, backup, before)
+            if note := _replace(path, old, new.encode()):
+                notes.append(note)
             changed.append(str(path))
-    return ok({"migrated": changed})
+    return ok(_noted({"migrated": changed}, notes[0] if notes else ""))
 
 
 def about(flags: dict) -> int:
