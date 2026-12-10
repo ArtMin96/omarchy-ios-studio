@@ -64,7 +64,7 @@ ColumnLayout {
   }
   readonly property bool wide: width > Style.space(820)
 
-  spacing: Style.spacing.lg
+  spacing: Theme.gapMd
 
   onBundleIdChanged: { rowsRes.reset(); tableName = ""; storePath = ""; storesRes.reset(); storesRes.load() }
 
@@ -105,7 +105,7 @@ ColumnLayout {
   }
 
   // ---- states
-  Skeleton { Layout.fillWidth: true; visible: root.status === "loading" && root.stores.length === 0; lines: 5; rowHeight: Style.space(40); gap: Style.spacing.md }
+  Skeleton { Layout.fillWidth: true; visible: root.status === "loading" && root.stores.length === 0; lines: 5; rowHeight: Style.space(40); gap: Theme.gapSm }
   ErrorState {
     Layout.fillWidth: true
     visible: root.status === "error"
@@ -129,9 +129,9 @@ ColumnLayout {
     Layout.fillWidth: true
     visible: root.status !== "error" && root.stores.length > 0
     // side by side, the facts start on the table panel's edge (the grid below uses columnSpacing huge)
-    spacing: storePicker.visible && root.wide ? Style.spacing.huge : Style.spacing.lg
+    spacing: storePicker.visible && root.wide ? Theme.gapXl : Theme.gapMd
     readonly property real lineH: storePicker.implicitHeight
-    Dropdown {
+    AppSelect {
       id: storePicker
       visible: root.stores.length > 1
       showLabel: false
@@ -144,7 +144,7 @@ ColumnLayout {
       id: storeName
       visible: root.stores.length === 1
       height: storeRow.lineH
-      spacing: Style.spacing.lg
+      spacing: Theme.gapMd
       Icon { anchors.verticalCenter: parent.verticalCenter; glyph: Model.Glyph.database; size: Style.font.icon; color: Theme.dim }
       AppText { anchors.verticalCenter: parent.verticalCenter; text: root.store ? root.store.name : ""; strong: true }
     }
@@ -180,25 +180,29 @@ ColumnLayout {
     Layout.fillWidth: true
     visible: root.status !== "error" && root.stores.length > 0 && !(root.store && root.store.error)
     columns: root.wide ? 2 : 1
-    columnSpacing: Style.spacing.huge
-    rowSpacing: Style.spacing.lg
+    columnSpacing: Theme.gapXl
+    rowSpacing: Theme.gapMd
 
-    ColumnLayout {
+    Card {
       Layout.preferredWidth: root.wide ? Style.space(280) : -1
       Layout.fillWidth: !root.wide
       Layout.alignment: Qt.AlignTop
-      spacing: Style.spacing.xxs
+      title: "Tables"
+      badge: root.tables.length
+      contentSpacing: Theme.gapXxs
       Repeater {
         model: root.tables
         delegate: ListRow {
           id: trow
           required property var modelData
           Layout.fillWidth: true
+          bleed: true
           property bool hot: false
           current: root.tableName === modelData.name
           hasCursor: hot && !current
           onHovered: function(h) { trow.hot = h }
           glyph: Model.Glyph.table
+          glyphBadge: true
           glyphColor: modelData.meta ? Theme.faint : Theme.dim
           title: root.tableTitle(modelData)
           subtitle: modelData.entity && modelData.entity !== modelData.name ? modelData.name : ""
@@ -210,11 +214,11 @@ ColumnLayout {
       // Core Data's bookkeeping tables, under the list they join
       RowLayout {
         Layout.fillWidth: true
-        Layout.topMargin: Style.spacing.md
+        Layout.topMargin: Theme.gapSm
         visible: root.metaCount > 0
-        spacing: Style.spacing.md
-        ToggleSwitch {
-          Layout.leftMargin: cursorRing ? -cursorPad : 0
+        spacing: Theme.gapMd
+        AppSwitch {
+          compact: true
           checked: root.showMeta
           onToggled: { root.showMeta = !checked; if (!root.showMeta && root.table && root.table.meta) root._openFirst() }
         }
@@ -222,6 +226,7 @@ ColumnLayout {
       }
       QuietNote {
         Layout.fillWidth: true
+        bleed: true
         visible: root.tables.length === 0
         glyph: Model.Glyph.table
         title: "No tables of your own"
@@ -232,12 +237,12 @@ ColumnLayout {
     ColumnLayout {
       Layout.fillWidth: true
       Layout.alignment: Qt.AlignTop
-      spacing: Style.spacing.lg
+      spacing: Theme.gapMd
       visible: !!root.table
 
       RowLayout {
         Layout.fillWidth: true
-        spacing: Style.spacing.lg
+        spacing: Theme.gapMd
         AppText { text: root.table ? root.tableTitle(root.table) : ""; strong: true; elide: Text.ElideRight; Layout.maximumWidth: Style.space(260) }
         AppText {
           Layout.fillWidth: true
@@ -264,7 +269,7 @@ ColumnLayout {
         }
       }
 
-      Skeleton { Layout.fillWidth: true; visible: root.rowsStatus === "loading" && !root.page; lines: 6; rowHeight: Style.space(28); gap: Style.spacing.xs }
+      Skeleton { Layout.fillWidth: true; visible: root.rowsStatus === "loading" && !root.page; lines: 6; rowHeight: Style.space(28); gap: Theme.gapXs }
       ErrorState {
         Layout.fillWidth: true
         visible: root.rowsStatus === "error"

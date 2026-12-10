@@ -62,12 +62,19 @@ same list with full paths. Everything is in the home folder, without a password:
 - `~/.local/share/applications/ios-studio.desktop` and the icon `~/.local/share/icons/hicolor/scalable/apps/ios-studio.svg`
 - `~/.local/bin/ios-studio`, a link to the app's launcher
 - `~/.config/omarchy/hooks/theme-set.d/ios-studio-theme`, the Omarchy theme hook
-- a marked block (`-- ios-studio: opacity rule start` … `end`) in `~/.config/hypr/hyprland.lua` that keeps the
-  window opaque, followed by `hyprctl reload`; the file is backed up to `~/.local/state/ios-studio/backups/` first
-  and restored if `hyprctl configerrors` reports anything. Skipped when Settings › Opaque window is off or `hyprctl`
-  isn't installed.
+- two marked blocks in `~/.config/hypr/hyprland.lua`, followed by `hyprctl reload`: `-- ios-studio: opacity rule
+  start` … `end` keeps the window solid when Omarchy makes windows see-through (Glassy, Super + Backspace; skipped
+  when Settings › Keep the window solid is off), and `-- ios-studio: titlebar rule start` … `end` hides Omarchy 4.6's
+  floating-window titlebar (`hyprbars:no_bar`) behind an `if hl.plugin and hl.plugin.hyprbars` check, so older
+  Omarchy versions without titlebars load it without an error. The file is backed up to
+  `~/.local/state/ios-studio/backups/` first (a unique name per edit, the newest 10 kept) and written atomically. If
+  `hyprctl reload` fails, `hyprctl configerrors` fails, times out or reports an error that wasn't there before the
+  edit, the exact previous bytes are put back atomically and Hyprland is reloaded again. Without a running Hyprland
+  the change is checked first with `Hyprland --verify-config` on a temp copy (when Hyprland is installed). Both are
+  skipped when `hyprctl` isn't installed.
 - `~/.config/ios-studio`, `~/.local/state/ios-studio`, `~/.cache/ios-studio`
-- `Commons` and `Ui` links inside the app folder
+- `Commons` and `Ui` links inside the app folder. Never inside the plugin folder: Omarchy 4.6 rejects a plugin
+  folder with any symlink in it, so `install.sh` refuses to link there (tests/cli/test_install_window_rules.py checks it)
 
 No packages, services or timers: automatic re-signing's user timer and the launcher shortcut only come from Settings.
 The theme hook is written in a private `mktemp -d` folder that is removed however `install.sh` ends.
@@ -88,7 +95,7 @@ only; the next click offers to update the app folder (Updates above, README › 
 | `plugin/Model.js` | turns `app.sh status` into open, install or update, keeps the last 20 lines of install.sh's output and picks the reason shown on failure |
 | `plugin/app.sh` | `status` (`installed`, `outdated` or `missing`), `open [setup]`, `install`, `update`: fixed commands, nothing from the widget reaches a shell |
 | `preview.png` | the marketplace listing's image (1920×1080; the marketplace makes the card and detail sizes from it) |
-| `plugin/i18n/en.json` | the panel's strings (`Commons.Translations`); other languages fall back to English |
+| `plugin/i18n/en.json` | every string the panel shows, the timeout reason included (`Commons.Translations`); other languages fall back to English |
 
 Tests: `tests/cli/test_omarchy_plugin.py` (manifest, `app.sh`, `install.sh` from a plugin folder under a private
 HOME, `omarchy-plugin-validate` when it's installed), `tests/cli/test_install_sh_safety.py` (a foreign app folder is

@@ -182,7 +182,7 @@ PageFrame {
   RowLayout {
     Layout.fillWidth: true
     visible: page.showDevice && page.svc.devices.length > 1
-    spacing: Style.spacing.lg
+    spacing: Theme.gapMd
     AppText { text: "iPhone"; tone: "dim"; size: "small" }
     ButtonGroupLite {
       options: page.svc.devices.map(function(d) { return { value: d.udid, label: (d.name || d.model || d.udid.substring(0, 8)) + (d.usb ? " · USB" : "") } })
@@ -203,7 +203,6 @@ PageFrame {
   // ---- sections
   PageTabs {
     Layout.fillWidth: true
-    Layout.topMargin: Style.spacing.md
     visible: page.showDevice
     tabs: page.tabs
     current: page.tab

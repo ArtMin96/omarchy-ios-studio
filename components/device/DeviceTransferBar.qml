@@ -15,7 +15,7 @@ RowLayout {
 
   readonly property real fraction: transfer && transfer.total ? Math.min(1, transfer.bytes / transfer.total) : 0
   visible: !!transfer
-  spacing: Style.spacing.xl
+  spacing: Theme.gapLg
 
   ProgressTrack {
     Layout.fillWidth: true

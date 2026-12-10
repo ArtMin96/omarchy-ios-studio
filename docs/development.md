@@ -40,6 +40,9 @@ helper/
       flags.py               parse_flags(): --key value / --flag -> dict
       jsonc.py               JSON with comments, span-preserving (editor and agent configs)
       xtool_yml.py           xtool.yml reader and a key update that keeps the rest of the file
+      desktop.py             show_in_folder() (FileManager1 over D-Bus, nautilus, xdg-open) and choose() (the portal's
+                             file chooser through portal_chooser.py, zenity, kdialog): each way feature-detected
+      portal_chooser.py      a child-process script for the system Python with PyGObject (never imported by the helper)
     features/              one module or package per helper group, plus logic the daemon features share
       projects/              groups `projects`, `build`: model.py (discovery, templates), store.py (projects.json, builds.json,
                              build-logs/), build.py (the build flow), runner.py (BuildRunner: xtool output -> events),
@@ -61,7 +64,7 @@ helper/
       editor_setup/          group `editor`: editors.py (once per machine), project.py (per project), actions.py, env.py, demo.py
       agents/                group `agents` (connect the MCP server to AI tools): clients.py, writers.py, server.py, rpc.py, demo.py
       account.py             group `account` (xtool)
-      appconfig.py           group `app`: launcher keybinding, window rule, opacity, about
+      appconfig.py           group `app`: launcher shortcut (picker checks), window rules (float, solid, titlebar), about
       debugger.py            group `debug` (LLDB on your own apps); lldb_driver.py runs inside lldb's Python
       lldb_shadow.py         the shadow toolchain lldb runs from, so Swift expressions work for iOS (ensure, for_lldb)
       editor_debug*.py       `debug editor-config` / `editor` / `editor-status`: Debug in editor (VS Code, Zed via lldb-dap)
@@ -131,7 +134,7 @@ Commons -> $OMARCHY_PATH/shell/Commons
 Ui      -> $OMARCHY_PATH/shell/Ui
 ```
 
-QML then imports them as `qs.Commons` and `qs.Ui`, the same modules the Omarchy bar uses. Colours come from `Commons.Color.*`, sizes from `Style.font.*`, spacing from `Style.spacing.*`, radius from `Style.cornerRadius`. Don't hard-code pixels or colours. Both links are gitignored, so run `install.sh` after cloning.
+QML then imports them as `qs.Commons` and `qs.Ui`, the same modules the Omarchy bar uses. Colours come from `Commons.Color.*`, sizes from `Style.font.*`, spacing from `Style.spacing.*`, radii from `Theme.radius` / `radiusSmall` / `radiusLarge` (see [components.md](components.md#design-language)). Don't hard-code pixels or colours. Both links are gitignored, so run `install.sh` after cloning.
 
 Theme changes reach the window two ways: `ThemeWatcher.qml` watches the theme itself, and `install.sh` adds an Omarchy `theme-set` hook that calls `qs ipc -p <repo> call iosstudio applyTheme`.
 
@@ -391,7 +394,7 @@ The UI and error rules are in [ARCHITECTURE.md](../ARCHITECTURE.md#key-patterns)
 - Nothing animates unseen: an `Icon` with `spinning` turns only while it's visible and the window isn't hidden, a
   StatusPill's `level: "busy"` is bound to work that is running (never left on a hidden pill), and an endless
   animation of your own checks `visible` too. A hidden spinner keeps the whole window redrawing.
-- Settings edits to Hyprland files only touch marker-delimited blocks, back the file up first and roll back only if `hyprctl configerrors` reports an error that wasn't there before the edit; a missing hyprland.lua/bindings.lua is never created (`hypr-config` error). The auto-renew service unit has `ConditionFileIsExecutable=` on the helper, so a deleted app folder skips the timer's run instead of failing and retrying.
+- Settings edits to Hyprland files only touch marker-delimited blocks, back the file up first (unique names, newest 10 per file), write atomically with fsync, and roll back to the exact previous bytes (atomically, then reload again) when `hyprctl reload` fails, `hyprctl configerrors` fails, times out or can't be read, or reports an error that wasn't in the before-snapshot (`appconfig._replace`). Without a running Hyprland (`HYPRLAND_INSTANCE_SIGNATURE` unset) the change is checked first with `Hyprland --verify-config` on a temp copy of the config folder, or made with a `note` saying it wasn't checked. A missing hyprland.lua/bindings.lua is never created (`hypr-config` error). The auto-renew service unit has `ConditionFileIsExecutable=` on the helper, so a deleted app folder skips the timer's run instead of failing and retrying.
 
 ## Reference
 

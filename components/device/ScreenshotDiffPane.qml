@@ -28,11 +28,11 @@ ColumnLayout {
   property string placeholderGlyph: Model.Glyph.image
   property real cellHeight: Style.space(360)
 
-  spacing: Style.spacing.md
+  spacing: Theme.gapSm
 
   RowLayout {
     Layout.fillWidth: true
-    spacing: Style.spacing.md
+    spacing: Theme.gapSm
     AppText { text: root.title; size: "small"; strong: true }
     AppText { Layout.fillWidth: true; text: root.detail; size: "caption"; tone: "faint"; elide: Text.ElideRight }
   }
@@ -41,16 +41,17 @@ ColumnLayout {
     id: cell
     Layout.fillWidth: true
     Layout.preferredHeight: root.cellHeight
-    radius: Style.cornerRadius
+    radius: Theme.radiusSmall
     color: Theme.surface
-    border.width: 1
-    border.color: hover.hovered && img.status === Image.Ready ? Util.alpha(Commons.Color.foreground, 0.35) : Theme.hairline
+    border.width: Style.normalBorderWidth
+    border.color: hover.hovered && img.status === Image.Ready ? Theme.hairlineHot : Theme.hairline
+    Behavior on border.color { ColorAnimation { duration: Theme.durHover } }
     clip: true
 
     Image {
       id: img
       anchors.fill: parent
-      anchors.margins: Style.spacing.md
+      anchors.margins: Theme.gapSm
       // waits for the layout, so a bounded decode never starts at full size
       source: root.path !== "" && width > 0 && height > 0 ? Util.fileUrl(root.path) + "?v=" + root.revision : ""
       fillMode: Image.PreserveAspectFit
@@ -107,9 +108,9 @@ ColumnLayout {
     // loading / missing / placeholder
     ColumnLayout {
       anchors.centerIn: parent
-      width: parent.width - Style.spacing.xl * 2
+      width: parent.width - Theme.gapMd * 2
       visible: img.status !== Image.Ready
-      spacing: Style.spacing.md
+      spacing: Theme.gapSm
       Spinner { Layout.alignment: Qt.AlignHCenter; visible: img.status === Image.Loading; running: visible; size: Style.font.iconLarge }
       Icon {
         Layout.alignment: Qt.AlignHCenter

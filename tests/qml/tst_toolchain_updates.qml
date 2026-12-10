@@ -162,7 +162,9 @@ TestCase {
     compare(Model.toolchainGlyph("xtool"), Model.Glyph.hammer)
     compare(Model.toolchainGlyph("pymobiledevice3"), Model.Glyph.phone)
     compare(Model.toolchainGlyph("apple-dev"), Model.Glyph.folder)
-    compare(Model.toolchainGlyph("ipsw"), Model.Glyph.wrench)
+    compare(Model.toolchainGlyph("rcodesign"), Model.Glyph.signature)
+    compare(Model.toolchainGlyph("ipsw"), Model.Glyph.bug)
+    compare(Model.toolchainGlyph("other"), Model.Glyph.wrench)
   }
 
   function test_doneText() {

@@ -13,7 +13,7 @@ ColumnLayout {
   // "apps" and "data" were parts of this tab before; they live in the app details now
   property string section: app.setting("filesSection", "media") === "camera" ? "camera" : "media"
 
-  spacing: Style.spacing.xl
+  spacing: Theme.pageGap
 
   function show(s) { root.section = s; root.app.setSetting("filesSection", s) }
 

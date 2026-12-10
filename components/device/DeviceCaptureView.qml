@@ -9,8 +9,8 @@ import "../../lib/Model.js" as Model
 
 // iPhone › Network › Packet capture: record an app's (or the whole phone's) traffic to a pcapng file and
 // summarize it from the packet headers. USB only. The running capture's state is app.device.capture
-// (the daemon's `pcap` events), so it survives switching tabs.
-ColumnLayout {
+// (the daemon's `pcap` events), so it survives switching tabs. Drawn as one Card.
+Card {
   id: root
   required property var app
   readonly property var svc: app.device
@@ -28,7 +28,12 @@ ColumnLayout {
   property bool active: false          // on screen (DeviceNetworkView passes its own)
   readonly property bool wiresharkInstalled: CommandCheck.found.wireshark === true
 
-  spacing: Style.spacing.xl
+  title: "Packet capture"
+  subtitle: "Record what an app sends and receives, and see which servers it talks to. The recording is a standard file you can open in Wireshark. The summary below reads only the packet headers, never their contents."
+  glyph: Model.Glyph.network
+  glyphBadge: true
+  glyphColor: Theme.hueDevice
+  contentSpacing: Theme.gapLg
 
   readonly property var appOptions: {
     var opts = [{ value: "", label: "Whole iPhone" }]
@@ -82,18 +87,6 @@ ColumnLayout {
   onActiveChanged: if (active) activate()
   Component.onCompleted: if (active) activate()
 
-  // ---------------------------------------------------------------- header
-  ColumnLayout {
-    Layout.fillWidth: true
-    spacing: Style.spacing.md
-    AppText { text: "Packet capture"; size: "heading"; strong: true }
-    AppText {
-      Layout.fillWidth: true
-      wrapMode: Text.Wrap; tone: "dim"
-      text: "Record what an app sends and receives, and see which servers it talks to. The recording is a standard file you can open in Wireshark. The summary below reads only the packet headers, never their contents."
-    }
-  }
-
   // ---------------------------------------------------------------- USB only
   EmptyState {
     Layout.fillWidth: true
@@ -111,8 +104,8 @@ ColumnLayout {
   RowLayout {
     Layout.fillWidth: true
     visible: root.usb || root.running
-    spacing: Style.spacing.lg
-    Dropdown {
+    spacing: Theme.buttonGap
+    AppSelect {
       showLabel: false
       Layout.preferredWidth: Style.space(240)
       enabled: !root.running
@@ -155,7 +148,7 @@ ColumnLayout {
   ColumnLayout {
     Layout.fillWidth: true
     visible: root.running
-    spacing: Style.spacing.lg
+    spacing: Theme.gapMd
     ProgressTrack {
       Layout.fillWidth: true
       value: root.cap.maxSeconds ? Math.min(1, (root.cap.seconds || 0) / root.cap.maxSeconds) : 0
@@ -182,7 +175,7 @@ ColumnLayout {
   ColumnLayout {
     Layout.fillWidth: true
     visible: !root.running && !!root.cap.file && !!root.summary
-    spacing: Style.spacing.lg
+    spacing: Theme.gapMd
 
     ErrorState {
       Layout.fillWidth: true
@@ -234,6 +227,7 @@ ColumnLayout {
     QuietNote {
       Layout.fillWidth: true
       visible: !!root.summary && root.summary.packets === 0
+      bleed: true
       glyph: Model.Glyph.info
       title: "No traffic was recorded"
       text: "The app didn't go online while recording. Start a capture, then use the app."
@@ -249,6 +243,7 @@ ColumnLayout {
       delegate: ListRow {
         required property var modelData
         Layout.fillWidth: true
+        bleed: true
         glyph: Model.Glyph.apps
         title: modelData.process
         meta: modelData.packets + " packets · " + Model.formatBytes(modelData.bytes)
@@ -266,6 +261,7 @@ ColumnLayout {
       delegate: ListRow {
         required property var modelData
         Layout.fillWidth: true
+        bleed: true
         glyph: Model.Glyph.network
         title: modelData.host + (modelData.port !== null && modelData.port !== undefined ? " : " + modelData.port : "")
         subtitle: (modelData.service || modelData.protocol)

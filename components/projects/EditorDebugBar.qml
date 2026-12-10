@@ -29,8 +29,8 @@ Rectangle {
   signal retry()
 
   visible: info !== null
-  implicitHeight: col.implicitHeight + Style.spacing.md * 2
-  radius: Style.cornerRadius
+  implicitHeight: col.implicitHeight + Theme.gapMd * 2
+  radius: Theme.radiusSmall
   color: isError ? Util.alpha(Theme.errorTint, 0.12)
        : _lv === "ok" ? Util.alpha(Theme.levelColor("ok"), 0.08)
        : Theme.surfaceRaised
@@ -38,7 +38,7 @@ Rectangle {
   border.color: isError ? Util.alpha(Theme.errorTint, 0.45)
               : _lv === "ok" ? Util.alpha(Theme.levelColor("ok"), 0.30)
               : Theme.hairline
-  Behavior on color { ColorAnimation { duration: 160 } }
+  Behavior on color { ColorAnimation { duration: Theme.durHover } }
 
   // An error's fix, or a notice's ({label, page | url}): a page fix is a deep link (app.nav(page, fix)).
   function runFix(f) {
@@ -62,13 +62,15 @@ Rectangle {
   ColumnLayout {
     id: col
     anchors.fill: parent
-    anchors.margins: Style.spacing.md
-    anchors.leftMargin: Style.spacing.xl
-    spacing: Style.spacing.sm
+    anchors.topMargin: Theme.gapMd
+    anchors.bottomMargin: Theme.gapMd
+    anchors.rightMargin: Theme.gapMd
+    anchors.leftMargin: Theme.gapLg
+    spacing: Theme.gapXs
 
     RowLayout {
       Layout.fillWidth: true
-      spacing: Style.spacing.lg
+      spacing: Theme.gapMd
 
       // The glyph sits on the first line of the text (centred with it when it's one line).
       FontMetrics { id: lineMetrics; font: mainText.font }
@@ -97,7 +99,7 @@ Rectangle {
         Layout.fillWidth: true
         Layout.preferredWidth: 0
         Layout.alignment: Qt.AlignVCenter
-        spacing: Style.spacing.xxs
+        spacing: Theme.gapXxs
         HoverHandler { id: textHover }
         PanelToolTip {
           visible: textHover.hovered && !!root.info && root.info.tip !== "" && !Host.covers(textCol, Host.top)
@@ -162,9 +164,9 @@ Rectangle {
     // Narrow: an error's buttons go under its message, so the message keeps the width.
     RowLayout {
       Layout.fillWidth: true
-      Layout.leftMargin: root.glyphColumn + Style.spacing.lg
+      Layout.leftMargin: root.glyphColumn + Theme.gapMd
       visible: root.stackButtons
-      spacing: Style.spacing.md
+      spacing: Theme.buttonGap
       ActionButton {
         visible: !!root.fix
         text: root.fix ? root.fix.label : ""
@@ -187,7 +189,7 @@ Rectangle {
         readonly property var fix: note.modelData.shownFix
         readonly property real lift: noteFix.visible ? Math.max(0, Math.round((noteFix.implicitHeight - noteMetrics.height) / 2)) : 0
         Layout.fillWidth: true
-        spacing: Style.spacing.lg
+        spacing: Theme.gapMd
         FontMetrics { id: noteMetrics; font: noteText.font }
         Item {
           Layout.preferredWidth: root.glyphColumn

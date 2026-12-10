@@ -61,7 +61,7 @@ ColumnLayout {
   property var _thumbQueue: []
   property int _thumbBusy: 0
 
-  spacing: Style.spacing.xl
+  spacing: Theme.gapMd
 
   Connections {
     target: root.svc
@@ -166,7 +166,7 @@ ColumnLayout {
   // ---- toolbar
   RowLayout {
     Layout.fillWidth: true
-    spacing: Style.spacing.lg
+    spacing: Theme.buttonGap
     AppText {
       Layout.fillWidth: true
       tone: "dim"; size: "small"; elide: Text.ElideRight
@@ -185,21 +185,23 @@ ColumnLayout {
   Rectangle {
     Layout.fillWidth: true
     visible: root.status === "ready" && root.total > 0
-    implicitHeight: bar.implicitHeight + Style.spacing.lg * 2
-    radius: Style.cornerRadius
-    color: Theme.surface
+    implicitHeight: bar.implicitHeight + Theme.tilePadding * 2
+    radius: Theme.radius
+    color: root.selCount ? Theme.tintFill(Commons.Color.accent) : Theme.surface
     border.width: Style.normalBorderWidth
-    border.color: root.selCount ? Util.alpha(Commons.Color.accent, 0.45) : Theme.hairline
+    border.color: root.selCount ? Theme.tintBorder(Commons.Color.accent) : Theme.hairline
+    Behavior on color { ColorAnimation { duration: Theme.durHover } }
+    Behavior on border.color { ColorAnimation { duration: Theme.durHover } }
 
     ColumnLayout {
       id: bar
       anchors.fill: parent
-      anchors.margins: Style.spacing.lg
-      spacing: Style.spacing.lg
+      anchors.margins: Theme.tilePadding
+      spacing: Theme.gapMd
       RowLayout {
         Layout.fillWidth: true
         visible: !root.transfer
-        spacing: Style.spacing.lg
+        spacing: Theme.buttonGap
         AppText {
           text: root.selCount ? root.selCount + " selected" : "Click photos to select them"
           tone: root.selCount ? "primary" : "dim"; strong: root.selCount > 0
@@ -218,10 +220,9 @@ ColumnLayout {
       RowLayout {
         Layout.fillWidth: true
         visible: !root.transfer
-        spacing: Style.spacing.md
-        ToggleSwitch {
-          // track lines up with the text above it (the cursor-ring margin sits outside)
-          Layout.leftMargin: cursorRing ? -cursorPad : 0
+        spacing: Theme.gapMd
+        AppSwitch {
+          compact: true
           checked: root.convertHeic
           onToggled: root.app.setSetting("mediaConvertHeic", !checked)
         }
@@ -244,7 +245,7 @@ ColumnLayout {
   }
 
   // ---- states
-  Skeleton { Layout.fillWidth: true; visible: root.status === "loading" && root.items.length === 0; lines: 3; rowHeight: Style.space(112); gap: Style.spacing.md }
+  Skeleton { Layout.fillWidth: true; visible: root.status === "loading" && root.items.length === 0; lines: 3; rowHeight: Style.space(112); gap: Theme.gapSm }
   AppText {
     Layout.fillWidth: true
     visible: root.status === "loading" && root.items.length === 0
@@ -283,7 +284,7 @@ ColumnLayout {
       width: gridSlot.width + spacing
       height: gridSlot.height + spacing
       interactive: false
-      readonly property real spacing: Style.spacing.sm
+      readonly property real spacing: Theme.gapXs
       readonly property int columns: Math.max(3, Math.floor(((gridSlot.width > 0 ? gridSlot.width : Style.space(600)) + spacing) / (Style.space(116) + spacing)))
       readonly property real tile: Math.floor(((gridSlot.width > 0 ? gridSlot.width : Style.space(600)) - (columns - 1) * spacing) / columns)
       readonly property int rows: Math.ceil(count / columns)
@@ -308,7 +309,7 @@ ColumnLayout {
 
         Rectangle {
           anchors.fill: parent
-          radius: Style.cornerRadius
+          radius: Theme.radiusSmall
           color: Theme.surfaceRaised
           clip: true
           Icon {
@@ -325,20 +326,20 @@ ColumnLayout {
             asynchronous: true; smooth: true; cache: true
             sourceSize.width: grid.tile * 2; sourceSize.height: grid.tile * 2
             opacity: status === Image.Ready ? (tile.sel ? 0.78 : 1) : 0
-            Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+            Behavior on opacity { NumberAnimation { duration: Theme.durHover; easing.type: Easing.OutCubic } }
           }
           // video length, bottom-left
           Rectangle {
             visible: tile.modelData.kind === "video"
-            anchors.left: parent.left; anchors.bottom: parent.bottom; anchors.margins: Style.spacing.sm
-            radius: Style.cornerRadius
+            anchors.left: parent.left; anchors.bottom: parent.bottom; anchors.margins: Theme.gapXs
+            radius: height / 2
             color: Util.alpha("black", 0.55)
-            implicitWidth: vrow.implicitWidth + Style.spacing.md * 2
-            implicitHeight: vrow.implicitHeight + Style.spacing.xxs * 2
+            implicitWidth: vrow.implicitWidth + Theme.gapMd * 2
+            implicitHeight: vrow.implicitHeight + Theme.gapXxs * 2
             Row {
               id: vrow
               anchors.centerIn: parent
-              spacing: Style.spacing.xs
+              spacing: Theme.gapXs
               Icon { glyph: Model.Glyph.play; size: Style.font.caption; color: "white" }
               AppText {
                 size: "caption"; tone: "inherit"; color: "white"
@@ -349,14 +350,14 @@ ColumnLayout {
           // selection
           Rectangle {
             anchors.fill: parent
-            radius: Style.cornerRadius
+            radius: Theme.radiusSmall
             color: "transparent"
             border.width: tile.sel ? Style.space(3) : (hover.hovered ? Style.normalBorderWidth : 0)
             border.color: tile.sel ? Commons.Color.accent : Theme.hairline
           }
           Rectangle {
             visible: tile.sel || hover.hovered
-            anchors.right: parent.right; anchors.top: parent.top; anchors.margins: Style.spacing.sm
+            anchors.right: parent.right; anchors.top: parent.top; anchors.margins: Theme.gapXs
             width: Style.font.iconLarge * 1.3; height: width; radius: width / 2
             color: tile.sel ? Commons.Color.accent : Util.alpha("black", 0.35)
             border.width: tile.sel ? 0 : Style.normalBorderWidth

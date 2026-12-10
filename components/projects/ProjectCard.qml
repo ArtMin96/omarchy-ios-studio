@@ -9,39 +9,43 @@ import "../../lib/Model.js" as Model
 
 // One app project on the Projects page (projects slice).
 //   ProjectCard { project: modelData; svc: app.projects; hasCursor: …; onRun: … }
-// Run is the card's primary action; the rest live behind "More", which expands in place.
-// The folder (~/…, elided in the middle) is always on the third line; when another listed app has the same name
-// (sameName, set by the page: e.g. a copy of the app in another folder) it reads a step brighter, as the line
-// that tells the two apart.
-// Run is a split button (RunSplitButton): its chevron picks the run preset (launch arguments,
-// environment, language) Run uses, and "Edit presets…" there or under More emits editPresets() (the
-// page opens RunPresetsSheet). A selected preset shows as a quiet "Runs with …" after the bundle ID.
-// Below the details, ProjectCheckView shows the project settings check (`projects check`): a
-// warnings summary that expands to the issues; a clean result shows only while "More" is open.
-// The card asks for a check when it appears and when it gets the cursor (skipped while fresh).
-// Editor setup is machine-wide (Settings › Code editor). The card only ends its path line with a quiet
-// hint when completion can't work in this project yet (e.g. "Build once to enable completion");
-// nothing shows when it's ready.
+// Layout: the app icon; the name with the last-build pill (dot style); one quiet line with the bundle ID,
+// the folder (~/…, elided in the middle) and the branch; then a chip row. On the right only ⋮ and Run.
+// When another listed app has the same name (sameName, set by the page: e.g. a copy of the app in another
+// folder) the folder reads a step brighter, as the part that tells the two apart.
+// Chip row (a Flow, it wraps on narrow cards): the signing pill ("5 days left", dot in the level colour),
+// the hot reload chip, the settings-warnings pill, the selected run preset and, quietly at the end, the
+// editor hint when completion can't work here yet ("Build once to enable completion").
+// Run is a split button (RunSplitButton, solid only on the highlighted card): its chevron picks the run
+// preset Run uses and "Edit presets…" emits editPresets() (the page opens RunPresetsSheet); the preset chip
+// opens that menu too.
+// ⋮ (or `m` on the highlighted card: openMenu()) opens ProjectActionsMenu: every other action in four
+// labelled groups, Build (Check build, Build .ipa, Run tests, Debug in editor), Code (Format, Lint,
+// Packages, Open in editor, Open folder), Signing (Re-sign & reinstall, Auto-renew switch) and Project
+// (Set icon, Run presets, Build settings, Check settings, Remove from list), each with its page shortcut.
+// Settings check (`projects check`, ProjectCheckView): a warn pill "4 warnings" on the chip row toggles the
+// issues open under the details (closed by default). The card asks for a check when it appears and when it
+// gets the cursor (skipped while fresh); Project › Check settings runs one and shows the result, clean too.
 // Watch mode (compile on save, `watch`): turned on in the Run menu (▾), with "Run after each clean
 // compile". While this project is watched, the title row's last-build pill becomes the watch state
 // (WatchStateLabel: "Watching · compiled 12 s ago" / "Compiling…" / "Watching · 2 errors"); clicking
-// it emits showProblems(). Nothing is added to the right-hand cluster.
-// Format and lint (`format`, `format-lint`): "Format project…" and "Lint project" sit under More, next to
-// Check build. Format opens ProjectFormatSheet (formatProject()); Lint shows the style warnings in the
-// build panel's Problems (lintProject()). While a lint runs, its button spins; its tooltip has the last count.
-// Swift packages (`packages`): "Packages…" under More opens ProjectPackagesSheet (managePackages()).
-// App icon (`projects icon`): "Set icon…" under More opens ProjectIconSheet (setIcon()). The icon tile reads
+// it emits showProblems().
+// Format and lint (`format`, `format-lint`): Code › Format project… opens ProjectFormatSheet (formatProject());
+// Lint shows the style warnings in the build panel's Problems (lintProject()); its row spins while a lint runs
+// and its tooltip has the last count.
+// Swift packages (`packages`): Code › Packages… opens ProjectPackagesSheet (managePackages()).
+// App icon (`projects icon`): Project › Set icon… opens ProjectIconSheet (setIcon()). The icon tile reads
 // its file uncached, so a new icon at the same path shows after the list refresh.
-// Debug in editor (`debug editor`, EditorDebugService): "Debug in editor" under More starts a bridge that
+// Debug in editor (`debug editor`, EditorDebugService): Build › Debug in editor starts a bridge that
 // VS Code / Zed's debugger attaches to (F5). While it runs, and briefly after it ends, EditorDebugBar shows
-// its state under the details, also when the card is collapsed; its Stop ends it.
-// Hot reload (`hotreload`, HotReloadService): a labelled "Hot reload" switch in the right cluster, before More
-// (one click, `H` for the highlighted card). On adds iOS Studio's block to Package.swift and starts a session;
-// off stops it and takes the block out. While it's on, HotReloadBar shows the session under the details (also
-// when collapsed); off with views still importing HotReload, HotReloadStubNote says so.
-// Unit tests (`test`, TestService): "Run tests" under More, after Check build, emits runTests() (the page opens
-// ProjectTestsSheet and starts a run; `T` for the highlighted card). Disabled, with the reason, while this project builds.
-BorderSurface {
+// its state under the details; its Stop ends it.
+// Hot reload (`hotreload`, HotReloadService): the "Hot reload" chip (one click, `H` for the highlighted card).
+// On adds iOS Studio's block to Package.swift and starts a session; off stops it and takes the block out.
+// While it's on, HotReloadBar shows the session under the details; off with views still importing HotReload,
+// HotReloadStubNote says so.
+// Unit tests (`test`, TestService): Build › Run tests emits runTests() (the page opens ProjectTestsSheet and
+// starts a run; `T` for the highlighted card). Disabled, with the reason, while this project builds.
+Rectangle {
   id: root
 
   property var project: ({})
@@ -49,14 +53,15 @@ BorderSurface {
   property var watchSvc: null           // app.watch (WatchService)
   property var debugSvc: svc && svc.app ? svc.app.editorDebug : null   // app.editorDebug (EditorDebugService)
   property bool hasCursor: false
-  property bool expanded: false
+  property bool checkOpen: false         // the settings check's issues are shown (the warnings pill toggles it)
   property bool sameName: false         // another listed project has this name: the folder line stands out
   readonly property bool isBuilding: !!(svc && svc.building && svc.build.path === project.path)
   readonly property bool otherBuilding: !!(svc && svc.building && !isBuilding)
   readonly property var last: project.lastBuild || null
   readonly property var signing: project.signing || null
   readonly property bool hot: hasCursor || hover.hovered
-  readonly property bool narrow: width < Style.space(640)
+  // Narrow cards put ⋮ and Run on their own row under the details.
+  readonly property bool narrow: width < Style.space(520)
   // A generated xtool.yml is only built once the project's build settings allow it.
   readonly property bool blocked: !!project.generated && !(project.buildSettings && project.buildSettings.allowGenerated)
   readonly property string runPreset: svc ? svc.selectedPreset(project) : (project.runPreset || "")
@@ -95,7 +100,7 @@ BorderSurface {
   readonly property string testsTip: isBuilding ? "Wait for this build to finish: the tests build the same code."
     : testsRunning ? "The tests are running. Open them to follow along. (T)"
     : "Run the unit tests on this computer with swift test: no iPhone needed. (T)"
-  readonly property string blockedTip: "Its xtool.yml is generated by its own scripts. Allow it in Build settings (under More)."
+  readonly property string blockedTip: "Its xtool.yml is generated by its own scripts. Allow it in Build settings (⋮ › Project)."
 
   signal run()
   signal buildIpa()
@@ -116,18 +121,79 @@ BorderSurface {
   signal setIcon()
   signal hovered(bool h)
 
-  radius: Style.cornerRadius
-  color: hot ? Theme.surfaceRaised : Theme.surface
-  borderSpec: Border.flat(isBuilding || hasCursor ? Util.alpha(Commons.Color.accent, hasCursor ? 0.75 : 0.55)
-                                       : (hover.hovered ? Util.alpha(Commons.Color.foreground, 0.22) : Theme.hairline), Style.normalBorderWidth)
-  padding: Style.spacing.panelPadding
-  implicitHeight: col.implicitHeight + contentTopInset + contentBottomInset
-  Behavior on color { ColorAnimation { duration: 140 } }
+  radius: Theme.radius
+  color: hot ? Theme.surfaceHover : Theme.surface
+  border.width: Style.normalBorderWidth
+  border.color: isBuilding ? Theme.tintBorder(Commons.Color.accent, true)
+              : hasCursor ? Theme.hotBorder(Commons.Color.accent)
+              : hover.hovered ? Theme.hairlineHot : Theme.hairline
+  implicitHeight: col.implicitHeight + Theme.cardPadding * 2
+  Behavior on color { ColorAnimation { duration: Theme.durHover } }
+  Behavior on border.color { ColorAnimation { duration: Theme.durBase } }
 
   HoverHandler { id: hover; onHoveredChanged: root.hovered(hovered) }
   Component.onCompleted: if (svc && project.path) { svc.checkSoon(project); svc.editorStatusSoon(project) }
   onHasCursorChanged: if (hasCursor && svc && project.path) svc.checkSoon(project)
-  onExpandedChanged: if (expanded && svc && project.path) svc.checkSoon(project)
+
+  function openMenu() { if (svc && project.path) svc.checkSoon(project); actionsMenu.open() }
+  function toggleMenu() { if (actionsMenu.opened) actionsMenu.close(); else openMenu() }
+
+  // ⋮ menu: the card's actions in labelled groups (ProjectActionsMenu). Keys are the page's shortcuts.
+  readonly property var menuSections: {
+    var building = !!(svc && svc.building)
+    var cantBuild = building ? "Another build is running. Wait for it or cancel it first." : root.blocked ? root.blockedTip : ""
+    var lintBusy = !!(lintEntry && lintEntry.state === "loading")
+    return [
+      { title: "Build", column: 0, items: [
+        { id: "check", label: "Check build", glyph: Model.Glyph.hammer, key: "Shift+B", disabled: cantBuild !== "",
+          tip: cantBuild || "Compile for iPhone without signing or installing" },
+        { id: "ipa", label: "Build .ipa", glyph: Model.Glyph.package, disabled: cantBuild !== "",
+          tip: cantBuild || "Build and sign an installable .ipa file" },
+        { id: "tests", label: "Run tests", glyph: Model.Glyph.testTube, key: "T", disabled: isBuilding, tip: testsTip.replace(/ \(T\)$/, "") },
+        { id: "debug", label: "Debug in editor", glyph: Model.Glyph.bug, key: "D", hidden: debugSvc === null,
+          disabled: debugLive || debugBlocker !== "", busy: !!(debugEntry && debugEntry.state === "starting"),
+          tip: debugTip.replace(/ \(D\)$/, "") } ] },
+      { title: "Code", column: 0, items: [
+        { id: "format", label: "Format project…", glyph: Model.Glyph.format, key: "F", tip: "See what swift-format would change, then apply it" },
+        { id: "lint", label: "Lint project", glyph: Model.Glyph.lint, key: "L", busy: lintBusy, tip: lintTip.replace(" (L)", "") },
+        { id: "packages", label: "Packages…", glyph: Model.Glyph.packages, key: "P", tip: "Add, update or remove the Swift packages it depends on" },
+        { id: "editor", label: "Open in editor", glyph: Model.Glyph.code, key: "e", tip: "Open the project folder in your code editor" },
+        { id: "folder", label: "Open folder", glyph: Model.Glyph.folderOpen, key: "o", tip: "Show the project folder in the file manager" } ] },
+      { title: "Signing", column: 1, items: [
+        { id: "renew", label: "Re-sign & reinstall", glyph: Model.Glyph.sync, disabled: cantBuild !== "",
+          tip: cantBuild || "Free Apple IDs sign apps for 7 days. This renews it for another week." },
+        { id: "autorenew", label: "Auto-renew", glyph: Model.Glyph.timer, toggle: !!project.autoRenew,
+          tip: "Re-sign this app automatically before it expires" } ] },
+      { title: "Project", column: 1, items: [
+        { id: "icon", label: "Set icon…", glyph: Model.Glyph.image, tip: "Make the app icon from any image: a 1024×1024 PNG without transparency" },
+        { id: "presets", label: "Run presets…", glyph: Model.Glyph.tune, tip: "Edit the launch arguments, environment variables and language Run can use" },
+        { id: "settings", label: "Build settings…", glyph: Model.Glyph.wrench, tip: "Prebuild command, environment variables, open-file limit" },
+        { id: "checkSettings", label: "Check settings", glyph: Model.Glyph.shieldCheck,
+          disabled: isBuilding, busy: checkView.loading,
+          tip: isBuilding ? "The build is checking this project already" : "Check xtool.yml, Info.plist, icon and entitlements, and show the result" },
+        { id: "remove", label: "Remove from list", glyph: Model.Glyph.trash, danger: true,
+          tip: "Take it off this list. The folder and its files stay." } ] }
+    ]
+  }
+
+  function menuPicked(id) {
+    if (id === "check") root.checkBuild()
+    else if (id === "ipa") root.buildIpa()
+    else if (id === "tests") root.runTests()
+    else if (id === "debug") debugSvc.start(project)
+    else if (id === "format") root.formatProject()
+    else if (id === "lint") root.lintProject()
+    else if (id === "packages") root.managePackages()
+    else if (id === "editor") root.openEditor()
+    else if (id === "folder") root.openFolder()
+    else if (id === "renew") root.renew()
+    else if (id === "autorenew") root.toggleAutoRenew()
+    else if (id === "icon") root.setIcon()
+    else if (id === "presets") root.editPresets()
+    else if (id === "settings") root.openBuildSettings()
+    else if (id === "checkSettings") { if (svc) svc.check(project); root.checkOpen = true }
+    else if (id === "remove") root.removeFromList()
+  }
 
   function lastBuildPill() {
     if (!last) return null
@@ -158,27 +224,24 @@ BorderSurface {
   ColumnLayout {
     id: col
     anchors.fill: parent
-    anchors.topMargin: root.contentTopInset
-    anchors.bottomMargin: root.contentBottomInset
-    anchors.leftMargin: root.contentLeftInset
-    anchors.rightMargin: root.contentRightInset
-    spacing: Style.spacing.lg
+    anchors.margins: Theme.cardPadding
+    spacing: Theme.gapLg
 
     GridLayout {
       Layout.fillWidth: true
       columns: root.narrow ? 2 : 3
-      columnSpacing: Style.spacing.xxl
-      rowSpacing: Style.spacing.lg
+      columnSpacing: Theme.gapLg
+      rowSpacing: Theme.gapLg
 
       // App icon, or a monogram tile
       Rectangle {
-        Layout.preferredWidth: Style.space(48)
-        Layout.preferredHeight: Style.space(48)
+        Layout.preferredWidth: Theme.heroBadgeSize + Style.space(8)
+        Layout.preferredHeight: Layout.preferredWidth
         Layout.alignment: Qt.AlignTop
-        radius: Style.cornerRadius + Style.space(4)
-        color: Util.alpha(Commons.Color.accent, 0.14)
-        border.width: Style.normalBorderWidth
-        border.color: Util.alpha(Commons.Color.accent, 0.28)
+        radius: Theme.radius + Style.space(2)
+        color: Theme.tintFill(Commons.Color.accent, true)
+        border.width: iconImg.visible ? 0 : Style.normalBorderWidth
+        border.color: Theme.tintBorder(Commons.Color.accent)
         clip: true
         Image {
           id: iconImg
@@ -204,11 +267,14 @@ BorderSurface {
 
       ColumnLayout {
         Layout.fillWidth: true
-        spacing: Style.spacing.xs
+        Layout.preferredWidth: 0          // never widens the card: the texts elide instead
+        Layout.alignment: Qt.AlignTop
+        spacing: Theme.gapXs
 
+        // Name, then the last-build pill (or the watch state)
         RowLayout {
           Layout.fillWidth: true
-          spacing: Style.spacing.lg
+          spacing: Theme.gapMd
           AppText {
             text: root.project.name || ""
             size: "title"
@@ -216,15 +282,15 @@ BorderSurface {
             elide: Text.ElideRight
             Layout.fillWidth: true
             Layout.maximumWidth: implicitWidth + 1
-            // the watch state beside it elides first
-            Layout.minimumWidth: root.watchInfo !== null ? Math.min(implicitWidth + 1, Style.space(140)) : 0
+            Layout.minimumWidth: Math.min(implicitWidth + 1, Style.space(120))
           }
           StatusPill {
             readonly property var pill: root.isBuilding ? { level: "busy", text: "Building…" } : root.lastBuildPill()
             visible: pill !== null && (root.isBuilding || root.watchInfo === null)
             level: pill ? pill.level : "info"
             text: pill ? pill.text : ""
-            quiet: true
+            dot: !root.isBuilding
+            compact: true
           }
           // Watch mode: replaces the last-build pill while this project is watched; gives way (elides) first.
           WatchStateLabel {
@@ -238,45 +304,21 @@ BorderSurface {
           }
           Item { Layout.fillWidth: true }
         }
-        // Bundle ID, then the selected run preset (only when there is one). The preset gives way
-        // first: it elides before the bundle ID does.
+
+        // Bundle ID · folder · branch, one quiet line. The folder elides (in the middle) first.
         RowLayout {
           Layout.fillWidth: true
-          spacing: Style.spacing.md
+          spacing: Theme.gapSm
           AppText {
             Layout.fillWidth: true
             Layout.maximumWidth: implicitWidth + 1
+            Layout.minimumWidth: Math.min(implicitWidth + 1, Style.space(120))
             text: root.project.bundleId || "No bundle ID in xtool.yml"
             tone: root.project.bundleId ? "dim" : "warn"
             size: "small"
             elide: Text.ElideRight
           }
-          AppText {
-            visible: root.runPreset !== ""
-            text: "·"
-            tone: "faint"
-            size: "small"
-          }
-          AppText {
-            Layout.fillWidth: true
-            Layout.maximumWidth: implicitWidth + 1
-            Layout.minimumWidth: 0
-            Layout.horizontalStretchFactor: 100
-            visible: root.runPreset !== ""
-            text: "Runs with " + root.runPreset
-            tone: "faint"
-            size: "small"
-            elide: Text.ElideRight
-          }
-          Item { Layout.fillWidth: true }
-        }
-        RowLayout {
-          Layout.fillWidth: true
-          spacing: Style.spacing.lg
-          Icon { glyph: Model.Glyph.folder; size: Style.font.bodySmall; color: Theme.faint }
-          // The branch follows the path (the path only takes what it needs), so it sits in the same
-          // place whether or not the card shows a signing badge on the right. The path keeps up to 220 px
-          // before it elides (in the middle): the editor hint after it gives way first.
+          AppText { text: "·"; tone: "faint"; size: "small"; visible: !!root.project.displayPath }
           AppText {
             text: root.project.displayPath || ""
             tone: root.sameName ? "dim" : "faint"
@@ -284,118 +326,131 @@ BorderSurface {
             elide: Text.ElideMiddle
             Layout.fillWidth: true
             Layout.maximumWidth: implicitWidth + 1
-            Layout.minimumWidth: Math.min(implicitWidth + 1, Style.space(220))
+            Layout.minimumWidth: Math.min(implicitWidth + 1, Style.space(60))
+            Layout.horizontalStretchFactor: 100
           }
-          Icon { visible: !!root.project.branch; glyph: Model.Glyph.link; size: Style.font.bodySmall; color: Theme.faint; Layout.leftMargin: Style.spacing.md }
-          AppText { visible: !!root.project.branch; text: root.project.branch || ""; tone: "faint"; size: "small"; elide: Text.ElideRight; Layout.maximumWidth: Style.space(160) }
-          // Editor hint: only when completion isn't ready here yet (quiet; gives way first)
-          Icon {
-            visible: root.editorHint !== "" && !root.narrow
-            glyph: Model.Glyph.fileCode
-            size: Style.font.bodySmall
-            color: Theme.faint
-            Layout.leftMargin: Style.spacing.md
-          }
+          AppText { text: "·"; tone: "faint"; size: "small"; visible: !!root.project.branch }
+          Icon { visible: !!root.project.branch; glyph: Model.Glyph.link; size: Style.font.caption; color: Theme.faint }
           AppText {
-            visible: root.editorHint !== "" && !root.narrow
-            text: root.editorHint
+            visible: !!root.project.branch
+            text: root.project.branch || ""
             tone: "faint"; size: "small"; elide: Text.ElideRight
             Layout.fillWidth: true
-            Layout.maximumWidth: Math.min(implicitWidth + 1, Style.space(260))
-            Layout.minimumWidth: 0
+            Layout.maximumWidth: Math.min(implicitWidth + 1, Style.space(160))
+            Layout.minimumWidth: Math.min(implicitWidth + 1, Style.space(40))
+            Layout.horizontalStretchFactor: 50
           }
           Item { Layout.fillWidth: true }
         }
-        // Narrow cards: the editor hint gets its own line, so it doesn't squeeze the path
-        RowLayout {
+
+        // Chips: signing, hot reload, settings warnings, run preset; the editor hint quietly at the end.
+        Flow {
           Layout.fillWidth: true
-          visible: root.editorHint !== "" && root.narrow
-          spacing: Style.spacing.lg
-          Icon { glyph: Model.Glyph.fileCode; size: Style.font.bodySmall; color: Theme.faint }
-          AppText { Layout.fillWidth: true; text: root.editorHint; tone: "faint"; size: "small"; elide: Text.ElideRight }
+          Layout.topMargin: Theme.gapXs
+          spacing: Theme.gapSm
+          // Not from the chips' own `visible` (that is false while this Flow is hidden: a binding loop).
+          visible: (root.signingPill() !== null && !root.isBuilding) || root.hrSvc !== null || checkView.pillText !== ""
+                   || root.runPreset !== "" || root.editorHint !== ""
+
+          StatusPill {
+            id: signingChip
+            readonly property var pill: root.signingPill()
+            visible: pill !== null && !root.isBuilding
+            level: pill ? pill.level : "info"
+            text: pill ? pill.text : ""
+            dot: true
+          }
+          ProjectChip {
+            id: hrChip
+            visible: root.hrSvc !== null
+            glyph: Model.Glyph.hotReload
+            text: "Hot reload"
+            on: root.hrOn
+            busy: root.hrSwitching
+            tooltip: root.hrTip
+            onClicked: root.hrSvc.toggle(root.project)
+          }
+          ProjectChip {
+            id: checkChip
+            visible: checkView.pillText !== ""
+            glyph: checkView.failed ? Model.Glyph.error : Model.Glyph.warn
+            text: checkView.pillText
+            level: checkView.pillLevel
+            chevron: root.checkOpen ? "up" : "down"
+            tooltip: checkView.pillTip
+            onClicked: root.checkOpen = !root.checkOpen
+          }
+          ProjectChip {
+            id: presetChip
+            visible: root.runPreset !== ""
+            glyph: Model.Glyph.tune
+            text: root.runPreset
+            tooltip: "Run uses the preset “" + root.runPreset + "”. Click to pick another."
+            onClicked: runSplit.openMenu()
+          }
+          Row {
+            id: hintRow
+            visible: root.editorHint !== ""
+            height: signingChip.implicitHeight
+            spacing: Theme.iconGap
+            Item { width: Theme.gapXs; height: 1 }
+            Icon { anchors.verticalCenter: parent.verticalCenter; glyph: Model.Glyph.fileCode; size: Style.font.bodySmall; color: Theme.faint }
+            AppText {
+              anchors.verticalCenter: parent.verticalCenter
+              width: Math.min(implicitWidth, Math.max(Style.space(80), col.width - Style.space(140)))
+              text: root.editorHint
+              tone: "faint"; size: "small"; elide: Text.ElideRight
+            }
+          }
         }
       }
 
-      // Right cluster: signing badge, More, Run. One height (Run's) and one vertical centre.
+      // Right: ⋮ and Run, centred on the header (on narrow cards, their own row at the right).
       RowLayout {
         Layout.columnSpan: root.narrow ? 2 : 1
-        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-        spacing: Style.spacing.xl
-      StatusPill {
-        Layout.preferredHeight: runSplit.implicitHeight
-        readonly property var pill: root.signingPill()
-        visible: pill !== null && !root.isBuilding
-        level: pill ? pill.level : "info"
-        text: pill ? pill.text : ""
-        glyph: Model.Glyph.signature
-        Layout.alignment: Qt.AlignVCenter
-      }
+        Layout.alignment: Qt.AlignRight | (root.narrow ? Qt.AlignVCenter : Qt.AlignTop)
+        spacing: Theme.buttonGap
 
-      // Hot reload: the project's switch, label and all one click target
-      RowLayout {
-        id: hrSwitch
-        Layout.alignment: Qt.AlignVCenter
-        Layout.preferredHeight: runSplit.implicitHeight
-        visible: root.hrSvc !== null
-        spacing: Style.spacing.sm
-        HoverHandler { id: hrHover; cursorShape: Qt.PointingHandCursor }
-        TapHandler { enabled: !root.hrSwitching; onTapped: root.hrSvc.toggle(root.project) }
-        PanelToolTip { visible: hrHover.hovered && !Host.covers(hrSwitch, Host.top); text: root.hrTip }
-        Icon {
+        IconButton {
+          id: moreButton
           Layout.alignment: Qt.AlignVCenter
-          glyph: Model.Glyph.hotReload
-          size: Style.font.bodySmall
-          color: root.hrOn ? Theme.accent : Theme.faint
+          glyph: Model.Glyph.dots
+          checked: actionsMenu.opened
+          tooltip: actionsMenu.opened ? "" : "More actions: build, code, signing and project (m)"
+          onClicked: root.toggleMenu()
+          ProjectActionsMenu {
+            id: actionsMenu
+            sections: root.menuSections
+            x: moreButton.width - width
+            y: moreButton.height + Theme.gapXs
+            onPicked: function(id) { root.menuPicked(id) }
+          }
         }
-        AppText {
-          Layout.alignment: Qt.AlignVCenter
-          // A mid-width card keeps the room for the name: glyph and switch only (the tooltip names it).
-          visible: root.narrow || root.width >= Style.space(900)
-          text: "Hot reload"
-          size: "small"
-          tone: root.hrOn ? "primary" : "dim"
-        }
-        ToggleSwitch {
-          Layout.alignment: Qt.AlignVCenter
-          interactive: false
-          checked: root.hrOn
-          busy: root.hrSwitching
-          hasCursor: hrHover.hovered
-        }
-      }
 
-      IconButton {
-        Layout.alignment: Qt.AlignVCenter
-        Layout.preferredHeight: runSplit.implicitHeight
-        Layout.preferredWidth: runSplit.implicitHeight
-        glyph: root.expanded ? Model.Glyph.chevronUp : Model.Glyph.dots
-        tooltip: root.expanded ? "Fewer actions" : "More actions"
-        onClicked: root.expanded = !root.expanded
-      }
-
-      RunSplitButton {
-        id: runSplit
-        Layout.alignment: Qt.AlignVCenter
-        visible: !root.isBuilding
-        project: root.project
-        svc: root.svc
-        watchSvc: root.watchSvc
-        watchBlocker: root.blocked ? "allow it in Build settings" : ""
-        disabled: root.otherBuilding || root.blocked
-        tooltip: root.blocked ? root.blockedTip
-                 : root.otherBuilding ? "Another build is running. Wait for it or cancel it first."
-                 : (root.svc && !root.svc.canRun ? "Connect your iPhone first"
-                 : "Build, install and open on your iPhone" + (root.runPreset ? " with “" + root.runPreset + "”" : "") + " (Enter)")
-        onRun: root.run()
-        onEditRequested: root.editPresets()
-      }
-      ActionButton {
-        Layout.alignment: Qt.AlignVCenter
-        visible: root.isBuilding
-        text: "View build"
-        glyph: Model.Glyph.chevronRight
-        onClicked: root.showBuild()
-      }
+        RunSplitButton {
+          id: runSplit
+          Layout.alignment: Qt.AlignVCenter
+          visible: !root.isBuilding
+          primary: root.hasCursor
+          project: root.project
+          svc: root.svc
+          watchSvc: root.watchSvc
+          watchBlocker: root.blocked ? "allow it in Build settings" : ""
+          disabled: root.otherBuilding || root.blocked
+          tooltip: root.blocked ? root.blockedTip
+                   : root.otherBuilding ? "Another build is running. Wait for it or cancel it first."
+                   : (root.svc && !root.svc.canRun ? "Connect your iPhone first"
+                   : "Build, install and open on your iPhone" + (root.runPreset ? " with “" + root.runPreset + "”" : "") + " (Enter)")
+          onRun: root.run()
+          onEditRequested: root.editPresets()
+        }
+        ActionButton {
+          Layout.alignment: Qt.AlignVCenter
+          visible: root.isBuilding
+          text: "View build"
+          glyph: Model.Glyph.chevronRight
+          onClicked: root.showBuild()
+        }
       }
     }
 
@@ -409,7 +464,7 @@ BorderSurface {
       trailing: root.svc && root.svc.build.eta ? "about " + Model.formatDuration(root.svc.build.eta) + " left" : ""
     }
 
-    // Debug in editor: state while a bridge runs (also when collapsed)
+    // Debug in editor: state while a bridge runs
     EditorDebugBar {
       Layout.fillWidth: true
       app: root.debugSvc ? root.debugSvc.app : null
@@ -419,7 +474,7 @@ BorderSurface {
       onRetry: root.debugSvc.start(root.project)
     }
 
-    // Hot reload: the session while the switch is on (also when collapsed)
+    // Hot reload: the session while it's on
     HotReloadBar {
       Layout.fillWidth: true
       app: root.hrSvc ? root.hrSvc.app : null
@@ -444,41 +499,14 @@ BorderSurface {
       wrapMode: Text.Wrap
     }
 
+    // Settings check: the issues, while the warnings pill (or Project › Check settings) has it open
     ProjectCheckView {
+      id: checkView
       Layout.fillWidth: true
       project: root.project
       svc: root.svc
-      showClean: root.expanded
-    }
-
-    // More actions, expanded in place
-    Rectangle { Layout.fillWidth: true; visible: root.expanded; height: Style.normalBorderWidth; color: Theme.hairline }
-    Flow {
-      Layout.fillWidth: true
-      visible: root.expanded
-      spacing: Style.spacing.md
-      ActionButton { text: "Check build"; glyph: Model.Glyph.hammer; kind: "ghost"; compact: true; enabled: !root.svc.building && !root.blocked; tooltip: "Compile for iPhone without signing or installing (Shift+B)"; onClicked: root.checkBuild() }
-      ActionButton { text: "Run tests"; glyph: Model.Glyph.testTube; kind: "ghost"; compact: true; disabled: root.isBuilding; tooltip: root.testsTip; onClicked: root.runTests() }
-      ActionButton { text: "Format project…"; glyph: Model.Glyph.format; kind: "ghost"; compact: true; tooltip: "See what swift-format would change, then apply it (F)"; onClicked: root.formatProject() }
-      ActionButton { text: "Lint project"; glyph: Model.Glyph.lint; kind: "ghost"; compact: true; busy: !!(root.lintEntry && root.lintEntry.state === "loading"); tooltip: root.lintTip; onClicked: root.lintProject() }
-      ActionButton { text: "Packages…"; glyph: Model.Glyph.packages; kind: "ghost"; compact: true; tooltip: "Add, update or remove the Swift packages it depends on (P)"; onClicked: root.managePackages() }
-      ActionButton { text: "Set icon…"; glyph: Model.Glyph.image; kind: "ghost"; compact: true; tooltip: "Make the app icon from any image: a 1024×1024 PNG without transparency"; onClicked: root.setIcon() }
-      ActionButton { text: "Build .ipa"; glyph: Model.Glyph.package; kind: "ghost"; compact: true; enabled: !root.svc.building && !root.blocked; tooltip: "Build and sign an installable .ipa file"; onClicked: root.buildIpa() }
-      ActionButton { text: "Re-sign & reinstall"; glyph: Model.Glyph.sync; kind: "ghost"; compact: true; enabled: !root.svc.building && !root.blocked; tooltip: "Free Apple IDs sign apps for 7 days. This renews it for another week."; onClicked: root.renew() }
-      ActionButton { text: root.project.autoRenew ? "Auto-renew: on" : "Auto-renew: off"; glyph: Model.Glyph.timer; kind: "ghost"; compact: true; tooltip: "Re-sign this app automatically before it expires"; onClicked: root.toggleAutoRenew() }
-      ActionButton { text: "Run presets"; glyph: Model.Glyph.tune; kind: "ghost"; compact: true; tooltip: "Edit the launch arguments, environment variables and language Run can use"; onClicked: root.editPresets() }
-      ActionButton { text: "Build settings"; glyph: Model.Glyph.wrench; kind: "ghost"; compact: true; tooltip: "Prebuild command, environment variables, open-file limit"; onClicked: root.openBuildSettings() }
-      ActionButton { text: "Open in editor"; glyph: Model.Glyph.code; kind: "ghost"; compact: true; onClicked: root.openEditor() }
-      ActionButton {
-        text: "Debug in editor"; glyph: Model.Glyph.bug; kind: "ghost"; compact: true
-        visible: root.debugSvc !== null
-        disabled: root.debugLive || root.debugBlocker !== ""
-        busy: !!(root.debugEntry && root.debugEntry.state === "starting")
-        tooltip: root.debugTip
-        onClicked: root.debugSvc.start(root.project)
-      }
-      ActionButton { text: "Open folder"; glyph: Model.Glyph.folderOpen; kind: "ghost"; compact: true; onClicked: root.openFolder() }
-      ActionButton { text: "Remove from list"; glyph: Model.Glyph.trash; kind: "ghost"; compact: true; onClicked: root.removeFromList() }
+      open: root.checkOpen
+      onCloseRequested: root.checkOpen = false
     }
   }
 }

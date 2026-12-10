@@ -63,12 +63,12 @@ ColumnLayout {
   }
 
   visible: entry !== null
-  spacing: Style.spacing.xs
+  spacing: Theme.gapXs
 
   SectionHeader {
     Layout.fillWidth: true
-    Layout.topMargin: Style.spacing.lg
-    Layout.bottomMargin: Style.spacing.xs
+    Layout.topMargin: Theme.gapMd
+    Layout.bottomMargin: Theme.gapXs
     text: "Style"
     detail: root.countText()
     trailing: [
@@ -115,7 +115,8 @@ ColumnLayout {
     }
   }
 
-  // One status line (loading, error, clean, hidden, notes) on the rows' glyph column and text edge.
+  // One status line (loading, error, clean, hidden, notes) on the rows' glyph column and text edge. The section
+  // sits on the content edges and its rows bleed past them (`bleed: true`), so header, glyphs and lines share one x.
   component StatusLine: RowLayout {
     id: line
     property string glyph: ""
@@ -126,23 +127,22 @@ ColumnLayout {
     property var detailParts: []          // instead of detail: items that wrap whole (MetaFlow)
     property string titleTone: "dim"
     Layout.fillWidth: true
-    Layout.leftMargin: Style.spacing.rowPaddingX
-    Layout.rightMargin: Style.spacing.md
-    Layout.topMargin: Style.spacing.sm
-    Layout.bottomMargin: Style.spacing.sm
-    spacing: Style.spacing.xl
+    Layout.topMargin: Theme.gapXs
+    Layout.bottomMargin: Theme.gapXs
+    spacing: Theme.gapLg
     FontMetrics { id: lineMetrics; font: lineTitle.font }
     Item {
       Layout.alignment: Qt.AlignTop
-      Layout.preferredWidth: Style.font.iconLarge * 1.4
+      Layout.preferredWidth: Theme.badgeSize
       Layout.preferredHeight: lineMetrics.height
-      Spinner { anchors.centerIn: parent; visible: line.spinning; running: visible; size: Style.font.icon }
-      Icon { anchors.centerIn: parent; visible: !line.spinning; glyph: line.glyph; color: line.glyphColor; size: Style.font.icon }
+      Spinner { anchors.verticalCenter: parent.verticalCenter; visible: line.spinning; running: visible; size: Style.font.icon }
+      TextMetrics { id: lineIconInk; font: lineIcon.font; text: lineIcon.glyph }
+      Icon { id: lineIcon; x: -Math.round(lineIconInk.tightBoundingRect.x); horizontalAlignment: Text.AlignLeft; anchors.verticalCenter: parent.verticalCenter; visible: !line.spinning; glyph: line.glyph; color: line.glyphColor; size: Style.font.icon }
     }
     ColumnLayout {
       Layout.fillWidth: true
       Layout.alignment: Qt.AlignTop
-      spacing: Style.spacing.xxs
+      spacing: Theme.gapXxs
       AppText { id: lineTitle; Layout.fillWidth: true; text: line.title; tone: line.titleTone; wrapMode: Text.Wrap }
       AppText { Layout.fillWidth: true; visible: line.detail !== ""; text: line.detail; size: "small"; tone: "faint"; wrapMode: Text.Wrap }
       MetaFlow { Layout.fillWidth: true; visible: line.detailParts.length > 0; parts: line.detailParts }
@@ -152,8 +152,7 @@ ColumnLayout {
   // tools, config, when (the clean state says it in its own line)
   MetaFlow {
     Layout.fillWidth: true
-    Layout.leftMargin: Style.spacing.rowPaddingX + Style.font.iconLarge * 1.4 + Style.spacing.xl
-    Layout.rightMargin: Style.spacing.md
+    Layout.leftMargin: Theme.badgeSize + Theme.gapLg
     visible: !!root.result && !root.failed && root.total > 0
     parts: root.toolsParts()
   }
@@ -161,13 +160,13 @@ ColumnLayout {
   // how many of them formatting fixes, with the way to do it
   RowLayout {
     Layout.fillWidth: true
-    Layout.leftMargin: Style.spacing.rowPaddingX
     visible: root.shown && !root.failed && root.fixable > 0
-    spacing: Style.spacing.xl
+    spacing: Theme.gapLg
     Item {
-      Layout.preferredWidth: Style.font.iconLarge * 1.4
+      Layout.preferredWidth: Theme.badgeSize
       Layout.preferredHeight: fixText.implicitHeight
-      Icon { anchors.centerIn: parent; glyph: Model.Glyph.format; color: Commons.Color.accent; size: Style.font.icon }
+      TextMetrics { id: fixIconInk; font: fixIcon.font; text: fixIcon.glyph }
+      Icon { id: fixIcon; x: -Math.round(fixIconInk.tightBoundingRect.x); horizontalAlignment: Text.AlignLeft; anchors.verticalCenter: parent.verticalCenter; glyph: Model.Glyph.format; color: Commons.Color.accent; size: Style.font.icon }
     }
     AppText {
       id: fixText
@@ -217,9 +216,12 @@ ColumnLayout {
   Repeater {
     model: root.shown && !root.failed ? root.items : []
     delegate: BuildDiagnosticRow {
+      radius: Theme.radiusSmall
+      fill: Theme.hoverWash
       required property var modelData
       required property int index
       Layout.fillWidth: true
+      bleed: true                  // glyph and open-in-editor mark on the section's edges, the wash past them
       diag: modelData
       projectPath: root.path
       showCategory: false          // the section header says "Style"
@@ -234,8 +236,7 @@ ColumnLayout {
 
   AppText {
     Layout.fillWidth: true
-    Layout.leftMargin: Style.spacing.rowPaddingX + Style.font.iconLarge * 1.4 + Style.spacing.xl
-    Layout.rightMargin: Style.spacing.md
+    Layout.leftMargin: Theme.badgeSize + Theme.gapLg
     visible: root.shown && !root.failed && !!root.result && (root.result.truncated === true || root.result.timed_out === true)
     text: root.result && root.result.timed_out ? "The check stopped after its time limit; these are the files it got to."
           : "Showing " + root.items.length + " of " + root.total + ". Fix these and check again to see the rest."

@@ -47,6 +47,7 @@ def hypr(tmp_path, monkeypatch):
     fake.chmod(0o755)
     monkeypatch.setenv("PATH", f"{bin_dir}:/usr/bin:/bin")
     monkeypatch.setenv("FAKE_HYPR", str(h))
+    monkeypatch.setenv("HYPRLAND_INSTANCE_SIGNATURE", "test")   # a running Hyprland (the fake answers for it)
     monkeypatch.setattr(ac, "BINDINGS", h / "bindings.lua")
     monkeypatch.setattr(ac, "HYPRLAND", h / "hyprland.lua")
     monkeypatch.setattr(ac, "BACKUPS", tmp_path / "backups")

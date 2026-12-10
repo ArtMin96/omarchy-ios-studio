@@ -11,12 +11,14 @@ import subprocess
 import time
 from pathlib import Path
 
-from iosstudio.core import appdirs, output, subproc
+from iosstudio.core import appdirs, desktop, output, subproc
 from iosstudio.core.output import HelperError, fix
 from iosstudio.features import agent_instructions, build_settings, run_presets
 from iosstudio.features.projects import model, store
 
-TUI_EDITORS = {"nvim", "vim", "vi", "nano", "micro", "hx", "helix", "emacs"}
+# Editors that run in a terminal (Omarchy 4.6 adds fresh); LINE_PLUS take +LINE before the file.
+TUI_EDITORS = {"nvim", "vim", "vi", "nano", "micro", "hx", "helix", "emacs", "fresh"}
+LINE_PLUS = TUI_EDITORS - {"fresh"}
 
 
 # ================================================================ projects: list and info
@@ -255,23 +257,33 @@ def _write_xtool_yml(p: Path, flags: dict) -> None:
 
 # ================================================================ projects: editor, file manager, folder picker
 
-def _editor_cmd() -> list[str]:
-    """The user's editor: settings editorCommand/editor, else Omarchy's default editor, else the first found."""
+def omarchy_editor() -> str | None:
+    """Omarchy's default editor when it's installed, found the way omarchy-launch-editor finds it: the name in
+    ~/.local/state/omarchy/defaults/editor (sublime_text means subl). Without that file, Omarchy 4.6+ uses Plain;
+    earlier versions don't ship Plain, so there it's None and the caller falls back."""
+    try:
+        words = (appdirs.HOME / ".local/state/omarchy/defaults/editor").read_text().split()
+    except OSError:
+        words = ["plain"]
+    name = words[0] if words else ""
+    name = "subl" if name == "sublime_text" else name
+    return name if subproc.which(name) else None
+
+
+def _editor_cmd() -> tuple[list[str], str]:
+    """(the editor command, where it came from): "settings" (editorCommand/editor), "omarchy" (Omarchy's default
+    editor) or "fallback" (the first editor found)."""
     st = appdirs.settings()
     s = st.get("editorCommand") or st.get("editor")
     if s and s not in ("auto", True):
-        return shlex.split(str(s))
-    default_file = appdirs.HOME / ".local/state/omarchy/defaults/editor"
-    try:
-        ed = default_file.read_text().strip().split()[0]
-        if ed and subproc.which(ed):
-            return [ed]
-    except (OSError, IndexError):
-        pass
+        return shlex.split(str(s)), "settings"
+    ed = omarchy_editor()
+    if ed:
+        return [ed], "omarchy"
     for cand in ("zeditor", "zed", "code", "cursor", "codium", "nvim"):
         if subproc.which(cand):
-            return [cand]
-    return ["nvim"]
+            return [cand], "fallback"
+    return ["nvim"], "fallback"
 
 
 def _spawn_detached(argv: list[str], cwd: str | None = None) -> None:
@@ -283,61 +295,60 @@ def _spawn_detached(argv: list[str], cwd: str | None = None) -> None:
                           detail=str(exc))
 
 
+def editor_argv(ed: list[str], source: str, project: str, target_file: str | None, line: str, col: str) -> tuple[list[str], bool]:
+    """(argv, wrap in uwsm-app) to open the project, or a file in it at line:col. Editors that take a line are
+    started here (the way Omarchy starts them: Plain with `--` as an app, terminal editors in a terminal); any other
+    Omarchy editor is handed to omarchy-launch-editor, which knows it but takes no line (it puts `--` before
+    every argument)."""
+    exe = Path(ed[0]).name
+    target = target_file or project
+    pos = (f":{line}" if line else "") + (f":{col}" if line and col else "")
+    if exe in ("zeditor", "zed"):
+        return ed + [project] + ([target_file + pos] if target_file else []), True
+    if exe in ("code", "cursor", "codium", "code-oss"):
+        return ed + [project] + (["-g", target_file + pos] if target_file else []), True
+    if exe == "plain":   # plain [+LINE] [--] [FILE | FOLDER]; no column
+        return ed + ([f"+{line}"] if line and target_file else []) + ["--", target], True
+    if exe in TUI_EDITORS:
+        plus = [f"+{line}"] if line and target_file and exe in LINE_PLUS else []
+        launcher = subproc.which("omarchy-launch-tui")
+        return [launcher or "xdg-terminal-exec", *ed, *plus, target], False
+    launch_editor = subproc.which("omarchy-launch-editor")
+    if source == "omarchy" and launch_editor:
+        return [launch_editor, target], False
+    return ed + [target], True
+
+
 def cmd_open(flags: dict) -> int:
     p = model.require_path(flags)
     file = flags.get("file") if isinstance(flags.get("file"), str) else None
     line = str(flags.get("line") or "") if flags.get("line") not in (None, True) else ""
     col = str(flags.get("col") or "") if flags.get("col") not in (None, True) else ""
-    ed = _editor_cmd()
-    exe = Path(ed[0]).name
-    target_file = None
-    if file:
-        target_file = file if os.path.isabs(file) else str(p / file)
-    if exe in ("zeditor", "zed"):
-        argv = ed + [str(p)]
-        if target_file:
-            argv.append(target_file + (f":{line}" if line else "") + (f":{col}" if line and col else ""))
-    elif exe in ("code", "cursor", "codium", "code-oss"):
-        argv = ed + [str(p)]
-        if target_file:
-            argv += ["-g", target_file + (f":{line}" if line else "") + (f":{col}" if line and col else "")]
-    elif exe in TUI_EDITORS:
-        inner = ed + ([f"+{line}"] if line and target_file else []) + [target_file or str(p)]
-        launcher = subproc.which("omarchy-launch-tui")
-        argv = [launcher, *inner] if launcher else ["xdg-terminal-exec", *inner]
-    else:
-        argv = ed + [target_file or str(p)]
-    gui = exe not in TUI_EDITORS and subproc.which("uwsm-app")
-    _spawn_detached(["setsid", "uwsm-app", "--", *argv] if gui else argv, cwd=str(p))
-    return output.ok({"editor": exe, "argv": argv})
+    ed, source = _editor_cmd()
+    target_file = (file if os.path.isabs(file) else str(p / file)) if file else None
+    argv, gui = editor_argv(ed, source, str(p), target_file, line, col)
+    uwsm = subproc.which("uwsm-app") if gui else None
+    _spawn_detached(["setsid", uwsm, "--", *argv] if uwsm else argv, cwd=str(p))
+    return output.ok({"editor": Path(ed[0]).name, "argv": argv})
 
 
 def cmd_reveal(flags: dict) -> int:
+    """Show the project folder (or --file, selected) in the file manager."""
     p = model.require_path(flags)
-    opener = subproc.which("nautilus") or subproc.which("xdg-open")
-    if not opener:
-        raise HelperError("no-file-manager", "No file manager is installed.")
-    _spawn_detached([opener, str(p)])
-    return output.ok({"path": str(p)})
+    file = flags.get("file") if isinstance(flags.get("file"), str) else None
+    target = Path(file if os.path.isabs(file) else p / file) if file else p
+    if not target.exists():
+        raise HelperError("not-found", f"{target.name} isn't there any more.", detail=str(target))
+    return output.ok({"path": str(target), **desktop.show_in_folder(target)})
 
 
 def cmd_pick_folder(flags: dict) -> int:
-    """Native folder chooser (zenity/kdialog). Returns {"path": str|None} (None = cancelled)."""
+    """The desktop's folder chooser (portal, zenity, kdialog). {"path": str|None} (None = cancelled)."""
     roots = model.roots()
     start = os.path.expanduser(str(flags.get("start") or (roots[0] if roots else appdirs.HOME)))
     title = str(flags.get("title") or "Choose a folder")
-    if subproc.which("zenity"):
-        argv = ["zenity", "--file-selection", "--directory", f"--title={title}", f"--filename={start.rstrip('/')}/"]
-    elif subproc.which("kdialog"):
-        argv = ["kdialog", "--getexistingdirectory", start, "--title", title]
-    else:
-        raise HelperError("no-picker", "No folder chooser is installed. Type the folder path instead.")
-    try:
-        r = subprocess.run(argv, capture_output=True, text=True, timeout=600, stdin=subprocess.DEVNULL)
-    except subprocess.TimeoutExpired:
-        return output.ok({"path": None})
-    path = r.stdout.strip() if r.returncode == 0 else ""
-    return output.ok({"path": path or None,
+    path, _ = desktop.choose(title, start, directory=True, missing_fix=desktop.type_path_fix())
+    return output.ok({"path": path,
                       "isProject": bool(path) and model.is_project(Path(path)),
                       "isPackage": bool(path) and (Path(path) / "Package.swift").is_file()})
 

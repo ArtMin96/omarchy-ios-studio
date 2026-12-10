@@ -127,7 +127,7 @@ Sheet {
   ColumnLayout {
     Layout.fillWidth: true
     visible: root.view === "form"
-    spacing: Style.spacing.lg
+    spacing: Theme.gapLg
 
     ErrorState {
       Layout.fillWidth: true
@@ -142,9 +142,9 @@ Sheet {
     ColumnLayout {
       Layout.fillWidth: true
       visible: root.mode === "password"
-      spacing: Style.spacing.sm
+      spacing: Theme.gapXs
       AppText { text: "Apple ID"; size: "small"; tone: "dim" }
-      TextField {
+      AppTextField {
         id: emailField
         Layout.fillWidth: true
         placeholderText: "name@example.com"
@@ -152,14 +152,26 @@ Sheet {
         onAccepted: pwField.forceActiveFocus()
         KeyNavigation.tab: pwField
       }
-      AppText { Layout.topMargin: Style.spacing.sm; text: "Password"; size: "small"; tone: "dim" }
-      TextField {
+      AppText { Layout.topMargin: Theme.gapMd; text: "Password"; size: "small"; tone: "dim" }
+      AppTextField {
         id: pwField
         Layout.fillWidth: true
         password: true
+        revealed: revealBtn.checked
+        trailingInset: revealBtn.width
         placeholderText: "Apple ID password"
         onAccepted: root.submit()
         KeyNavigation.tab: emailField
+        IconButton {
+          id: revealBtn
+          anchors.right: parent.right
+          anchors.rightMargin: Theme.gapXxs
+          anchors.verticalCenter: parent.verticalCenter
+          compact: true
+          glyph: checked ? Model.Glyph.eyeOff : Model.Glyph.eye
+          tooltip: checked ? "Hide password" : "Show password"
+          onClicked: checked = !checked
+        }
       }
     }
 
@@ -167,14 +179,14 @@ Sheet {
     ColumnLayout {
       Layout.fillWidth: true
       visible: root.mode === "key"
-      spacing: Style.spacing.sm
-      AppText { Layout.fillWidth: true; text: "Create a key in App Store Connect › Users and Access › Integrations, then download the .p8 file."; size: "small"; tone: "dim"; wrapMode: Text.Wrap }
-      AppText { Layout.topMargin: Style.spacing.sm; text: "Key ID"; size: "small"; tone: "dim" }
-      TextField { id: keyIdField; Layout.fillWidth: true; placeholderText: "2X9R4HXF34"; onAccepted: issuerField.forceActiveFocus() }
-      AppText { text: "Issuer ID"; size: "small"; tone: "dim" }
-      TextField { id: issuerField; Layout.fillWidth: true; placeholderText: "57246542-96fe-1a63-e053-0824d011072a"; onAccepted: keyPathField.forceActiveFocus() }
-      AppText { text: "Key file"; size: "small"; tone: "dim" }
-      TextField { id: keyPathField; Layout.fillWidth: true; placeholderText: "~/Downloads/AuthKey_2X9R4HXF34.p8"; onAccepted: root.submit() }
+      spacing: Theme.gapXs
+      AppText { Layout.fillWidth: true; text: "Create a key in App Store Connect › Users and Access › Integrations, then download the .p8 file."; size: "small"; tone: "dim"; wrapMode: Text.Wrap; lineHeight: 1.15 }
+      AppText { Layout.topMargin: Theme.gapMd; text: "Key ID"; size: "small"; tone: "dim" }
+      AppTextField { id: keyIdField; Layout.fillWidth: true; placeholderText: "2X9R4HXF34"; onAccepted: issuerField.forceActiveFocus() }
+      AppText { Layout.topMargin: Theme.gapMd; text: "Issuer ID"; size: "small"; tone: "dim" }
+      AppTextField { id: issuerField; Layout.fillWidth: true; placeholderText: "57246542-96fe-1a63-e053-0824d011072a"; onAccepted: keyPathField.forceActiveFocus() }
+      AppText { Layout.topMargin: Theme.gapMd; text: "Key file"; size: "small"; tone: "dim" }
+      AppTextField { id: keyPathField; Layout.fillWidth: true; placeholderText: "~/Downloads/AuthKey_2X9R4HXF34.p8"; onAccepted: root.submit() }
     }
 
     AppText { id: localError; Layout.fillWidth: true; visible: text !== ""; tone: "error"; size: "small"; wrapMode: Text.Wrap }
@@ -182,22 +194,30 @@ Sheet {
     // reassurance, kept short
     RowLayout {
       Layout.fillWidth: true
-      Layout.topMargin: Style.spacing.xs
       visible: root.mode === "password"
-      spacing: Style.spacing.md
-      Icon { glyph: Model.Glyph.shieldCheck; color: Theme.faint; size: Style.font.bodySmall; Layout.alignment: Qt.AlignTop }
+      spacing: Theme.gapMd
+      // the glyph sits on the note's first line
+      Item {
+        Layout.alignment: Qt.AlignTop
+        implicitWidth: Style.font.icon
+        implicitHeight: noteText.lineCount > 0 ? noteText.contentHeight / noteText.lineCount : noteText.implicitHeight
+        Icon { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; glyph: Model.Glyph.shieldCheck; color: Theme.faint; size: Style.font.bodySmall }
+      }
       AppText {
+        id: noteText
         Layout.fillWidth: true
         text: "Apple will send a 6-digit code to your other devices. Apps you install stay signed for 7 days on a free account, and iOS Studio can renew them."
         size: "small"; tone: "faint"; wrapMode: Text.Wrap; lineHeight: 1.15
       }
     }
 
+    // the other way in, quiet: most people never need it
     AppText {
-      Layout.fillWidth: true
       text: root.mode === "password" ? "Have a paid team? Use an API key instead" : "Use my Apple ID and password instead"
-      size: "small"; tone: "accent"
-      MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { root.mode = root.mode === "password" ? "key" : "password"; localError.text = "" } }
+      size: "small"; tone: "inherit"
+      color: modeLink.containsMouse ? Commons.Color.foreground : Commons.Color.accent
+      font.underline: modeLink.containsMouse
+      MouseArea { id: modeLink; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { root.mode = root.mode === "password" ? "key" : "password"; localError.text = "" } }
     }
   }
 
@@ -205,19 +225,19 @@ Sheet {
   ColumnLayout {
     Layout.fillWidth: true
     visible: root.view === "working"
-    spacing: Style.spacing.lg
-    Item { implicitHeight: Style.spacing.lg }
+    spacing: Theme.gapMd
+    Item { implicitHeight: Theme.gapLg }
     Spinner { Layout.alignment: Qt.AlignHCenter; size: Style.font.displayLarge; running: root.view === "working"; color: Commons.Color.accent }
     AppText { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: (root.flow.step || "Signing in") + "…"; size: "subtitle" }
     AppText { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: "This usually takes 5 to 15 seconds."; size: "small"; tone: "faint" }
-    Item { implicitHeight: Style.spacing.lg }
+    Item { implicitHeight: Theme.gapLg }
   }
 
   // ================================================================ 2FA code
   ColumnLayout {
     Layout.fillWidth: true
     visible: root.view === "code"
-    spacing: Style.spacing.xl
+    spacing: Theme.gapXl
 
     AppText {
       Layout.fillWidth: true
@@ -230,7 +250,7 @@ Sheet {
     Item {
       Layout.fillWidth: true
       implicitHeight: boxes.implicitHeight
-      TextField {
+      AppTextField {
         id: codeField
         anchors.fill: boxes
         opacity: 0
@@ -245,7 +265,7 @@ Sheet {
       Row {
         id: boxes
         anchors.horizontalCenter: parent.horizontalCenter
-        spacing: Style.spacing.md
+        spacing: Theme.gapMd
         Repeater {
           model: 6
           delegate: Rectangle {
@@ -254,17 +274,18 @@ Sheet {
             readonly property bool active: codeField.activeFocus && (index === codeField.text.length || (index === 5 && codeField.text.length === 6))
             width: Style.font.displayLarge * 1.55
             height: Style.font.displayLarge * 2
-            radius: Style.cornerRadius
-            color: ch !== "" ? Theme.surfaceRaised : Theme.surface
+            radius: Theme.radiusSmall
+            color: ch !== "" ? Theme.surfaceRaised : Theme.trackSubtle
             border.width: active ? Style.normalBorderWidth * 2 : Style.normalBorderWidth
-            border.color: active ? Commons.Color.accent : (ch !== "" ? Util.alpha(Commons.Color.foreground, 0.3) : Theme.hairline)
-            Behavior on border.color { ColorAnimation { duration: 120 } }
+            border.color: active ? Commons.Color.accent : (ch !== "" ? Theme.hairlineHot : Util.alpha(Commons.Color.foreground, 0.12))
+            Behavior on border.color { ColorAnimation { duration: Theme.durHover } }
             AppText { anchors.centerIn: parent; text: parent.ch; size: "displayLarge"; strong: true }
             Rectangle {
               visible: parent.active && parent.ch === ""
               anchors.centerIn: parent
               width: Style.normalBorderWidth * 2; height: parent.height * 0.42
               color: Commons.Color.accent
+              // caret blink: raw durations on purpose (Theme.dur is 0 with animations off, which would spin)
               SequentialAnimation on opacity { running: parent.visible; loops: Animation.Infinite; NumberAnimation { to: 0; duration: 500 } NumberAnimation { to: 1; duration: 500 } }
             }
           }
@@ -274,18 +295,20 @@ Sheet {
     }
 
     // Apple couldn't push a code: say exactly where to get one
-    BorderSurface {
+    Rectangle {
       Layout.fillWidth: true
       visible: root.flow.manualCode === true || root.showCodeHelp
-      radius: Style.cornerRadius
-      color: Theme.levelFill(root.flow.manualCode ? "warn" : "info")
-      borderSpec: Border.flat(Util.alpha(Theme.levelColor(root.flow.manualCode ? "warn" : "info"), 0.35), Style.normalBorderWidth)
-      implicitHeight: helpCol.implicitHeight + Style.spacing.lg * 2
+      readonly property color tone: Theme.levelColor(root.flow.manualCode ? "warn" : "info")
+      radius: Theme.radius
+      color: Theme.tintFill(tone)
+      border.width: Style.normalBorderWidth
+      border.color: Theme.tintBorder(tone)
+      implicitHeight: helpCol.implicitHeight + Theme.tilePadding * 2
       ColumnLayout {
         id: helpCol
         anchors.fill: parent
-        anchors.margins: Style.spacing.lg
-        spacing: Style.spacing.sm
+        anchors.margins: Theme.tilePadding
+        spacing: Theme.gapXs
         AppText { Layout.fillWidth: true; text: root.flow.manualCode ? "Apple couldn't send the code automatically" : "Get a code yourself"; strong: true; wrapMode: Text.Wrap }
         AppText {
           Layout.fillWidth: true
@@ -312,7 +335,7 @@ Sheet {
   ColumnLayout {
     Layout.fillWidth: true
     visible: root.view === "team"
-    spacing: Style.spacing.sm
+    spacing: Theme.gapXxs
     AppText { Layout.fillWidth: true; text: "This Apple ID belongs to more than one developer team. Apps you build will be signed with the one you pick."; tone: "dim"; wrapMode: Text.Wrap }
     Repeater {
       model: root.prompt && root.prompt.options ? root.prompt.options : []
@@ -320,6 +343,8 @@ Sheet {
         required property var modelData
         required property int index
         Layout.fillWidth: true
+        // the radio lines up with the text above (the row's wash takes the inset)
+        bleed: true
         glyph: root.teamPick === index ? Model.Glyph.checkCircle : Model.Glyph.circle
         glyphColor: root.teamPick === index ? Commons.Color.accent : Theme.faint
         title: modelData.label
@@ -341,8 +366,8 @@ Sheet {
   ColumnLayout {
     Layout.fillWidth: true
     visible: root.view === "done"
-    spacing: Style.spacing.lg
-    Item { implicitHeight: Style.spacing.md }
+    spacing: Theme.gapMd
+    Item { implicitHeight: Theme.gapMd }
     Rectangle {
       id: tick
       Layout.alignment: Qt.AlignHCenter
@@ -353,8 +378,8 @@ Sheet {
       border.color: Theme.success
       scale: root.view === "done" ? 1 : 0.4
       opacity: root.view === "done" ? 1 : 0
-      Behavior on scale { NumberAnimation { duration: 420; easing.type: Easing.OutBack; easing.overshoot: 2.2 } }
-      Behavior on opacity { NumberAnimation { duration: 200 } }
+      Behavior on scale { NumberAnimation { duration: Theme.dur(420); easing.type: Easing.OutBack; easing.overshoot: 2.2 } }
+      Behavior on opacity { NumberAnimation { duration: Theme.durEnter } }
       Icon { anchors.centerIn: parent; glyph: Model.Glyph.check; size: Style.font.displayLarge * 1.2; color: Theme.success }
     }
     AppText {
@@ -367,7 +392,7 @@ Sheet {
       text: "iOS Studio can now sign apps for your iPhone."
       tone: "dim"; wrapMode: Text.Wrap
     }
-    Item { implicitHeight: Style.spacing.md }
+    Item { implicitHeight: Theme.gapMd }
   }
 
   // ================================================================ keys for the team picker

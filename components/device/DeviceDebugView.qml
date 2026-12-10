@@ -169,7 +169,7 @@ ColumnLayout {
   onActiveChanged: if (active) activate()
   Component.onCompleted: if (active) activate()
   onCurrentChanged: { root.sources = { project: null, files: [], localBuild: null }; if (root.active) root.loadSources() }
-  spacing: Style.spacing.huge
+  spacing: Theme.pageGap
 
   Stream {
     id: bt
@@ -211,12 +211,18 @@ ColumnLayout {
   }
 
   // ---------------------------------------------------------------- which app
-  ColumnLayout {
+  Card {
     Layout.fillWidth: true
-    spacing: Style.spacing.md
+    visible: root.devApps.length > 0
+    title: "Debug your app"
+    subtitle: "Only your own apps are listed: iOS lets a debugger attach only to apps built and signed for development, so App Store and system apps can't be debugged."
+    glyph: Model.Glyph.bug
+    glyphBadge: true
+    glyphColor: Theme.hueDevice
+    contentSpacing: Theme.gapLg
     RowLayout {
       Layout.fillWidth: true
-      spacing: Style.spacing.lg
+      spacing: Theme.buttonGap
       AppText { text: "App"; tone: "dim"; size: "small" }
       ButtonGroupLite {
         visible: root.devApps.length > 0
@@ -233,30 +239,24 @@ ColumnLayout {
         onClicked: root.svc.launchApp(root.current)
       }
     }
-    AppText {
+    // slow-attach hint: an outdated set makes every attach take minutes over Wi-Fi
+    RowLayout {
       Layout.fillWidth: true
-      text: "Only your own apps are listed: iOS lets a debugger attach only to apps built and signed for development, so App Store and system apps can't be debugged."
-      size: "small"; tone: "faint"; wrapMode: Text.Wrap
-    }
-  }
-
-  // slow-attach hint: an outdated set makes every attach take minutes over Wi-Fi
-  RowLayout {
-    Layout.fillWidth: true
-    visible: !!root.current && root.symNeedsUpdate
-    spacing: Style.spacing.md
-    Icon { glyph: Model.Glyph.warn; color: Theme.levelColor("warn"); Layout.alignment: Qt.AlignVCenter }
-    AppText {
-      Layout.fillWidth: true
-      text: "Attaching may take minutes until the debug symbols are " + (root.symState === "incomplete" ? "unpacked again." : "updated.") + " The app stays paused meanwhile."
-      size: "small"; tone: "warn"; wrapMode: Text.Wrap
-    }
-    ActionButton {
-      text: root.symFix === "unpack" ? "Unpack again" : "Update symbols"; glyph: root.symFix === "unpack" ? Model.Glyph.refresh : Model.Glyph.download
-      compact: true; kind: "ghost"
-      enabled: root.svc.connected && (root.symFix === "unpack" || root.symEnough)
-      busy: root.symBusy
-      onClicked: root.fixSymbols()
+      visible: !!root.current && root.symNeedsUpdate
+      spacing: Theme.iconGap
+      Icon { glyph: Model.Glyph.warn; color: Theme.levelColor("warn"); Layout.alignment: Qt.AlignVCenter }
+      AppText {
+        Layout.fillWidth: true
+        text: "Attaching may take minutes until the debug symbols are " + (root.symState === "incomplete" ? "unpacked again." : "updated.") + " The app stays paused meanwhile."
+        size: "small"; tone: "warn"; wrapMode: Text.Wrap
+      }
+      ActionButton {
+        text: root.symFix === "unpack" ? "Unpack again" : "Update symbols"; glyph: root.symFix === "unpack" ? Model.Glyph.refresh : Model.Glyph.download
+        compact: true; kind: "ghost"
+        enabled: root.svc.connected && (root.symFix === "unpack" || root.symEnough)
+        busy: root.symBusy
+        onClicked: root.fixSymbols()
+      }
     }
   }
 
@@ -277,15 +277,18 @@ ColumnLayout {
   }
 
   // ---------------------------------------------------------------- backtrace
-  ColumnLayout {
+  Card {
     Layout.fillWidth: true
     visible: !!root.current
-    spacing: Style.spacing.lg
+    title: "Backtrace"
+    glyph: Model.Glyph.layers
+    glyphBadge: true
+    glyphColor: Theme.hueDevice
+    contentSpacing: Theme.gapMd
 
-    SectionHeader { Layout.fillWidth: true; text: "Backtrace" }
     RowLayout {
       Layout.fillWidth: true
-      spacing: Style.spacing.lg
+      spacing: Theme.buttonGap
       AppText {
         Layout.fillWidth: true
         text: root.current && root.current.running
@@ -352,8 +355,9 @@ ColumnLayout {
     id: symCard
     Layout.fillWidth: true
     title: "Debug symbols"
-    glyph: Model.Glyph.layers
-    glyphColor: root.symState === "ready" ? Theme.success : Theme.dim
+    glyph: Model.Glyph.download
+    glyphBadge: true
+    glyphColor: root.symState === "ready" ? Theme.success : Theme.hueDevice
     subtitle: {
       var s = root.symbols
       if (!s) return "Checking…"
@@ -364,8 +368,9 @@ ColumnLayout {
     actions: [
       // one row so the pill and the remove button share a vertical centre
       RowLayout {
-        spacing: Style.spacing.xs
+        spacing: Theme.gapXs
         StatusPill {
+          dot: true
           visible: root.symState !== ""
           level: ({ ready: "ok", outdated: "warn", incomplete: "warn", failed: "error", downloading: "busy", extracting: "busy" })[root.symState] || "info"
           text: ({ ready: "Ready", outdated: "Needs an update", incomplete: "Incomplete", failed: "Failed",
@@ -447,7 +452,7 @@ ColumnLayout {
       // actions: the one fix for this state, Remove, Cancel while running
       RowLayout {
         Layout.fillWidth: true
-        spacing: Style.spacing.md
+        spacing: Theme.buttonGap
         visible: !!root.symbols && (root.symFix !== "" || root.symDownloading)
         AppText {
           Layout.fillWidth: true
@@ -480,10 +485,9 @@ ColumnLayout {
       RowLayout {
         Layout.fillWidth: true
         visible: !!root.symbols
-        spacing: Style.spacing.md
-        ToggleSwitch {
-          // track lines up with the text above it (the cursor-ring margin sits outside)
-          Layout.leftMargin: cursorRing ? -cursorPad : 0
+        spacing: Theme.gapMd
+        AppSwitch {
+          compact: true
           checked: !!(root.symbols && root.symbols.keepDownload)
           enabled: !root.symBusy
           onToggled: root.setKeepDownload(!checked)

@@ -62,61 +62,85 @@ Item {
     { value: "fault", label: "Faults only" }
   ]
 
+  readonly property bool live: svc.streaming || svc.starting
+  // The empty box has its own Start while the log is stopped: one primary button on screen at a time.
+  readonly property bool idleEmpty: !live && logView.count === 0
+
   ColumnLayout {
     anchors.fill: parent
-    spacing: Style.spacing.xl
+    spacing: Theme.gapLg
     visible: root.ready
 
-    // ---- toolbar (two rows in a narrow window)
+    // ---- toolbar: every control at Theme.controlHeight, 8 px apart. A narrow window keeps the controls and the
+    // tools on the first row and gives the search the whole second row.
     GridLayout {
       id: bar
       readonly property bool narrow: root.width < Style.space(820)
       Layout.fillWidth: true
-      columns: narrow ? 3 : 5
-      columnSpacing: Style.spacing.lg
-      rowSpacing: Style.spacing.md
+      columns: 5
+      columnSpacing: Theme.buttonGap
+      rowSpacing: Theme.buttonGap
 
       ActionButton {
-        text: root.svc.streaming || root.svc.starting ? "Stop" : "Start"
-        glyph: root.svc.streaming || root.svc.starting ? Model.Glyph.stop : Model.Glyph.play
-        kind: root.svc.streaming || root.svc.starting ? "secondary" : "primary"
+        Layout.row: 0; Layout.column: 0
+        text: root.live ? "Stop" : "Start"
+        glyph: root.live ? Model.Glyph.stop : Model.Glyph.play
+        kind: root.live ? "danger" : (root.idleEmpty ? "secondary" : "primary")
         busy: root.svc.starting || root.svc.stopping
-        tooltip: root.svc.streaming ? "Stop reading the iPhone's log" : "Read the iPhone's log live"
-        onClicked: root.svc.streaming || root.svc.starting ? root.svc.stop() : root.svc.start()
+        tooltip: root.svc.streaming ? "Stop reading the iPhone's log (s)" : "Read the iPhone's log live (s)"
+        onClicked: root.live ? root.svc.stop() : root.svc.start()
       }
-      Dropdown {
+      AppSelect {
+        Layout.row: 0; Layout.column: 1
         showLabel: false
         Layout.preferredWidth: Style.space(190)
+        Layout.fillWidth: bar.narrow
         value: root.svc.effectiveProcess
         options: root.processOptions
         onChanged: function(v) { root.svc.setProcess(v) }
       }
-      Dropdown {
+      AppSelect {
         showLabel: false
+        Layout.row: 0; Layout.column: 2
         Layout.preferredWidth: Style.space(170)
-        Layout.fillWidth: bar.narrow
         value: root.svc.levelFilter
         options: root.levelOptions
         onChanged: function(v) { root.svc.setLevel(v) }
       }
       FilterField {
         id: searchField
-        Layout.fillWidth: true
-        Layout.columnSpan: bar.narrow ? 2 : 1
+        Layout.row: bar.narrow ? 1 : 0; Layout.column: bar.narrow ? 0 : 3
+        Layout.columnSpan: bar.narrow ? 4 : 1
+        // narrow: exactly the bar's width and no stretch, so the empty columns it spans stay closed on row 1
+        Layout.fillWidth: !bar.narrow
+        Layout.preferredWidth: bar.narrow ? bar.width : -1
         Layout.minimumWidth: Style.space(140)
         placeholder: "Search the log"
       }
-      RowLayout {
-      spacing: Style.spacing.lg
-      IconButton {
-        glyph: logView.paused ? Model.Glyph.play : Model.Glyph.pause
-        tooltip: logView.paused ? "Resume (Space)" : "Pause the view (Space)"
-        foreground: logView.paused ? Commons.Color.accent : Theme.dim
-        onClicked: root.togglePause()
-      }
-      IconButton { glyph: Model.Glyph.copy; tooltip: logView.selectedSeq >= 0 ? "Copy the selected line (c)" : "Copy visible lines (c)"; onClicked: root.copySelected() }
-      IconButton { glyph: Model.Glyph.export; tooltip: "Export visible lines to Downloads"; onClicked: root.exportVisible() }
-      IconButton { glyph: Model.Glyph.broom; tooltip: "Clear"; onClicked: root.svc.clear() }
+      // The view's tools as one cluster: compact round buttons in a quiet pill track, as tall as the fields.
+      Rectangle {
+        Layout.row: 0; Layout.column: bar.narrow ? 3 : 4     // narrow: right after the level (no empty column between)
+        implicitWidth: tools.implicitWidth + Theme.gapXxs * 2
+        implicitHeight: Theme.controlHeight
+        radius: height / 2
+        color: Theme.trackSubtle
+        border.width: Style.normalBorderWidth
+        border.color: Theme.hairline
+        Row {
+          id: tools
+          anchors.centerIn: parent
+          spacing: Theme.gapXxs
+          IconButton {
+            compact: true
+            glyph: logView.paused ? Model.Glyph.play : Model.Glyph.pause
+            checked: logView.paused
+            tooltip: logView.paused ? "Resume (Space)" : "Pause the view (Space)"
+            onClicked: root.togglePause()
+          }
+          IconButton { compact: true; glyph: Model.Glyph.copy; tooltip: logView.selectedSeq >= 0 ? "Copy the selected line (c)" : "Copy visible lines (c)"; onClicked: root.copySelected() }
+          IconButton { compact: true; glyph: Model.Glyph.export; tooltip: "Export visible lines to Downloads"; onClicked: root.exportVisible() }
+          IconButton { compact: true; glyph: Model.Glyph.broom; tooltip: "Clear"; onClicked: root.svc.clear() }
+        }
       }
     }
 
@@ -128,27 +152,37 @@ Item {
       query: searchField.text.trim()
       minLevel: root.svc.levelFilter
       processes: root.svc.processList
-      emptyTitle: root.svc.streaming ? "Waiting for log lines…" : (root.svc.syslogError ? "The log stopped" : "The log is stopped")
+      emptyGlyph: root.svc.syslogError ? Model.Glyph.error : root.live ? Model.Glyph.console : Model.Glyph.play
+      emptyLevel: root.svc.syslogError && !root.live ? "error" : ""
+      emptyTitle: root.svc.starting ? "Starting…"
+                : root.svc.streaming ? "Waiting for log lines…"
+                : root.svc.syslogError ? "The log stopped" : "Not streaming"
       emptyText: root.svc.streaming
         ? (root.svc.processList.length ? "Nothing from " + root.svc.processList.join(", ") + " yet. Open the app on your iPhone, or pick All processes." : "Lines appear here as your iPhone writes them.")
-        : (root.svc.syslogError ? Model.errorMessage(root.svc.syslogError) : "Press Start to read " + root.svc.deviceName + "'s log live.")
+        : root.svc.starting ? "Connecting to " + root.svc.deviceName + "'s log."
+        : (root.svc.syslogError ? Model.errorMessage(root.svc.syslogError) : "Start reads " + root.svc.deviceName + "'s log live, filtered to the app and level you pick above.")
+      emptyActionText: root.live ? "" : (root.svc.syslogError ? "Start again" : "Start")
+      emptyActionGlyph: Model.Glyph.play
+      onEmptyAction: root.svc.start()
       onCopyRequested: root.copySelected()
     }
 
-    // ---- status line
+    // ---- status line: state pill and line count on the left, the keep-streaming switch on the right
     RowLayout {
       Layout.fillWidth: true
-      spacing: Style.spacing.xl
+      Layout.preferredHeight: Theme.controlHeight
+      spacing: Theme.gapMd
       StatusPill {
-        quiet: true
+        dot: true
+        compact: true
+        live: !root.svc.reconnecting && root.svc.streaming && !logView.paused
         level: root.svc.reconnecting ? "warn" : root.svc.streaming ? (logView.paused ? "info" : "busy") : (root.svc.syslogError ? "error" : "info")
-        glyph: root.svc.streaming && !logView.paused && !root.svc.reconnecting ? Model.Glyph.dot : ""
         text: root.svc.reconnecting ? "Reconnecting to " + root.svc.deviceName + "…"
             : root.svc.streaming ? (logView.paused ? "Paused · " + logView.pendingCount + " new lines waiting" : "Live from " + root.svc.deviceName)
             : root.svc.starting ? "Starting…" : "Stopped"
       }
       AppText {
-        visible: !bar.narrow
+        visible: !bar.narrow && logView.count > 0
         text: logView.shownCount === logView.count ? Model.plural(logView.count, "line") : logView.shownCount + " of " + logView.count + " lines"
         size: "small"; tone: "faint"
       }
@@ -164,7 +198,8 @@ Item {
         size: "small"; tone: "dim"
         TapHandler { onTapped: root.svc.setKeepStreaming(!root.svc.keepStreaming) }
       }
-      ToggleSwitch {
+      AppSwitch {
+        compact: true
         checked: root.svc.keepStreaming
         onToggled: root.svc.setKeepStreaming(!root.svc.keepStreaming)
       }
@@ -182,7 +217,7 @@ Item {
          : "Connect your iPhone to see its log"
     text: root.svc.deviceNeedsSetup ? "iOS Studio needs a small helper to talk to your iPhone. Setup installs it for you."
         : !root.svc.deviceApi ? "This takes a second."
-        : (root.app.device.connection && root.app.device.connection.message ? root.app.device.connection.message + ". " : "")
+        : (root.app.device.connection && root.app.device.connection.message ? String(root.app.device.connection.message).replace(/[.…]+$/, "") + ". " : "")
           + "Once your iPhone is connected, its live log shows up here, filtered to your apps."
     actionText: root.svc.deviceNeedsSetup ? "Open Setup" : (root.svc.deviceApi ? "Go to iPhone" : "")
     actionGlyph: root.svc.deviceNeedsSetup ? Model.Glyph.rocket : Model.Glyph.phone

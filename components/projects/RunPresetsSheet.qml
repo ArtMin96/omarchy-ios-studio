@@ -227,11 +227,11 @@ Sheet {
   ColumnLayout {
     Layout.fillWidth: true
     visible: root.editing === null && root.presets.length > 0
-    spacing: Style.spacing.sm
+    spacing: Theme.gapXs
 
     RowLayout {
       Layout.fillWidth: true
-      spacing: Style.spacing.md
+      spacing: Theme.gapSm
       AppText { Layout.fillWidth: true; text: Model.plural(root.presets.length, "preset"); strong: true; elide: Text.ElideRight }
       ActionButton { text: "New preset"; glyph: Model.Glyph.plus; kind: "ghost"; compact: true; onClicked: root.edit("") }
     }
@@ -278,9 +278,9 @@ Sheet {
   ColumnLayout {
     Layout.fillWidth: true
     visible: root.editing !== null
-    spacing: Style.spacing.sm
+    spacing: Theme.gapXs
     AppText { text: "Name"; strong: true }
-    TextField {
+    AppTextField {
       id: nameField
       Layout.fillWidth: true
       placeholderTextColor: Theme.faint     // muted: an example, not a value
@@ -301,16 +301,16 @@ Sheet {
     Layout.fillWidth: true
     visible: root.editing !== null
     columns: root.width >= Style.space(620) ? 2 : 1
-    columnSpacing: Style.spacing.xl
-    rowSpacing: Style.spacing.xl
+    columnSpacing: Theme.gapLg
+    rowSpacing: Theme.gapLg
 
     ColumnLayout {
       Layout.fillWidth: true
       Layout.preferredWidth: 1
       Layout.alignment: Qt.AlignTop
-      spacing: Style.spacing.sm
+      spacing: Theme.gapXs
       AppText { text: "Language"; strong: true }
-      Dropdown {
+      AppSelect {
         Layout.fillWidth: true
         showLabel: false
         value: root.languageChoice
@@ -322,7 +322,7 @@ Sheet {
           if (v === "other") Qt.callLater(function() { otherLanguageField.forceActiveFocus() })
         }
       }
-      TextField {
+      AppTextField {
         id: otherLanguageField
         Layout.fillWidth: true
         visible: root.languageChoice === "other"
@@ -340,12 +340,12 @@ Sheet {
       Layout.fillWidth: true
       Layout.preferredWidth: 1
       Layout.alignment: Qt.AlignTop
-      spacing: Style.spacing.sm
+      spacing: Theme.gapXs
       AppText { text: "Region"; strong: true }
       RowLayout {
         Layout.fillWidth: true
-        spacing: Style.spacing.md
-        TextField {
+        spacing: Theme.gapSm
+        AppTextField {
           id: regionField
           Layout.fillWidth: true
           placeholderTextColor: Theme.faint
@@ -371,7 +371,7 @@ Sheet {
   ColumnLayout {
     Layout.fillWidth: true
     visible: root.editing !== null
-    spacing: Style.spacing.sm
+    spacing: Theme.gapXs
     RowLayout {
       Layout.fillWidth: true
       AppText { text: "Launch arguments"; strong: true; Layout.fillWidth: true; elide: Text.ElideRight }
@@ -392,8 +392,8 @@ Sheet {
         required property int index
         function focusField() { argField.forceActiveFocus() }
         Layout.fillWidth: true
-        spacing: Style.spacing.md
-        TextField {
+        spacing: Theme.gapSm
+        AppTextField {
           id: argField
           Layout.fillWidth: true
           placeholderTextColor: Theme.faint
@@ -410,7 +410,7 @@ Sheet {
   ColumnLayout {
     Layout.fillWidth: true
     visible: root.editing !== null
-    spacing: Style.spacing.sm
+    spacing: Theme.gapXs
     RowLayout {
       Layout.fillWidth: true
       AppText { text: "Environment variables"; strong: true; Layout.fillWidth: true; elide: Text.ElideRight }
@@ -429,8 +429,8 @@ Sheet {
         required property int index
         readonly property var row: root.envRows[index] || { key: "", value: "" }
         Layout.fillWidth: true
-        spacing: Style.spacing.md
-        TextField {
+        spacing: Theme.gapSm
+        AppTextField {
           Layout.preferredWidth: Style.space(200)
           Layout.minimumWidth: Style.space(100)
           placeholderTextColor: Theme.faint
@@ -439,7 +439,7 @@ Sheet {
           onTextEdited: { root.envRows[envRow.index].key = text; root.envRows = root.envRows.slice() }
         }
         AppText { text: "="; tone: "faint" }
-        TextField {
+        AppTextField {
           Layout.fillWidth: true
           placeholderTextColor: Theme.faint
           placeholderText: "value"
@@ -465,7 +465,7 @@ Sheet {
     SettingRow {
       title: "UI test mode"
       description: "Adds -UITestMode YES. iOS does nothing with it; your app can read it (UserDefaults.standard.bool(forKey: \"UITestMode\")) to skip onboarding or use test data."
-      ToggleSwitch {
+      AppSwitch {
         checked: root.uiTestMode
         onToggled: root.uiTestMode = !checked
       }
@@ -473,21 +473,20 @@ Sheet {
   }
 
   // ---------------------------------------------------------------- preview
-  BorderSurface {
+  Rectangle {
     Layout.fillWidth: true
     visible: root.editing !== null
-    radius: Style.cornerRadius
+    radius: Theme.radius
     color: Theme.surface
-    borderSpec: Border.flat(Theme.hairline, Style.normalBorderWidth)
-    padding: Style.spacing.xl
-    implicitHeight: previewCol.implicitHeight + contentTopInset + contentBottomInset
+    border.width: Style.normalBorderWidth
+    border.color: Theme.hairline
+    implicitHeight: previewCol.implicitHeight + Theme.tilePadding * 2
 
     ColumnLayout {
       id: previewCol
       anchors.fill: parent
-      anchors.topMargin: parent.contentTopInset; anchors.bottomMargin: parent.contentBottomInset
-      anchors.leftMargin: parent.contentLeftInset; anchors.rightMargin: parent.contentRightInset
-      spacing: Style.spacing.md
+      anchors.margins: Theme.tilePadding
+      spacing: Theme.gapSm
 
       AppText { Layout.fillWidth: true; text: "What Run passes to the app"; strong: true; elide: Text.ElideRight }
       AppText {
@@ -501,19 +500,19 @@ Sheet {
         Layout.fillWidth: true
         visible: root.previewArgs.length > 0 || root.previewEnv.length > 0
         columns: 2
-        columnSpacing: Style.spacing.xl
-        rowSpacing: Style.spacing.md
+        columnSpacing: Theme.gapLg
+        rowSpacing: Theme.gapSm
 
         AppText {
           Layout.alignment: Qt.AlignTop
-          Layout.topMargin: Style.spacing.xxs      // the chips' vertical padding: same first line
+          Layout.topMargin: Theme.gapXxs      // the chips' vertical padding: same first line
           visible: root.previewArgs.length > 0
           text: "Arguments"; tone: "dim"; size: "small"
         }
         Flow {
           Layout.fillWidth: true
           visible: root.previewArgs.length > 0
-          spacing: Style.spacing.sm
+          spacing: Theme.gapXs
           Repeater {
             model: root.previewArgs
             delegate: PresetChip { required property var modelData; text: modelData.text; generated: modelData.from !== ""; tip: modelData.from !== "" ? "From " + modelData.from : "" }
@@ -522,14 +521,14 @@ Sheet {
 
         AppText {
           Layout.alignment: Qt.AlignTop
-          Layout.topMargin: Style.spacing.xxs      // the chips' vertical padding: same first line
+          Layout.topMargin: Theme.gapXxs      // the chips' vertical padding: same first line
           visible: root.previewEnv.length > 0
           text: "Environment"; tone: "dim"; size: "small"
         }
         Flow {
           Layout.fillWidth: true
           visible: root.previewEnv.length > 0
-          spacing: Style.spacing.sm
+          spacing: Theme.gapXs
           Repeater {
             model: root.previewEnv
             delegate: PresetChip { required property var modelData; text: modelData }
@@ -547,7 +546,7 @@ Sheet {
     signal use()
     anchors.verticalCenter: parent ? parent.verticalCenter : undefined
     // The pill's text ends where the button's label does (a compact button's padding plus its border).
-    readonly property real labelInset: Style.spacing.lg + Style.normalBorderWidth
+    readonly property real labelInset: Theme.gapMd + Style.normalBorderWidth
     implicitWidth: Math.max(usePill.implicitWidth + labelInset, useButton.implicitWidth)
     implicitHeight: Math.max(usePill.implicitHeight, useButton.implicitHeight)
     StatusPill { id: usePill; anchors.right: parent.right; anchors.rightMargin: slot.labelInset; anchors.verticalCenter: parent.verticalCenter; opacity: slot.inUse ? 1 : 0; level: "ok"; text: "Used by Run"; quiet: true }
@@ -560,17 +559,17 @@ Sheet {
     property alias text: chipText.text
     property bool generated: false
     property string tip: ""
-    implicitWidth: Math.min(chipText.implicitWidth + Style.spacing.md * 2, parent ? parent.width : chipText.implicitWidth + Style.spacing.md * 2)
-    implicitHeight: chipText.implicitHeight + Style.spacing.xxs * 2
-    radius: Style.cornerRadius
+    implicitWidth: Math.min(chipText.implicitWidth + Theme.gapSm * 2, parent ? parent.width : chipText.implicitWidth + Theme.gapSm * 2)
+    implicitHeight: chipText.implicitHeight + Theme.gapXxs * 2
+    radius: height / 2
     color: generated ? Util.alpha(Commons.Color.accent, 0.14) : Util.alpha(Commons.Color.foreground, 0.06)
     border.width: Style.normalBorderWidth
     border.color: generated ? Util.alpha(Commons.Color.accent, 0.35) : Theme.hairline
     AppText {
       id: chipText
       anchors.fill: parent
-      anchors.leftMargin: Style.spacing.md
-      anchors.rightMargin: Style.spacing.md
+      anchors.leftMargin: Theme.gapSm
+      anchors.rightMargin: Theme.gapSm
       verticalAlignment: Text.AlignVCenter
       size: "small"; mono: true
       tone: chip.generated ? "accent" : "primary"

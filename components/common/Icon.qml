@@ -23,9 +23,9 @@ Text {
 
   RotationAnimation on rotation {
     running: root.spinning && root.visible && root.Window.visibility !== Window.Hidden
-    from: 0; to: 360; duration: 1000
+    from: 0; to: 360; duration: 1000   // a spinner keeps turning with reduce-motion (it means "busy")
     loops: Animation.Infinite
     onStopped: root.rotation = 0
   }
-  Behavior on color { ColorAnimation { duration: 160 } }
+  Behavior on color { ColorAnimation { duration: Theme.durHover } }
 }

@@ -6,12 +6,12 @@ import qs.Ui
 import "../common"
 import "../../lib/Model.js" as Model
 
-// Toolchain › Updates, at the top of the Toolchain page: the update channel (Tested = the versions this iOS Studio
-// release was tested with, Latest = the newest upstream releases, untested), when it last checked + Check now,
-// one row per tool with an update, notices, and progress while updating. When everything is current it is one
-// quiet line and the channel choice. Data and actions: app.toolchain (updates, checkUpdates, update, …).
+// Toolchain › Updates, the first card of the Toolchain page: when it last checked + Check now, the current update
+// channel (chosen in Settings; a link goes there), one row per tool with an update, notices, and progress while
+// updating. When everything is current it is one quiet status line. Data and actions: app.toolchain (updates,
+// channel, checkUpdates, update, …).
 //   UpdatesSection { Layout.fillWidth: true; app: page.app }
-ColumnLayout {
+Card {
   id: root
   required property var app
   readonly property var svc: app.toolchain
@@ -23,12 +23,30 @@ ColumnLayout {
   readonly property var interrupted: Model.updateInterrupted(st)
   readonly property var failure: Model.updateFailureNote(svc.lastFailure)
   readonly property bool locked: svc.applying || svc.checking
-  // the status line and channel stack below this width, like ListRow's narrow layout
+  // the status line and the channel stack below this width, like ListRow's narrow layout
   readonly property bool narrow: width > 0 && width < Style.space(560)
   property real now: Date.now()
   readonly property var line: Model.updatesLine(st, svc.checking, now)
+  // "Up to date · checked 2 h ago" → a status pill and a caption
+  readonly property int _sep: line.text.lastIndexOf(" · ")
+  readonly property bool upToDate: line.level === "ok" && _sep > 0
 
-  spacing: Style.spacing.md
+  title: "Updates"
+  glyph: Model.Glyph.download
+  glyphBadge: true
+  glyphColor: Theme.hueToolchain
+  badge: rows.length
+  actions: [
+    ActionButton {
+      visible: root.updatable > 1
+      compact: true
+      text: "Update all"
+      glyph: Model.Glyph.download
+      busy: root.svc.applying && root.svc.applyTarget === "all"
+      enabled: !root.locked || busy
+      onClicked: root.svc.updateAll()
+    }
+  ]
 
   // "checked 3 h ago" stays true while the page is on screen (a fresh check reads "just now" on its own)
   Timer { interval: 60000; repeat: true; running: root.visible && root.app.windowFocused; onTriggered: root.now = Date.now() }
@@ -38,23 +56,6 @@ ColumnLayout {
     if (!fix) return
     if (fix.url) Qt.openUrlExternally(fix.url)
     else if (fix.page) root.app.nav(fix.page, fix)
-  }
-
-  SectionHeader {
-    Layout.fillWidth: true
-    text: "Updates"
-    detail: root.rows.length ? String(root.rows.length) : ""
-    trailing: [
-      ActionButton {
-        visible: root.updatable > 1
-        compact: true
-        text: "Update all"
-        glyph: Model.Glyph.download
-        busy: root.svc.applying && root.svc.applyTarget === "all"
-        enabled: !root.locked || busy
-        onClicked: root.svc.updateAll()
-      }
-    ]
   }
 
   Skeleton {
@@ -72,56 +73,61 @@ ColumnLayout {
     onRetry: root.svc.updatesResource.load(true)
   }
 
-  // one quiet line (+ Check now) beside the channel choice; stacked when narrow
+  // status + Check now on the left, the channel (set in Settings) on the right; stacked when narrow
   GridLayout {
     Layout.fillWidth: true
     visible: !!root.st
     columns: root.narrow ? 1 : 2
-    columnSpacing: Style.spacing.xl
-    rowSpacing: Style.spacing.md
+    columnSpacing: Theme.gapXl
+    rowSpacing: Theme.gapMd
 
-    // the line keeps its natural width and Check now follows it; it wraps (at word boundaries) only when the
-    // row can't fit both
+    // both halves are one control high and centred on the grid row, so the pill, the status text and the
+    // channel text share one centre line
     RowLayout {
-      id: statusRow
       Layout.fillWidth: true
-      spacing: Style.spacing.lg
-      RowLayout {
-        // the unwrapped width, measured apart from the Text (a wrapping Text's implicitWidth follows its width)
-        readonly property real natural: lineGlyph.Layout.preferredWidth + spacing + Math.ceil(lineNatural.advanceWidth) + 1
-        Layout.fillWidth: true
-        Layout.preferredWidth: natural
-        Layout.maximumWidth: natural
+      Layout.alignment: Qt.AlignVCenter
+      Layout.minimumHeight: Theme.controlHeightCompact
+      spacing: Theme.buttonGap
+      StatusPill {
+        visible: root.upToDate
         Layout.alignment: Qt.AlignVCenter
-        spacing: Style.spacing.md
-        TextMetrics { id: lineNatural; font: lineText.font; text: root.line.text }
-        // the glyph centred on the text's first line
-        FontMetrics { id: lineMetrics; font: lineText.font }
-        Item {
-          id: lineGlyph
-          Layout.preferredWidth: Style.font.bodySmall * 1.3
-          Layout.preferredHeight: lineMetrics.height
-          Layout.alignment: Qt.AlignTop
-          Icon {
-            anchors.centerIn: parent
-            glyph: root.line.level === "warn" ? Model.Glyph.warn : root.line.level === "ok" ? Model.Glyph.checkCircle : Model.Glyph.clock
-            size: Style.font.bodySmall
-            color: root.line.level === "warn" ? Theme.warn : Theme.dim
-          }
-        }
-        AppText {
-          id: lineText
-          Layout.fillWidth: true
-          text: root.line.text
-          size: "small"
-          tone: "dim"
-          wrapMode: Text.WordWrap
-          HoverHandler { id: lineHover }
-          PanelToolTip { visible: lineHover.hovered && root.line.tip !== ""; text: root.line.tip }
+        level: "ok"; dot: true; compact: true
+        text: root.upToDate ? root.line.text.substring(0, root._sep) : ""
+      }
+      AppText {
+        visible: root.upToDate
+        Layout.alignment: Qt.AlignVCenter
+        text: root.upToDate ? root.line.text.substring(root._sep + 3) : ""
+        size: "small"; tone: "faint"
+      }
+      // any other state: a glyph on the text's first line and the line itself, which may wrap
+      Item {
+        visible: !root.upToDate
+        Layout.alignment: Qt.AlignTop
+        implicitWidth: Style.font.bodySmall
+        implicitHeight: lineMetrics.height
+        Icon {
+          anchors.centerIn: parent
+          glyph: root.line.level === "warn" ? Model.Glyph.warn : Model.Glyph.clock
+          size: Style.font.bodySmall
+          color: root.line.level === "warn" ? Theme.warn : Theme.dim
         }
       }
+      AppText {
+        id: lineText
+        visible: !root.upToDate
+        Layout.fillWidth: true
+        Layout.maximumWidth: Math.ceil(lineNatural.advanceWidth) + 1
+        Layout.alignment: Qt.AlignVCenter
+        text: root.line.text
+        size: "small"; tone: "dim"
+        wrapMode: Text.WordWrap
+        TextMetrics { id: lineNatural; font: lineText.font; text: root.line.text }
+        FontMetrics { id: lineMetrics; font: lineText.font }
+        HoverHandler { id: lineHover }
+        PanelToolTip { visible: lineHover.hovered && root.line.tip !== ""; text: root.line.tip }
+      }
       ActionButton {
-        id: checkNow
         Layout.alignment: Qt.AlignVCenter
         compact: true
         kind: "ghost"
@@ -134,23 +140,38 @@ ColumnLayout {
       Item { Layout.fillWidth: true }
     }
 
-    ButtonGroupLite {
-      id: channelChoice
-      Layout.alignment: root.narrow ? Qt.AlignLeft : (Qt.AlignRight | Qt.AlignVCenter)
-      options: [{ value: "tested", label: "Tested" }, { value: "latest", label: "Latest (untested)" }]
-      value: root.svc.channel
-      enabled: !root.svc.applying && root.svc.pendingChannel === ""
-      opacity: enabled ? 1 : 0.45
-      onPicked: function(v) { root.svc.setChannel(v) }
-      HoverHandler { id: channelHover }
-      PanelToolTip {
-        visible: channelHover.hovered
-        text: "Tested: the versions this iOS Studio release was tested with.\nLatest: the newest releases, not tested with iOS Studio yet."
+    // the channel is machine-wide and rarely changed, so it is chosen in Settings; here it is only shown
+    RowLayout {
+      Layout.alignment: root.narrow ? (Qt.AlignLeft | Qt.AlignVCenter) : (Qt.AlignRight | Qt.AlignVCenter)
+      Layout.minimumHeight: Theme.controlHeightCompact
+      spacing: Theme.buttonGap
+      AppText {
+        Layout.alignment: Qt.AlignVCenter
+        size: "small"; tone: "faint"
+        // svc.channel already shows a switch made in Settings while it's saved
+        text: "Channel: " + (root.svc.channel === "latest" ? "Latest (untested)" : "Tested")
+        HoverHandler { id: channelHover }
+        PanelToolTip {
+          visible: channelHover.hovered
+          text: "Tested: the versions this iOS Studio release was tested with.\nLatest: the newest releases, not tested with iOS Studio yet."
+        }
+      }
+      ActionButton {
+        id: changeButton
+        Layout.alignment: Qt.AlignVCenter
+        // wide, its ink ends on the card's content edge (as a card header's trailing ghost button)
+        Layout.rightMargin: root.narrow ? 0 : -Theme.ghostBleed(changeButton)
+        compact: true
+        kind: "ghost"
+        text: "Change"
+        glyph: Model.Glyph.settings
+        tooltip: "Choose the update channel in Settings"
+        onClicked: root.app.nav("settings", { section: "updates" })
       }
     }
   }
 
-  // one row per tool with an update
+  // one row per tool with an update; the rows' content lines up with the card header (the wash bleeds into the padding)
   Repeater {
     model: root.rows
     delegate: ListRow {
@@ -159,25 +180,26 @@ ColumnLayout {
       readonly property bool back: Model.updateIsBack(root.st, modelData)
       readonly property bool running: root.svc.applying && root.svc.applyStep === modelData.id
       Layout.fillWidth: true
+      bleed: true
       glyph: Model.toolchainGlyph(modelData.id)
-      glyphColor: Theme.dim
+      glyphBadge: true
+      glyphColor: Theme.hueToolchain
       title: modelData.name
       subtitle: Model.updateVersions(modelData, root.st)
-      // pill, notes and button share one centre line, a normal control gap apart (as the Installed rows)
       trailing: [
         Row {
           anchors.verticalCenter: parent ? parent.verticalCenter : undefined
-          spacing: Style.spacing.md
+          spacing: Theme.buttonGap
           StatusPill {
             anchors.verticalCenter: parent.verticalCenter
             visible: !!urow.modelData.untested
-            level: "warn"
-            text: "untested"
-            quiet: true
+            level: "warn"; dot: true; compact: true
+            text: "Untested"
           }
           IconButton {
             anchors.verticalCenter: parent.verticalCenter
             visible: !!urow.modelData.notesUrl
+            compact: true
             glyph: Model.Glyph.openExternal
             tooltip: "Release notes"
             onClicked: Qt.openUrlExternally(urow.modelData.notesUrl)
@@ -196,14 +218,13 @@ ColumnLayout {
     }
   }
 
-  // while updating (also a switch back to Tested, which may have no rows); on the header's edges like the status
-  // line. Cancel is centred on the bar and its label together, as DeviceTransferBar's.
+  // while updating (also a switch back to Tested, which may have no rows). Cancel is centred on the bar and its
+  // label together, as DeviceTransferBar's.
   RowLayout {
     Layout.fillWidth: true
     visible: root.svc.applying
-    spacing: Style.spacing.xl
+    spacing: Theme.gapXl
     ProgressTrack {
-      id: applyTrack
       Layout.fillWidth: true
       Layout.alignment: Qt.AlignVCenter
       value: root.svc.applyFraction >= 0 ? root.svc.applyFraction : 0
@@ -220,20 +241,22 @@ ColumnLayout {
     }
   }
 
-  // an update whose process died mid-way: its previous version is set aside until it's put back
+  // An update whose process died mid-way (its previous version is set aside until it's put back), the last
+  // failed update (stays until a good check or update, or Dismiss), newer versions that can't be installed yet
+  // and notices. QuietNote { bleed: true } puts its glyph on the card's content edge with the rows' badges.
   RowLayout {
     Layout.fillWidth: true
     visible: !!root.interrupted
-    spacing: Style.spacing.lg
+    spacing: Theme.buttonGap
     QuietNote {
       Layout.fillWidth: true
+      bleed: true
       level: "warn"
       glyph: Model.Glyph.warn
       title: root.interrupted ? root.interrupted.title : ""
       text: root.interrupted ? root.interrupted.text : ""
     }
     ActionButton {
-      Layout.rightMargin: Style.spacing.md
       compact: true
       text: "Put back"
       glyph: Model.Glyph.reinstall
@@ -243,55 +266,53 @@ ColumnLayout {
     }
   }
 
-  // the last update failed its check and was put back: stays until a good check or update, or Dismiss
   RowLayout {
     Layout.fillWidth: true
     visible: !!root.failure && !root.svc.applying
-    spacing: Style.spacing.lg
+    spacing: Theme.buttonGap
     QuietNote {
       Layout.fillWidth: true
+      bleed: true
       level: "warn"
       glyph: Model.Glyph.warn
       title: root.failure ? root.failure.title : ""
       text: root.failure ? root.failure.text : ""
     }
     IconButton {
-      Layout.rightMargin: Style.spacing.md
+      compact: true
       glyph: Model.Glyph.close
       tooltip: "Dismiss"
       onClicked: root.svc.dismissFailure()
     }
   }
 
-  // newer versions that can't be installed yet
   Repeater {
     model: root.blocked
     delegate: QuietNote {
       required property var modelData
       Layout.fillWidth: true
+      bleed: true
       glyph: Model.toolchainGlyph(modelData.id)
       title: modelData.name + " " + Model.updateVersion(modelData.latest) + " can't be installed yet"
       text: modelData.blockedReason || ""
     }
   }
 
-  // notices (SDK, Xcode, Swift, upstream xtool): information only, with a fix where there is one
   Repeater {
     model: root.notices
     delegate: RowLayout {
       id: nrow
       required property var modelData
       Layout.fillWidth: true
-      spacing: Style.spacing.lg
+      spacing: Theme.buttonGap
       QuietNote {
         Layout.fillWidth: true
+        bleed: true
         glyph: nrow.modelData.level === "warn" ? Model.Glyph.warn : Model.Glyph.info
         level: nrow.modelData.level === "warn" ? "warn" : ""
         title: nrow.modelData.message
       }
-      // right edge with the rows' buttons (ListRow's right padding)
       ActionButton {
-        Layout.rightMargin: Style.spacing.md
         visible: !!nrow.modelData.fix
         compact: true
         text: nrow.modelData.fix ? nrow.modelData.fix.label || "Open" : ""

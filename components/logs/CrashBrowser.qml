@@ -8,8 +8,10 @@ import qs.Ui
 import "../common"
 import "../../lib/Model.js" as Model
 
-// Logs page › Crashes tab (logs slice): crash reports on the iPhone, newest first, and a viewer
-// with a parsed summary card followed by the full report.
+// Logs page › Crashes tab (logs slice): crash reports on the iPhone, newest first and grouped by day, and a
+// viewer with a parsed summary card followed by the full report. List and report sit either side of a
+// hairline divider with the same gap on both sides; the list's glyphs, group headers and the scope picker
+// share the page's left edge (the rows' hover wash bleeds into the margin by Theme.rowPadX).
 Item {
   id: root
   required property var app
@@ -39,7 +41,7 @@ Item {
     if (!shown.length) return false
     cursor = Math.max(0, Math.min(shown.length - 1, cursor + d))
     open(shown[cursor])
-    list.positionViewAtIndex(cursor, ListView.Contain)
+    list.positionViewAtIndex(rowOf(cursor), ListView.Contain)
     return true
   }
   function copyReport() { report.copy() }
@@ -60,13 +62,40 @@ Item {
     if (c.kind === "hang") return Model.Glyph.timer
     return Model.Glyph.crash
   }
-  function when(c) {
-    var d = new Date(c.ts * 1000)
-    var age = Date.now() / 1000 - c.ts
-    if (age < 6 * 3600) return Model.relativeTime(c.ts)
-    if (age < 6 * 86400) return Model.relativeTime(c.ts) + ", " + d.toLocaleString(Qt.locale(), "HH:mm")
-    return d.toLocaleString(Qt.locale(), "d MMM, HH:mm")
+
+  // ---------------------------------------------------------------- day groups
+  // The list is newest first, so grouping by day keeps `shown`'s order (the cursor indexes `shown`).
+  function groupOf(c) {
+    var d = new Date(); d.setHours(0, 0, 0, 0)
+    var today = d.getTime() / 1000
+    if (c.ts >= today) return "Today"
+    if (c.ts >= today - 86400) return "Yesterday"
+    if (c.ts >= today - 6 * 86400) return "This week"
+    return "Earlier"
   }
+  // The right-hand time column: the clock time for today and yesterday, the weekday this week, else the date.
+  function timeOf(c) {
+    var d = new Date(c.ts * 1000), g = groupOf(c)
+    if (g === "Today" || g === "Yesterday") return d.toLocaleString(Qt.locale(), "HH:mm")
+    if (g === "This week") return d.toLocaleString(Qt.locale(), "ddd HH:mm")
+    return d.toLocaleString(Qt.locale(), "d MMM")
+  }
+  // Display rows: a header per group, then its crashes (`at` = the crash's index in `shown`).
+  readonly property var rows: {
+    var out = [], last = "", head = null
+    for (var i = 0; i < shown.length; i++) {
+      var g = groupOf(shown[i])
+      if (g !== last) { head = { head: true, label: g, count: 0, first: out.length === 0 }; out.push(head); last = g }
+      head.count++
+      out.push({ head: false, crash: shown[i], at: i })
+    }
+    return out
+  }
+  function rowOf(at) {
+    for (var i = 0; i < rows.length; i++) if (!rows[i].head && rows[i].at === at) return i
+    return -1
+  }
+  TextMetrics { id: timeCol; font.family: Style.font.family; font.pixelSize: Style.font.bodySmall; text: "Wed 00:00" }
 
   // ---------------------------------------------------------------- states
   LoadingState {
@@ -111,29 +140,29 @@ Item {
     onAction: root.effScope === "mine" && svc.crashes.length ? root.scope = "all" : svc.refreshCrashes()
   }
 
-  // ---------------------------------------------------------------- two panes
+  // ---------------------------------------------------------------- list | divider | report
   RowLayout {
     anchors.fill: parent
-    spacing: Style.spacing.huge
+    spacing: Theme.gapXl
     visible: root.shown.length > 0
 
     ColumnLayout {
       Layout.fillWidth: false
       // ~a third of the tab, so the report keeps most of the room
-      Layout.preferredWidth: Math.max(Style.space(260), Math.min(Style.space(400), root.width * 0.34))
+      Layout.preferredWidth: Math.max(Style.space(260), Math.min(Style.space(380), root.width * 0.32))
       Layout.fillHeight: true
-      spacing: Style.spacing.lg
+      spacing: Theme.gapLg
 
       RowLayout {
         Layout.fillWidth: true
-        spacing: Style.spacing.md
+        Layout.preferredHeight: Theme.controlHeight
+        spacing: Theme.buttonGap
         ButtonGroupLite {
           options: [{ value: "mine", label: "My apps" }, { value: "all", label: "All reports" }]
           value: root.effScope
           onPicked: function(v) { root.scope = v }
         }
         Item { Layout.fillWidth: true }
-        AppText { text: String(root.shown.length); size: "small"; tone: "faint" }
         IconButton {
           glyph: Model.Glyph.refresh; tooltip: "Check for new reports"
           busy: svc.crashResource.busy
@@ -142,35 +171,69 @@ Item {
         }
       }
 
-      ListView {
-        id: list
+      // The ListView is wider than the column by the rows' side insets, so row content (glyph badge, time
+      // column) lands exactly on the column's edges while the hover wash bleeds past them.
+      Item {
         Layout.fillWidth: true
         Layout.fillHeight: true
-        clip: true
-        spacing: Style.spacing.xxs
-        model: root.shown
-        boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
-        delegate: ListRow {
-          required property var modelData
-          required property int index
-          width: ListView.view.width
-          glyph: root.glyphOf(modelData)
-          glyphColor: svc.isOwn(modelData) ? Theme.error : Theme.dim
-          title: root.titleOf(modelData)
-          // exception on one line, time on the next (the list is narrow; one joined line elided)
-          subtitle: svc.exceptionText(modelData)
-          meta: root.when(modelData)
-          hasCursor: root.cursor === index
-          current: root.selectedName === modelData.name
-          onHovered: function(h) { if (h) root.cursor = index }
-          onClicked: root.open(modelData)
-          trailing: [
-            StatusPill { visible: svc.isNew(modelData); level: "warn"; text: "New"; showGlyph: false }
-          ]
+        ListView {
+          id: list
+          x: -Theme.rowPadX
+          width: parent.width + Theme.rowPadX * 2
+          height: parent.height
+          clip: true
+          model: root.rows
+          boundsBehavior: Flickable.StopAtBounds
+          ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+          delegate: Item {
+            id: entry
+            required property var modelData
+            readonly property bool isHead: modelData.head === true
+            width: ListView.view.width
+            height: isHead ? head.implicitHeight + (modelData.first ? 0 : Theme.gapLg) + Theme.gapMd : crow.height
+
+            SectionHeader {
+              id: head
+              visible: entry.isHead
+              x: Theme.rowPadX
+              y: entry.modelData.first ? 0 : Theme.gapLg
+              width: parent.width - Theme.rowPadX * 2
+              text: entry.isHead ? entry.modelData.label : ""
+              trailing: [ Badge { quiet: true; text: entry.isHead ? String(entry.modelData.count) : "" } ]
+            }
+            ListRow {
+              id: crow
+              visible: !entry.isHead
+              bleed: true        // content inset rowPadX on both sides: on the column edges here
+              readonly property var c: entry.isHead ? null : entry.modelData.crash
+              width: parent.width
+              height: Theme.rowHeight + Theme.gapSm * 2
+              glyphBadge: true
+              glyph: c ? root.glyphOf(c) : ""
+              glyphColor: c && svc.isOwn(c) ? Theme.error : Theme.dim
+              readonly property bool isNew: !!crow.c && root.svc.isNew(crow.c)
+              title: crow.c ? root.titleOf(crow.c) : ""
+              badgeLevel: crow.isNew ? "warn" : ""      // a new report: a dot 6 px after the name
+              subtitle: c ? svc.exceptionText(c) : ""
+              hasCursor: !entry.isHead && root.cursor === entry.modelData.at
+              current: !!c && root.selectedName === c.name
+              onHovered: function(h) { if (h && !entry.isHead) root.cursor = entry.modelData.at }
+              onClicked: if (c) root.open(c)
+              trailing: [
+                AppText {
+                  width: Math.ceil(timeCol.advanceWidth)
+                  horizontalAlignment: Text.AlignRight
+                  text: crow.c ? root.timeOf(crow.c) : ""
+                  size: "small"; tone: "faint"
+                }
+              ]
+            }
+          }
         }
       }
     }
+
+    Rectangle { Layout.fillHeight: true; implicitWidth: Style.spacing.hairline; color: Theme.hairline }
 
     CrashReportView {
       id: report

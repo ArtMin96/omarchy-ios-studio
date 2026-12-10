@@ -151,7 +151,12 @@ ShellRoot {
               visible: shown
               opacity: shown ? 1 : 0
               asynchronous: !hurry && Object.keys(app.pageItems).length > 0
-              Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+              // The conductor view enter: a fade and a small rise (Theme.dur*, so reduce-motion turns it off).
+              Behavior on opacity { NumberAnimation { duration: Theme.durEnter; easing.type: Easing.Bezier; easing.bezierCurve: Theme.ease } }
+              transform: Translate {
+                y: loader.shown ? 0 : Style.space(6)
+                Behavior on y { NumberAnimation { duration: Theme.durEnter; easing.type: Easing.Bezier; easing.bezierCurve: Theme.ease } }
+              }
 
               // After a failed load the file is loaded again. The engine caches the broken component
               // by URL, so each retry asks for a new one (?retry=N).
@@ -244,6 +249,7 @@ ShellRoot {
         anchors.fill: parent
         z: 150
         opened: app.shortcutsOpen
+        currentPage: app.page
         onDismissed: app.shortcutsOpen = false
       }
 

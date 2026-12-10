@@ -44,8 +44,8 @@ Rectangle {
   readonly property bool canDismiss: !!info && !info.live && (info.state === "stopped" || info.state === "error")
 
   visible: info !== null
-  implicitHeight: col.implicitHeight + Style.spacing.md * 2
-  radius: Style.cornerRadius
+  implicitHeight: col.implicitHeight + Theme.gapMd * 2
+  radius: Theme.radiusSmall
   color: isError ? Util.alpha(Theme.errorTint, 0.12)
        : info && info.state === "reloaded" ? Util.alpha(Theme.levelColor("ok"), 0.08)
        : Theme.surfaceRaised
@@ -53,7 +53,7 @@ Rectangle {
   border.color: isError ? Util.alpha(Theme.errorTint, 0.45)
               : info && info.state === "reloaded" ? Util.alpha(Theme.levelColor("ok"), 0.30)
               : Theme.hairline
-  Behavior on color { ColorAnimation { duration: 160 } }
+  Behavior on color { ColorAnimation { duration: Theme.durHover } }
 
   // "5 s ago" moves on while it shows; nothing ticks while the window is in the background.
   Timer {
@@ -74,7 +74,7 @@ Rectangle {
   // One width for every state: a reload that fails (its fix joins Pause and Stop) doesn't move the buttons.
   readonly property bool stackButtons: width < Style.space(640)
   readonly property real glyphColumn: Math.ceil(Style.font.body * 1.4)
-  readonly property real textIndent: glyphColumn + Style.spacing.lg
+  readonly property real textIndent: glyphColumn + Theme.gapMd
   // A failed reload's places and the compiler's line sit under the message, not under the pill.
   readonly property real detailIndent: textCol.x
   // A failed reload whose first place has no text of its own: "Still watching…" goes next to that place
@@ -84,16 +84,18 @@ Rectangle {
   ColumnLayout {
     id: col
     anchors.fill: parent
-    anchors.margins: Style.spacing.md
-    anchors.leftMargin: Style.spacing.xl
-    spacing: Style.spacing.sm
+    anchors.topMargin: Theme.gapMd
+    anchors.bottomMargin: Theme.gapMd
+    anchors.rightMargin: Theme.gapMd
+    anchors.leftMargin: Theme.gapLg
+    spacing: Theme.gapXs
 
     RowLayout {
       Layout.fillWidth: true
       // At least two lines (the text and its detail), so Watching → Reloading → Reloaded doesn't change the
       // bar's height on every save; a one-line state sits centred in it.
-      Layout.minimumHeight: lineMetrics.height + Style.spacing.xxs + detailMetrics.height
-      spacing: Style.spacing.lg
+      Layout.minimumHeight: lineMetrics.height + Theme.gapXxs + detailMetrics.height
+      spacing: Theme.gapMd
 
       // The glyph and the pill sit on the first line of the text (centred with it when it's one line).
       FontMetrics { id: lineMetrics; font: mainText.font }
@@ -122,6 +124,7 @@ Rectangle {
           anchors.left: parent.left
           anchors.verticalCenter: parent.verticalCenter
           level: root.info ? root.info.level : "info"
+          live: !!root.info && root.info.state === "watching"     // waiting for a save
           glyph: root.info ? root.info.pillGlyph : ""
           text: root.info ? root.info.pill : ""
         }
@@ -132,7 +135,7 @@ Rectangle {
         Layout.fillWidth: true
         Layout.preferredWidth: 0
         Layout.alignment: Qt.AlignVCenter
-        spacing: Style.spacing.xxs
+        spacing: Theme.gapXxs
         AppText {
           id: mainText
           Layout.fillWidth: true
@@ -178,7 +181,7 @@ Rectangle {
         required property int index
         Layout.fillWidth: true
         Layout.leftMargin: root.detailIndent
-        spacing: Style.spacing.md
+        spacing: Theme.gapSm
         AppText {
           Layout.alignment: Qt.AlignTop
           visible: blk.modelData.where !== ""
@@ -223,7 +226,7 @@ Rectangle {
     // Narrow: the buttons go under the text (and a failed reload's places), so the text keeps the width.
     Loader {
       Layout.leftMargin: root.textIndent
-      Layout.topMargin: Style.spacing.xs
+      Layout.topMargin: Theme.gapXs
       active: root.stackButtons && !!root.info
       visible: active
       sourceComponent: buttons
@@ -233,7 +236,7 @@ Rectangle {
     RowLayout {
       Layout.fillWidth: true
       visible: !!root.info && root.info.note !== null
-      spacing: Style.spacing.lg
+      spacing: Theme.gapMd
       FontMetrics { id: noteMetrics; font: noteText.font }
       Item {
         Layout.preferredWidth: root.glyphColumn
@@ -269,7 +272,7 @@ Rectangle {
   Component {
     id: buttons
     RowLayout {
-      spacing: Style.spacing.md
+      spacing: Theme.buttonGap
       ActionButton {
         visible: !!root.fix
         text: root.fix ? root.fix.label : ""

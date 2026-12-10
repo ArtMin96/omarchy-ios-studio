@@ -5,8 +5,8 @@ import qs.Commons as Commons
 import qs.Ui
 import "../../lib/Model.js" as Model
 
-// One label → value line. Long values elide; `copyable` adds a copy button
-// (wl-copy) that confirms through `copied(value)`.
+// One label → value line. Long values elide; `copyable` adds a copy button right after the value
+// (wl-copy, shown while the row is hovered or the button has focus) that confirms through `copied(value)`.
 //   InfoRow { label: "UDID"; value: dev.udid; copyable: true; onCopied: app.toast("Copied UDID") }
 //   InfoRow { label: "Developer Mode"; value: "Off"; level: "warn" }   // tinted value + glyph
 Item {
@@ -22,19 +22,21 @@ Item {
   signal copied(string value)
 
   // Room for the copy button on every row, so rows with and without one are the same height.
-  implicitHeight: Math.max(valueText.implicitHeight, copyBtn.implicitHeight) + Style.spacing.sm * 2
+  implicitHeight: Math.max(valueText.implicitHeight, copyBtn.implicitHeight) + Theme.gapXs * 2
   implicitWidth: labelWidth + valueText.implicitWidth
+
+  HoverHandler { id: rowHover }
 
   RowLayout {
     anchors.fill: parent
-    spacing: Style.spacing.lg
+    spacing: Theme.gapMd
 
     RowLayout {
       // fixed width: a long value must not squeeze the label column, or values stop lining up
       Layout.preferredWidth: root.labelWidth
       Layout.minimumWidth: root.labelWidth
       Layout.maximumWidth: root.labelWidth
-      spacing: Style.spacing.md
+      spacing: Theme.iconGap
       Icon { visible: root.glyph !== ""; glyph: root.glyph; color: Theme.faint; size: Style.font.bodySmall }
       AppText { Layout.fillWidth: true; text: root.label; tone: "dim"; elide: Text.ElideRight }
     }
@@ -44,22 +46,28 @@ Item {
       color: Theme.levelColor(root.level)
       size: Style.font.bodySmall
     }
+    // the value takes its own width (eliding when short of room); the copy button follows it
     AppText {
       id: valueText
-      Layout.fillWidth: true
+      Layout.fillWidth: false
+      Layout.minimumWidth: 0
+      Layout.preferredWidth: implicitWidth
       text: root.value === "" ? "—" : root.value
       tone: root.level !== "" && root.level !== "info" ? root.level : (root.value === "" ? "faint" : "primary")
       elide: Text.ElideMiddle
     }
-    Row { id: trail; spacing: Style.spacing.xs }
     IconButton {
       id: copyBtn
       visible: root.copyable && root.value !== ""
+      Layout.leftMargin: -Theme.gapXs
       glyph: Model.Glyph.copy
       tooltip: "Copy"
-      verticalPadding: Style.spacing.xs
-      horizontalPadding: Style.spacing.xs
+      compact: true
+      opacity: rowHover.hovered || activeFocus ? 1 : 0
+      Behavior on opacity { NumberAnimation { duration: Theme.durHover } }
       onClicked: { Util.execArgv(["wl-copy", "--", root.value]); root.copied(root.value) }
     }
+    Item { Layout.fillWidth: true }
+    Row { id: trail; spacing: Theme.gapXs; visible: implicitWidth > 0 }
   }
 }

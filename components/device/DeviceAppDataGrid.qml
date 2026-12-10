@@ -19,9 +19,9 @@ Rectangle {
   property int offset: 0
   property real maxHeight: Style.space(440)
 
-  readonly property real padX: Style.spacing.lg
-  readonly property real rowH: Math.ceil(fm.height) + Style.spacing.md * 2
-  readonly property real headH: Math.ceil(fm.height) + Math.ceil(capFm.height) + Style.spacing.md * 2 + Style.spacing.xxs
+  readonly property real padX: Theme.gapMd
+  readonly property real rowH: Math.ceil(fm.height) + Theme.gapSm * 2
+  readonly property real headH: Math.ceil(fm.height) + Math.ceil(capFm.height) + Theme.gapSm * 2 + Theme.gapXxs
   readonly property real numW: Math.ceil(fm.advanceWidth(String(offset + rows.length))) + padX * 2
   readonly property var widths: {
     var out = []
@@ -34,9 +34,9 @@ Rectangle {
     return out
   }
   readonly property real contentW: numW + widths.reduce(function(a, b) { return a + b }, 0)
-  readonly property real barLane: Style.spacing.sm + Style.spacing.xxs * 2
+  readonly property real barLane: Theme.gapXs + Theme.gapXxs * 2
 
-  radius: Style.cornerRadius
+  radius: Theme.radius
   color: "transparent"
   border.width: Style.normalBorderWidth
   border.color: Theme.hairline
@@ -88,14 +88,14 @@ Rectangle {
     id: bar
     readonly property bool needed: size < 1
     policy: needed ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
-    padding: Style.spacing.xxs
+    padding: Theme.gapXxs
     minimumSize: 0.08
     contentItem: Rectangle {
-      implicitWidth: Style.spacing.sm
-      implicitHeight: Style.spacing.sm
-      radius: Style.cornerRadius
+      implicitWidth: Theme.gapXs
+      implicitHeight: Theme.gapXs
+      radius: Theme.gapXs / 2
       color: bar.pressed ? Theme.dim : bar.hovered ? Util.alpha(Theme.fg, 0.45) : Util.alpha(Theme.fg, 0.22)
-      Behavior on color { ColorAnimation { duration: 120 } }
+      Behavior on color { ColorAnimation { duration: Theme.durHover } }
     }
     background: Item {}
   }
@@ -145,7 +145,7 @@ Rectangle {
               anchors.left: parent.left; anchors.right: parent.right
               anchors.leftMargin: root.padX; anchors.rightMargin: root.padX
               anchors.verticalCenter: parent.verticalCenter
-              spacing: Style.spacing.xxs
+              spacing: Theme.gapXxs
               AppText { width: parent.width; text: modelData.name; size: "small"; strong: !modelData.meta; tone: modelData.meta ? "dim" : "primary"; elide: Text.ElideRight; horizontalAlignment: root.numericColumn(index) ? Text.AlignRight : Text.AlignLeft }
               AppText { width: parent.width; text: (modelData.type || "—").toLowerCase(); size: "caption"; tone: "faint"; elide: Text.ElideRight; horizontalAlignment: root.numericColumn(index) ? Text.AlignRight : Text.AlignLeft }
             }

@@ -227,15 +227,6 @@ class Cli(unittest.TestCase):
 
 
 class Picker(unittest.TestCase):
-    def test_argv(self):
-        z = A.picker_argv("Pick", "/home/u/Pictures", "zenity")
-        self.assertEqual(z[:2], ["zenity", "--file-selection"])
-        self.assertIn("--filename=/home/u/Pictures/", z)
-        self.assertTrue(any(a.startswith("--file-filter=Images | *.png") and "*.heic" in a for a in z))
-        k = A.picker_argv("Pick", "/home/u", "kdialog")
-        self.assertEqual(k[:3], ["kdialog", "--getopenfilename", "/home/u"])
-        self.assertTrue(k[3].endswith("|Images"))
-
     def test_cancel_and_choice_with_a_fake_zenity(self):
         with tempfile.TemporaryDirectory() as tmp:
             bindir = Path(tmp) / "bin"

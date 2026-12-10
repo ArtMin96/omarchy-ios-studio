@@ -1,8 +1,8 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Effects
 import qs.Commons
 import qs.Commons as Commons
-import qs.Ui
 import "../components/common"
 import "../lib/Model.js" as Model
 
@@ -156,103 +156,104 @@ PageFrame {
   }
   function goBack() { page.cursor = -1 }
 
-  // ================================================================ hero
-  BorderSurface {
+  // ================================================================ hero: the next best action
+  Card {
     id: hero
     Layout.fillWidth: true
     readonly property string lv: page.next.level
-    readonly property color tint: lv === "ok" ? Theme.success : (lv === "warn" ? Theme.warn : (lv === "error" ? Commons.Color.urgent : Commons.Color.accent))
-    implicitHeight: heroCol.implicitHeight + Style.spacing.panelPadding * 2
-    radius: Style.cornerRadius
-    color: Util.alpha(tint, Theme.isDark ? 0.07 : 0.09)
-    borderSpec: Border.flat(Util.alpha(tint, 0.32), Style.normalBorderWidth)
+    readonly property color tint: lv === "ok" ? Theme.success : (lv === "warn" ? Theme.warn : (lv === "error" ? Theme.error : Commons.Color.accent))
+    // text, chips and the narrow-width CTA start after the badge
+    readonly property int textInset: Theme.heroBadgeSize + Theme.gapLg
+    readonly property bool hasCta: !!page.next.cta
+    prominent: true
+    accent: tint
+    contentSpacing: Theme.gapLg
 
-    ColumnLayout {
-      id: heroCol
-      anchors.fill: parent
-      anchors.margins: Style.spacing.panelPadding
-      anchors.leftMargin: Style.spacing.panelPadding + Style.spacing.md
-      anchors.rightMargin: Style.spacing.panelPadding + Style.spacing.md
-      spacing: Style.spacing.xxl
+    RowLayout {
+      Layout.fillWidth: true
+      spacing: Theme.gapLg
 
-      RowLayout {
-        Layout.fillWidth: true
-        spacing: Style.spacing.xxl
-
-        Rectangle {
-          id: heroDisc
-          Layout.alignment: Qt.AlignTop
-          implicitWidth: Style.font.display * 2.1
-          implicitHeight: implicitWidth
-          radius: Style.cornerRadius > 0 ? width / 2 : 0
-          color: Util.alpha(hero.tint, 0.14)
-          border.width: Style.normalBorderWidth
-          border.color: Util.alpha(hero.tint, 0.45)
-          Icon { anchors.centerIn: parent; visible: page.next.level !== "busy"; glyph: page.next.glyph; color: hero.tint; size: Style.font.heading }
-          Spinner { anchors.centerIn: parent; running: page.next.level === "busy"; size: parent.width * 0.5; color: hero.tint }
-        }
-
-        ColumnLayout {
-          Layout.fillWidth: true
-          Layout.alignment: Qt.AlignVCenter
-          spacing: Style.spacing.sm
-          AppText { Layout.fillWidth: true; text: page.next.title; size: "heading"; strong: true; wrapMode: Text.Wrap }
-          AppText { Layout.fillWidth: true; text: page.next.text; tone: "dim"; wrapMode: Text.Wrap; lineHeight: 1.2 }
-          ActionButton {
-            Layout.topMargin: Style.spacing.md
-            visible: !page.wide && !!page.next.cta
-            text: page.next.cta || ""
-            glyph: page.next.ctaGlyph || ""
-            kind: "primary"
-            enabled: page.next.cta !== "Run" || !proj.building
-            onClicked: if (page.next.go) page.next.go()
-          }
-        }
-
-        ActionButton {
-          Layout.alignment: Qt.AlignVCenter
-          visible: page.wide && !!page.next.cta
-          text: page.next.cta || ""
-          glyph: page.next.ctaGlyph || ""
-          kind: "primary"
-          enabled: page.next.cta !== "Run" || !proj.building
-          onClicked: if (page.next.go) page.next.go()
-        }
+      IconBadge {
+        Layout.alignment: page.wide ? Qt.AlignVCenter : Qt.AlignTop
+        size: Theme.heroBadgeSize
+        bordered: true
+        tint: hero.tint
+        fillAlpha: 0.16
+        glyph: page.next.level === "busy" ? "" : page.next.glyph
+        Spinner { anchors.centerIn: parent; running: page.next.level === "busy"; visible: running; size: parent.width * 0.45; color: hero.tint }
       }
-
-      // readiness checklist
-      Rectangle { Layout.fillWidth: true; implicitHeight: Style.spacing.hairline; color: Util.alpha(hero.tint, 0.2) }
-      Flow {
+      ColumnLayout {
         Layout.fillWidth: true
-        spacing: Style.spacing.xxl
-        Repeater {
-          model: page.checks
-          delegate: Item {
-            id: chk
-            required property var modelData
-            implicitWidth: chkRow.implicitWidth
-            implicitHeight: chkRow.implicitHeight
-            RowLayout {
-              id: chkRow
-              spacing: Style.spacing.sm
-              Spinner { visible: chk.modelData.busy; running: visible; size: Style.font.bodySmall }
-              // ready with an update waiting: the accent download glyph Setup's update row uses
-              Icon {
-                visible: !chk.modelData.busy
-                glyph: chk.modelData.ok ? (chk.modelData.update ? Model.Glyph.download : Model.Glyph.checkCircle) : Model.Glyph.circle
-                size: Style.font.bodySmall
-                color: chk.modelData.ok ? (chk.modelData.update ? Commons.Color.accent : Theme.success) : Theme.faint
-              }
-              AppText {
-                text: chk.modelData.label
-                size: "small"
-                tone: chkHover.hovered ? "primary" : (chk.modelData.ok ? "dim" : "primary")
-                font.underline: chkHover.hovered && !chk.modelData.ok
-              }
+        Layout.preferredWidth: 0
+        Layout.alignment: Qt.AlignVCenter
+        spacing: Theme.gapXs
+        AppText { Layout.fillWidth: true; text: page.next.title; size: "heading"; strong: true; wrapMode: Text.Wrap }
+        AppText { Layout.fillWidth: true; text: page.next.text; tone: "dim"; wrapMode: Text.Wrap; lineHeight: 1.2 }
+      }
+      ActionButton {
+        Layout.alignment: Qt.AlignVCenter
+        visible: page.wide && hero.hasCta
+        text: page.next.cta || ""
+        glyph: page.next.ctaGlyph || ""
+        kind: "primary"
+        enabled: page.next.cta !== "Run" || !proj.building
+        onClicked: if (page.next.go) page.next.go()
+      }
+    }
+    ActionButton {
+      Layout.leftMargin: hero.textInset
+      visible: !page.wide && hero.hasCta
+      text: page.next.cta || ""
+      glyph: page.next.ctaGlyph || ""
+      kind: "primary"
+      enabled: page.next.cta !== "Run" || !proj.building
+      onClicked: if (page.next.go) page.next.go()
+    }
+
+    // readiness: one pill chip per check, each opens what fixes it
+    Flow {
+      Layout.fillWidth: true
+      Layout.leftMargin: hero.textInset
+      spacing: Theme.gapSm
+      Repeater {
+        model: page.checks
+        delegate: Rectangle {
+          id: chk
+          required property var modelData
+          readonly property bool hot: chkHover.hovered
+          readonly property color mark: modelData.ok ? (modelData.update ? Commons.Color.accent : Theme.success) : Theme.faint
+          implicitHeight: Theme.controlHeightCompact
+          implicitWidth: chkRow.implicitWidth + Theme.controlPadXCompact * 2
+          radius: height / 2
+          color: hot ? Util.alpha(Commons.Color.foreground, 0.11) : Util.alpha(Commons.Color.foreground, 0.06)
+          border.width: Style.normalBorderWidth
+          border.color: hot ? Theme.hairlineHot : "transparent"
+          scale: chkTap.pressed ? Theme.pressScale : 1
+          Behavior on color { ColorAnimation { duration: Theme.durHover } }
+          Behavior on scale { NumberAnimation { duration: Theme.durPress; easing.type: Easing.OutCubic } }
+
+          Row {
+            id: chkRow
+            anchors.centerIn: parent
+            spacing: Theme.iconGap
+            Spinner { anchors.verticalCenter: parent.verticalCenter; visible: chk.modelData.busy; running: visible; size: Style.font.bodySmall }
+            // ready with an update waiting: the accent download glyph Setup's update row uses
+            Icon {
+              anchors.verticalCenter: parent.verticalCenter
+              visible: !chk.modelData.busy
+              glyph: chk.modelData.ok ? (chk.modelData.update ? Model.Glyph.download : Model.Glyph.checkCircle) : Model.Glyph.circle
+              size: Style.font.bodySmall
+              color: chk.mark
             }
-            HoverHandler { id: chkHover; cursorShape: Qt.PointingHandCursor }
-            TapHandler { onTapped: chk.modelData.go() }
+            AppText {
+              anchors.verticalCenter: parent.verticalCenter
+              text: chk.modelData.label
+              size: "small"
+              tone: chk.hot || !chk.modelData.ok ? "primary" : "dim"
+            }
           }
+          HoverHandler { id: chkHover; cursorShape: Qt.PointingHandCursor }
+          TapHandler { id: chkTap; onTapped: chk.modelData.go() }
         }
       }
     }
@@ -261,20 +262,21 @@ PageFrame {
   // ================================================================ quick actions
   Flow {
     Layout.fillWidth: true
-    Layout.topMargin: -Style.spacing.md
-    spacing: Style.spacing.md
+    spacing: Theme.buttonGap
     ActionButton { text: "New app"; glyph: Model.Glyph.plus; tooltip: "Create an app from a template"; onClicked: page.app.nav("projects", { action: "new" }) }
     ActionButton { text: "Open Setup"; glyph: Model.Glyph.rocket; onClicked: page.app.nav("setup") }
     ActionButton { text: "Mirror screen"; glyph: Model.Glyph.camera; disabled: !page.dev.connected; tooltip: page.dev.connected ? "See your iPhone's screen" : "Connect your iPhone first"; onClicked: page.app.nav("device", { tab: "screen", action: "mirror" }) }
-    ActionButton { text: "Connect AI agents"; glyph: Model.Glyph.robot; kind: "ghost"; tooltip: "Let tools like Claude Code build and run your apps"; onClicked: page.app.nav("settings", { section: "agents" }) }
+    ActionButton { text: "Connect AI agents"; glyph: Model.Glyph.robot; tooltip: "Let tools like Claude Code build and run your apps"; onClicked: page.app.nav("settings", { section: "agents" }) }
   }
 
   // ================================================================ iPhone + Apple ID
+  // Same anatomy in both cards: badge header, name + one dim line, then tiles at the bottom, so the
+  // two cards stay the same height side by side. The whole card opens its page.
   GridLayout {
     Layout.fillWidth: true
     columns: page.wide ? 2 : 1
-    columnSpacing: Style.spacing.xxl
-    rowSpacing: Style.spacing.xxl
+    columnSpacing: Theme.pageGap
+    rowSpacing: Theme.pageGap
 
     // ------------------------------------------------ iPhone
     Card {
@@ -285,10 +287,30 @@ PageFrame {
       readonly property var c: page.dev.current
       readonly property var info: page.dev.info || ({})
       readonly property string st: page.dev.connState
+      readonly property var battery: page.dev.connected && phoneCard.info.battery && phoneCard.info.battery.level !== undefined && phoneCard.info.battery.level !== null ? phoneCard.info.battery : null
+      readonly property string connLevel: st === "connected" ? "ok" : (st === "locked" || st === "untrusted" || st === "not-paired" ? "warn" : "info")
       title: "iPhone"
       glyph: Model.Glyph.phone
-      glyphColor: page.dev.connected ? Commons.Color.accent : Theme.dim
-      actions: [ IconButton { glyph: Model.Glyph.chevronRight; tooltip: "Open iPhone (4)"; onClicked: page.app.nav("device") } ]
+      glyphBadge: true
+      glyphColor: Theme.hueDevice
+      edgeColor: Theme.hueDevice
+      clickable: true
+      hoverChevron: true   // Card hides it while a header button shows
+      onClicked: page.app.nav("device")
+      actions: [
+        ActionButton {
+          id: devModeBtn
+          visible: !!phoneCard.c && page.dev.connected && phoneCard.info.developerMode === false
+          text: "Turn on Developer Mode"; glyph: Model.Glyph.arrowRight; compact: true
+          onClicked: page.app.nav("device", { action: "devmode" })
+        },
+        ActionButton {
+          id: reconnectBtn
+          visible: !!phoneCard.c && !page.dev.connected && (phoneCard.st === "unreachable" || phoneCard.st === "idle")
+          text: "Reconnect"; glyph: Model.Glyph.sync; compact: true; kind: "ghost"
+          onClicked: page.dev.reconnect()
+        }
+      ]
 
       Skeleton { Layout.fillWidth: true; visible: page.dev.status === "loading" && !phoneCard.c; lines: 2 }
       EmptyState {
@@ -324,7 +346,7 @@ PageFrame {
       ColumnLayout {
         Layout.fillWidth: true
         visible: !!phoneCard.c
-        spacing: Style.spacing.sm
+        spacing: Theme.gapXxs
         AppText { Layout.fillWidth: true; text: phoneCard.c ? (phoneCard.c.name || "iPhone") : ""; size: "heading"; strong: true; elide: Text.ElideRight }
         AppText {
           Layout.fillWidth: true
@@ -339,48 +361,50 @@ PageFrame {
           tone: "dim"; elide: Text.ElideRight
         }
       }
-      Flow {
+      Item { Layout.fillHeight: true }
+      RowLayout {
         Layout.fillWidth: true
         visible: !!phoneCard.c
-        spacing: Style.spacing.md
-        StatusPill {
-          level: phoneCard.st === "connected" ? "ok" : (phoneCard.st === "unreachable" ? "info" : (phoneCard.st === "locked" || phoneCard.st === "untrusted" || phoneCard.st === "not-paired" ? "warn" : "busy"))
-          glyph: phoneCard.st === "connected" ? (phoneCard.c && phoneCard.c.transport === "usb" ? Model.Glyph.usb : Model.Glyph.wifi) : ""
-          text: {
+        spacing: Theme.gridGap
+        StatTile {
+          Layout.fillWidth: true
+          Layout.fillHeight: true
+          Layout.preferredWidth: 1
+          compact: true
+          label: "Connection"
+          glyph: phoneCard.st === "connected" ? (phoneCard.c && phoneCard.c.transport === "usb" ? Model.Glyph.usb : Model.Glyph.wifi) : Model.Glyph.link
+          tint: phoneCard.connLevel === "info" ? Theme.dim : Theme.levelColor(phoneCard.connLevel)
+          valueColor: phoneCard.connLevel === "warn" ? Theme.warn : Commons.Color.foreground
+          value: {
             switch (phoneCard.st) {
             case "connected": return phoneCard.c && phoneCard.c.transport === "usb" ? "USB" : "Wi-Fi"
             case "locked": return "Locked"
             case "untrusted": return "Not trusted"
             case "not-paired": return "Not paired"
             case "unreachable": return "Not nearby"
-            default: return "Connecting"
+            default: return "Connecting…"
             }
           }
+          sub: page.dev.connected && phoneCard.info.developerMode !== undefined && phoneCard.info.developerMode !== null
+               ? (phoneCard.info.developerMode ? "Developer Mode on" : "Developer Mode off")
+               : (page.dev.connected ? "" : "Last seen on this computer")
         }
-        StatusPill {
-          visible: page.dev.connected && !!phoneCard.info.battery && phoneCard.info.battery.level !== undefined && phoneCard.info.battery.level !== null
-          level: phoneCard.info.battery && phoneCard.info.battery.level < 20 && !phoneCard.info.battery.charging ? "warn" : "info"
-          glyph: phoneCard.info.battery && phoneCard.info.battery.charging ? Model.Glyph.batteryCharging : Model.Glyph.battery
-          text: phoneCard.info.battery ? page.dev.batteryText(phoneCard.info.battery) : ""
-        }
-        StatusPill {
-          visible: page.dev.connected && phoneCard.info.developerMode !== undefined && phoneCard.info.developerMode !== null
-          level: phoneCard.info.developerMode ? "ok" : "warn"
-          glyph: Model.Glyph.developer
-          text: phoneCard.info.developerMode ? "Developer Mode on" : "Developer Mode off"
+        StatTile {
+          Layout.fillWidth: true
+          Layout.fillHeight: true
+          Layout.preferredWidth: 1
+          visible: !!phoneCard.battery
+          readonly property bool low: !!phoneCard.battery && phoneCard.battery.level < 20 && !phoneCard.battery.charging
+          compact: true
+          label: "Battery"
+          glyph: phoneCard.battery && phoneCard.battery.charging ? Model.Glyph.batteryCharging : Model.Glyph.battery
+          tint: low ? Theme.warn : Theme.success
+          valueColor: low ? Theme.warn : Commons.Color.foreground
+          value: phoneCard.battery ? phoneCard.battery.level + "%" : ""
+          sub: phoneCard.battery && phoneCard.battery.charging ? "Charging" : "On battery"
+          meter: phoneCard.battery ? Model.clamp(phoneCard.battery.level / 100, 0, 1) : -1
         }
       }
-      ActionButton {
-        visible: !!phoneCard.c && page.dev.connected && phoneCard.info.developerMode === false
-        text: "Turn on Developer Mode"; glyph: Model.Glyph.arrowRight; compact: true
-        onClicked: page.app.nav("device", { action: "devmode" })
-      }
-      ActionButton {
-        visible: !!phoneCard.c && !page.dev.connected && (phoneCard.st === "unreachable" || phoneCard.st === "idle")
-        text: "Reconnect"; glyph: Model.Glyph.sync; compact: true; kind: "ghost"
-        onClicked: page.dev.reconnect()
-      }
-      Item { Layout.fillHeight: true }
     }
 
     // ------------------------------------------------ Apple ID
@@ -393,8 +417,23 @@ PageFrame {
       readonly property color tint: e ? Theme.levelColor(e.level) : Theme.dim
       title: "Apple ID"
       glyph: Model.Glyph.apple
-      glyphColor: page.acct.signedIn ? Commons.Color.accent : Theme.dim
-      actions: [ IconButton { glyph: Model.Glyph.chevronRight; tooltip: "Open Apple ID (3)"; onClicked: page.app.nav("account") } ]
+      glyphBadge: true
+      glyphColor: Theme.hueAccount
+      edgeColor: Theme.hueAccount
+      clickable: true
+      hoverChevron: true
+      onClicked: page.app.nav("account")
+      actions: [
+        ActionButton {
+          id: renewBtn
+          visible: page.acct.signedIn && !!idCard.e
+          text: "Renew"; glyph: Model.Glyph.sync; compact: true
+          kind: idCard.e && idCard.e.level !== "ok" ? "secondary" : "ghost"
+          enabled: !page.proj.building
+          tooltip: "Re-sign and reinstall your app for another week"
+          onClicked: page.app.nav("projects", { action: "renew" })
+        }
+      ]
 
       Skeleton { Layout.fillWidth: true; visible: !page.acct.auth && (page.acct.status === "loading" || page.acct.status === "unknown"); lines: 2 }
       EmptyState {
@@ -430,7 +469,7 @@ PageFrame {
       ColumnLayout {
         Layout.fillWidth: true
         visible: page.acct.signedIn
-        spacing: Style.spacing.xs
+        spacing: Theme.gapXxs
         AppText {
           Layout.fillWidth: true
           text: page.acct.team && page.acct.team.name ? page.acct.team.name : (page.acct.auth && page.acct.auth.appleId ? page.acct.auth.appleId : "Signed in")
@@ -442,61 +481,39 @@ PageFrame {
           tone: "dim"; elide: Text.ElideRight
         }
       }
-      // signing countdown
-      ColumnLayout {
-        Layout.fillWidth: true
-        visible: page.acct.signedIn && !!idCard.e
-        spacing: Style.spacing.sm
-        RowLayout {
-          Layout.fillWidth: true
-          spacing: Style.spacing.md
-          AppText {
-            text: idCard.e ? (idCard.e.hours <= 0 ? "Expired" : (idCard.e.hours < 48 ? Math.max(1, Math.round(idCard.e.hours)) + " h" : idCard.e.days + " days")) : ""
-            size: "title"; strong: true; color: idCard.tint; tone: "inherit"
-          }
-          AppText {
-            Layout.fillWidth: true
-            text: idCard.e && idCard.e.hours > 0 ? "until your apps need re-signing" : "apps won't open until re-signed"
-            tone: "dim"; size: "small"; elide: Text.ElideRight
-          }
-          ActionButton {
-            text: "Renew"; glyph: Model.Glyph.sync; compact: true
-            kind: idCard.e && idCard.e.level !== "ok" ? "primary" : "ghost"
-            enabled: !page.proj.building
-            tooltip: "Re-sign and reinstall your app for another week"
-            onClicked: page.app.nav("projects", { action: "renew" })
-          }
-        }
-        ProgressTrack {
-          Layout.fillWidth: true
-          value: idCard.e ? Model.clamp(idCard.e.hours / (page.acct.free ? 168 : 8760), 0, 1) : 0
-          level: idCard.e ? (idCard.e.level === "ok" ? "ok" : idCard.e.level) : ""
-        }
-      }
-      AppText {
-        Layout.fillWidth: true
-        visible: page.acct.signedIn && !idCard.e
-        text: page.acct.detailsLoading ? "Checking your signing…" : "No apps signed yet. Signing starts the first time you run an app."
-        tone: "dim"; size: "small"; wrapMode: Text.Wrap
-      }
       Item { Layout.fillHeight: true }
+      // signing countdown
+      StatTile {
+        Layout.fillWidth: true
+        visible: page.acct.signedIn
+        compact: true
+        label: "Signing"
+        glyph: Model.Glyph.timer
+        tint: idCard.tint
+        valueColor: idCard.e ? idCard.tint : Theme.dim
+        value: idCard.e ? (idCard.e.hours <= 0 ? "Expired" : (idCard.e.hours < 48 ? Math.max(1, Math.round(idCard.e.hours)) + " h" : idCard.e.days + " days"))
+                        : (page.acct.detailsLoading ? "Checking…" : "Not started")
+        sub: idCard.e ? (idCard.e.hours > 0 ? "until your apps need re-signing" : "apps won't open until re-signed")
+                      : (page.acct.detailsLoading ? "" : "Starts the first time you run an app")
+        meter: idCard.e ? Model.clamp(idCard.e.hours / (page.acct.free ? 168 : 8760), 0, 1) : -1
+      }
     }
   }
 
   // ================================================================ recent apps
-  ColumnLayout {
+  // List cards: rows `bleed`, so their glyphs and trailing items sit on the card's content edges and the hover
+  // wash reaches out evenly towards the border.
+  Card {
     Layout.fillWidth: true
     visible: !page.fresh
-    spacing: Style.spacing.md
+    title: "Your apps"
+    glyph: Model.Glyph.apps
+    badge: page.proj.items && page.proj.items.length ? page.proj.items.length : ""
+    contentSpacing: Theme.gapXs
+    actions: [ ActionButton { text: "All projects"; kind: "ghost"; compact: true; glyph: Model.Glyph.arrowRight; onClicked: page.app.nav("projects") } ]
 
-    SectionHeader {
-      Layout.fillWidth: true
-      text: "Your apps"
-      detail: page.proj.items && page.proj.items.length ? String(page.proj.items.length) : ""
-      trailing: [ ActionButton { text: "All projects"; kind: "ghost"; compact: true; glyph: Model.Glyph.arrowRight; onClicked: page.app.nav("projects") } ]
-    }
-    Skeleton { Layout.fillWidth: true; visible: !page.proj.loadedOnce && page.proj.status !== "error" && page.proj.status !== "needs-setup"; lines: 2; rowHeight: Style.space(44) }
-    ErrorState { Layout.fillWidth: true; visible: page.proj.status === "error"; banner: true; app: page.app; error: page.proj.error; onRetry: page.proj.refresh() }
+    Skeleton { Layout.fillWidth: true; visible: !page.proj.loadedOnce && page.proj.status !== "error" && page.proj.status !== "needs-setup"; lines: 2; rowHeight: Theme.rowHeight }
+    ErrorState { Layout.fillWidth: true; visible: page.proj.status === "error"; banner: true; bleed: true; app: page.app; error: page.proj.error; onRetry: page.proj.refresh() }
     EmptyState {
       Layout.fillWidth: true
       visible: page.proj.loadedOnce && page.proj.status !== "error" && (page.proj.items || []).length === 0
@@ -517,16 +534,34 @@ PageFrame {
         required property var modelData
         required property int index
         readonly property var sg: modelData.signing || null
+        readonly property bool hasDays: !!sg && sg.daysLeft !== null && sg.daysLeft !== undefined
         readonly property bool mine: page.proj.building && page.proj.build.path === modelData.path
+        readonly property bool failed: !!modelData.lastBuild && modelData.lastBuild.result === "failed"
+        readonly property bool expiring: hasDays && sg.daysLeft < 2
+        // One status per row, most urgent first: building, signing running out, last build failed, days
+        // left, last build. Warn/error ones go in a pill; calm ones are a faint caption.
+        readonly property string level: mine ? "" : (expiring ? (sg.daysLeft <= 0 ? "error" : "warn") : (failed ? "error" : ""))
+        readonly property string status: {
+          if (mine) return "Building…"
+          if (expiring) return sg.daysLeft <= 0 ? "Signing expired" : "Expires soon"
+          var lb = modelData.lastBuild
+          if (failed) return "Failed " + Model.relativeTime(lb.time)
+          if (hasDays) return Math.floor(sg.daysLeft) + " days left"
+          return lb ? "Built " + Model.relativeTime(lb.time) : ""
+        }
         Layout.fillWidth: true
+        bleed: true
         leading: [
+          // The real icon with rounded corners: a MultiEffect mask (as in ProjectIconSheet), drawn as a plain
+          // clipped square where the scene graph has no shaders (the software renderer, offscreen shots).
+          // The monogram shows until the icon loads, or when there is none.
           Rectangle {
-            width: Style.space(32); height: width
-            radius: Style.cornerRadius > 0 ? Style.cornerRadius + Style.space(2) : 0
+            id: appIcon
+            width: Theme.badgeSize; height: width
+            radius: Theme.radiusSmall
             color: Util.alpha(Commons.Color.accent, 0.14)
-            border.width: Style.normalBorderWidth
-            border.color: Util.alpha(Commons.Color.accent, 0.28)
             clip: true
+            readonly property bool shaders: GraphicsInfo.api !== GraphicsInfo.Software && GraphicsInfo.api !== GraphicsInfo.Unknown
             Image {
               id: rowIcon
               anchors.fill: parent
@@ -536,12 +571,16 @@ PageFrame {
               sourceSize.width: Style.space(64); sourceSize.height: Style.space(64)
               fillMode: Image.PreserveAspectCrop
               asynchronous: true
+              smooth: true
+              layer.enabled: visible && appIcon.shaders
+              layer.effect: MultiEffect { maskEnabled: true; maskSource: iconMask; maskThresholdMin: 0.5; maskSpreadAtMin: 1.0 }
             }
+            Rectangle { id: iconMask; anchors.fill: parent; radius: parent.radius; visible: false; layer.enabled: true; layer.smooth: true }
             AppText {
               anchors.centerIn: parent
               visible: !rowIcon.visible
               text: String(prow.modelData.name || "?").replace(/[^A-Za-z0-9]/g, "").substring(0, 2).toUpperCase() || "?"
-              size: "small"; strong: true; tone: "accent"
+              size: "caption"; strong: true; tone: "accent"
             }
           }
         ]
@@ -549,26 +588,36 @@ PageFrame {
         // Two apps with one name (a copy in another folder) show their folder instead of the shared bundle ID.
         subtitle: page.sharedNames[modelData.name] === true ? (modelData.displayPath || "")
                   : (modelData.bundleId || modelData.displayPath || "")
-        meta: {
-          if (prow.mine) return "Building…"
-          if (prow.sg && prow.sg.daysLeft !== null && prow.sg.daysLeft !== undefined)
-            return prow.sg.daysLeft <= 0 ? "Signing expired" : (prow.sg.daysLeft < 2 ? "Expires soon" : Math.floor(prow.sg.daysLeft) + " days left")
-          var lb = modelData.lastBuild
-          return lb ? (lb.result === "ok" ? "Built " : "Failed ") + Model.relativeTime(lb.time) : ""
-        }
-        badgeLevel: prow.sg && prow.sg.daysLeft !== null && prow.sg.daysLeft !== undefined && prow.sg.daysLeft < 2 ? (prow.sg.daysLeft <= 0 ? "error" : "warn")
-                  : (modelData.lastBuild && modelData.lastBuild.result === "failed" ? "error" : "")
         hasCursor: page.cursor === index
         onHovered: function(h) { if (h) page.cursor = index }
         onClicked: page.app.nav("projects")
         trailing: [
-          ActionButton {
-            text: "Run"; glyph: Model.Glyph.play; compact: true
-            kind: index === 0 ? "primary" : "secondary"
-            busy: prow.mine
-            disabled: page.proj.blocked(prow.modelData) || page.proj.building
-            tooltip: page.proj.blocked(prow.modelData) ? "Built by its own scripts; allow it in its Build settings (Projects)" : (page.proj.canRun ? "Build, install and open on your iPhone" : "Connect your iPhone first")
-            onClicked: page.runProject(prow.modelData)
+          // The status ends on the content edge beside an always-there round Run (quiet until the row is
+          // hovered or has the cursor; busy while this app builds); the hero has the main Run.
+          Row {
+            height: runBtn.height
+            width: implicitWidth - Theme.ghostBleed(runBtn)   // the play glyph's ink meets the content edge
+            spacing: Theme.buttonGap
+            AppText {
+              anchors.verticalCenter: parent.verticalCenter
+              visible: prow.level === "" && prow.status !== ""
+              text: prow.status; size: "small"; tone: "faint"
+            }
+            StatusPill {
+              anchors.verticalCenter: parent.verticalCenter
+              visible: prow.level !== ""
+              level: prow.level; text: prow.status; dot: true; compact: true
+            }
+            IconButton {
+              id: runBtn
+              anchors.verticalCenter: parent.verticalCenter
+              glyph: Model.Glyph.play
+              foreground: prow.hot || prow.mine ? Commons.Color.accent : Theme.faint
+              busy: prow.mine
+              disabled: page.proj.blocked(prow.modelData) || page.proj.building
+              tooltip: page.proj.blocked(prow.modelData) ? "Built by its own scripts; allow it in its Build settings (Projects)" : (page.proj.canRun ? "Run: build, install and open on your iPhone" : "Connect your iPhone first")
+              onClicked: page.runProject(prow.modelData)
+            }
           }
         ]
       }
@@ -580,52 +629,53 @@ PageFrame {
     Layout.fillWidth: true
     visible: !page.fresh
     columns: page.wide ? 2 : 1
-    columnSpacing: Style.spacing.xxl
-    rowSpacing: Style.spacing.huge
+    columnSpacing: Theme.pageGap
+    rowSpacing: Theme.pageGap
 
     // ------------------------------------------------ recent builds
-    ColumnLayout {
-      id: buildsCol
+    Card {
+      id: buildsCard
       Layout.fillWidth: true
+      Layout.fillHeight: true
       Layout.preferredWidth: 1
-      Layout.alignment: Qt.AlignTop
-      spacing: Style.spacing.md
       readonly property var builds: (page.proj.history || []).slice(0, 4)
+      title: "Recent builds"
+      glyph: Model.Glyph.hammer
+      contentSpacing: Theme.gapXs
+      actions: [ ActionButton { text: "Build logs"; kind: "ghost"; compact: true; glyph: Model.Glyph.arrowRight; onClicked: page.app.nav("logs", { tab: "builds" }) } ]
 
-      SectionHeader {
-        Layout.fillWidth: true
-        text: "Recent builds"
-        trailing: [ IconButton { glyph: Model.Glyph.logs; tooltip: "Build logs"; onClicked: page.app.nav("logs", { tab: "builds" }) } ]
-      }
       QuietNote {
         Layout.fillWidth: true
-        visible: buildsCol.builds.length === 0
+        bleed: true
+        visible: buildsCard.builds.length === 0
         glyph: Model.Glyph.hammer
         title: "No builds yet"
         text: "Builds you run show up here, with their logs."
       }
       Repeater {
-        model: buildsCol.builds
+        model: buildsCard.builds
         delegate: ListRow {
           required property var modelData
           Layout.fillWidth: true
+          bleed: true
+          glyphBadge: true
           glyph: modelData.result === "ok" ? Model.Glyph.checkCircle : (modelData.result === "cancelled" ? Model.Glyph.stop : Model.Glyph.error)
-          glyphColor: modelData.result === "ok" ? Theme.success : (modelData.result === "cancelled" ? Theme.dim : Commons.Color.urgent)
+          glyphColor: modelData.result === "ok" ? Theme.success : (modelData.result === "cancelled" ? Theme.dim : Theme.error)
           title: (modelData.name || "App") + " · " + (page.logs.buildKindLabel ? page.logs.buildKindLabel(modelData.kind, modelData) : modelData.kind)
           subtitle: Model.relativeTime(modelData.time) + (modelData.duration ? " · " + Model.formatDuration(modelData.duration) : "")
                     + (modelData.errors > 0 ? " · " + Model.plural(modelData.errors, "error") : "")
           onClicked: page.app.nav("logs", { tab: "builds" })
         }
       }
+      Item { Layout.fillHeight: true }
     }
 
     // ------------------------------------------------ crashes
-    ColumnLayout {
-      id: crashCol
+    Card {
+      id: crashCard
       Layout.fillWidth: true
+      Layout.fillHeight: true
       Layout.preferredWidth: 1
-      Layout.alignment: Qt.AlignTop
-      spacing: Style.spacing.md
       // one row per app (newest report), with how many reports it has
       readonly property var own: {
         var seen = {}, out = []
@@ -639,23 +689,24 @@ PageFrame {
         return out.slice(0, 3)
       }
       readonly property int fresh: page.logs.newCrashCount || 0
+      title: "Crashes"
+      glyph: Model.Glyph.crash
+      badge: fresh > 0 ? fresh + " new" : ""
+      badgeLevel: "warn"
+      contentSpacing: Theme.gapXs
+      actions: [ ActionButton { text: "All crashes"; kind: "ghost"; compact: true; glyph: Model.Glyph.arrowRight; tooltip: "All crash reports"; onClicked: page.app.nav("logs", { tab: "crashes" }) } ]
 
-      SectionHeader {
-        Layout.fillWidth: true
-        text: "Crashes"
-        detail: crashCol.fresh > 0 ? crashCol.fresh + " new" : ""
-        trailing: [ IconButton { glyph: Model.Glyph.crash; tooltip: "All crash reports"; onClicked: page.app.nav("logs", { tab: "crashes" }) } ]
-      }
-      Skeleton { Layout.fillWidth: true; visible: page.logs.crashStatus === "loading" && crashCol.own.length === 0; lines: 2 }
+      Skeleton { Layout.fillWidth: true; visible: page.logs.crashStatus === "loading" && crashCard.own.length === 0; lines: 2 }
       ErrorState {
         Layout.fillWidth: true
-        visible: page.logs.crashStatus === "error" && crashCol.own.length === 0
-        banner: true; app: page.app; error: page.logs.crashError
+        visible: page.logs.crashStatus === "error" && crashCard.own.length === 0
+        banner: true; bleed: true; app: page.app; error: page.logs.crashError
         onRetry: page.logs.refreshCrashes()
       }
       QuietNote {
         Layout.fillWidth: true
-        visible: page.logs.crashStatus !== "loading" && page.logs.crashStatus !== "error" && crashCol.own.length === 0
+        bleed: true
+        visible: page.logs.crashStatus !== "loading" && page.logs.crashStatus !== "error" && crashCard.own.length === 0
         glyph: page.dev.connected ? Model.Glyph.checkCircle : Model.Glyph.crash
         level: page.dev.connected && page.logs.crashStatus === "ready" ? "ok" : ""
         title: page.dev.connected && page.logs.crashStatus === "ready" ? "No crashes from your apps" : "No crash reports yet"
@@ -663,30 +714,44 @@ PageFrame {
                                  : "Crash reports are read from your iPhone when it's connected."
       }
       Repeater {
-        model: crashCol.own
+        model: crashCard.own
         delegate: ListRow {
+          id: crow
           required property var modelData
           readonly property var c: modelData.item
           readonly property bool isNew: modelData.newCount > 0
           Layout.fillWidth: true
+          bleed: true
+          glyphBadge: true
           glyph: Model.Glyph.crash
           glyphColor: isNew ? Theme.warn : Theme.dim
           title: c.process || c.name || "Crash"
           subtitle: page.logs.exceptionText(c) + " · " + Model.relativeTime(c.ts)
-          badgeLevel: isNew ? "warn" : ""
-          meta: modelData.newCount > 0 ? modelData.newCount + " new" : (modelData.count > 1 ? Model.plural(modelData.count, "report") : "")
+          // the count is a trailing pill/caption (not meta), so narrow cards keep every row one height
+          trailing: [
+            StatusPill {
+              visible: crow.isNew
+              level: "warn"; text: crow.modelData.newCount + " new"; dot: true; compact: true
+            },
+            AppText {
+              visible: !crow.isNew && crow.modelData.count > 1
+              text: Model.plural(crow.modelData.count, "report"); size: "small"; tone: "faint"
+            }
+          ]
           onClicked: page.app.nav("logs", { tab: "crashes", crash: c.name })
         }
       }
+      Item { Layout.fillHeight: true }
     }
   }
 
   // ================================================================ fresh machine: Setup at a glance
-  ColumnLayout {
+  Card {
     Layout.fillWidth: true
     visible: page.fresh
-    spacing: Style.spacing.md
-    SectionHeader { Layout.fillWidth: true; text: "What Setup does for you" }
+    title: "What Setup does for you"
+    glyph: Model.Glyph.rocket
+    contentSpacing: Theme.gapXs
     Repeater {
       model: page.setup.groups || []
       delegate: ListRow {
@@ -696,13 +761,15 @@ PageFrame {
         readonly property int doneN: items.filter(function(s) { return s.state === "done" }).length
         readonly property var firstOpen: { for (var i = 0; i < items.length; i++) if (items[i].state !== "done") return items[i]; return null }
         Layout.fillWidth: true
+        bleed: true
         visible: items.length > 0
+        glyphBadge: true
         glyph: modelData === "System" ? Model.Glyph.gear : modelData === "Toolchain" ? Model.Glyph.toolbox : modelData === "Apple" ? Model.Glyph.apple : Model.Glyph.phone
         glyphColor: doneN === items.length ? Theme.success : Theme.dim
         title: modelData === "System" ? "System packages" : modelData === "Toolchain" ? "Swift, xtool and iPhone tools" : modelData === "Apple" ? "iOS SDK and your Apple ID" : "Your iPhone"
         subtitle: doneN === items.length ? "Done" : (firstOpen ? "Next: " + firstOpen.title : "")
-        meta: doneN + " of " + items.length
-        badgeLevel: doneN === items.length ? "ok" : ""
+        // a trailing caption (not meta), so it sits on the card's right edge like the other lists' counts
+        trailing: [ AppText { text: grow.doneN + " of " + grow.items.length; size: "small"; tone: "faint" } ]
         onClicked: page.app.openSetupStep(firstOpen ? firstOpen.id : "")
       }
     }

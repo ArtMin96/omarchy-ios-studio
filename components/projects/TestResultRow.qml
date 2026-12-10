@@ -28,7 +28,7 @@ CursorSurface {
   readonly property bool failed: kind === "failed"
   readonly property bool group: kind === "passedGroup"
   readonly property bool clickable: group || (failed && !!test.file)
-  readonly property real iconColumn: Style.font.iconLarge * 1.4
+  readonly property real iconColumn: Theme.badgeSize
   readonly property string relFile: {
     var f = String(test.file || "")
     if (projectPath && f.indexOf(projectPath + "/") === 0) return f.substring(projectPath.length + 1)
@@ -41,26 +41,33 @@ CursorSurface {
 
   FontMetrics { id: nameMetrics; font: nameText.font }
 
-  implicitHeight: row.implicitHeight + Style.spacing.lg * 2
+  implicitHeight: row.implicitHeight + Theme.gapMd * 2
+  radius: Theme.radiusSmall
+  fill: Theme.hoverWash
   implicitWidth: Style.space(320)
 
   RowLayout {
     id: row
     anchors.fill: parent
-    anchors.topMargin: Style.spacing.lg
-    anchors.bottomMargin: Style.spacing.lg
+    anchors.topMargin: Theme.gapMd
+    anchors.bottomMargin: Theme.gapMd
     // passed tests sit under the group's text, so they read as its contents
-    anchors.leftMargin: Style.spacing.rowPaddingX + (root.kind === "passed" ? root.iconColumn + Style.spacing.xl : 0)
-    anchors.rightMargin: Style.spacing.md
-    spacing: Style.spacing.xl
+    anchors.leftMargin: Theme.rowPadX + (root.kind === "passed" ? root.iconColumn + Theme.gapLg : 0)
+    anchors.rightMargin: Theme.gapSm
+    spacing: Theme.gapLg
 
     // glyph centred on the first line's box
     Item {
       Layout.alignment: Qt.AlignTop
       Layout.preferredWidth: root.iconColumn
       Layout.preferredHeight: nameMetrics.height
+      // the ink, not the advance box, on the column's left edge (as BuildDiagnosticRow)
+      TextMetrics { id: resInk; font: resIcon.font; text: resIcon.glyph }
       Icon {
-        anchors.centerIn: parent
+        id: resIcon
+        x: -Math.round(resInk.tightBoundingRect.x)
+        horizontalAlignment: Text.AlignLeft
+        anchors.verticalCenter: parent.verticalCenter
         glyph: root.failed ? Model.Glyph.error : root.kind === "skipped" ? Model.Glyph.minus : Model.Glyph.checkCircle
         color: root.failed ? Theme.error : root.kind === "skipped" ? Theme.faint : Theme.success
         size: Style.font.icon
@@ -70,12 +77,12 @@ CursorSurface {
     ColumnLayout {
       Layout.fillWidth: true
       Layout.alignment: Qt.AlignTop
-      spacing: Style.spacing.xs
+      spacing: Theme.gapXs
 
       // name · suite · library · time: the suite gives way (elides) first, the name keeps up to 160 px
       RowLayout {
         Layout.fillWidth: true
-        spacing: Style.spacing.md
+        spacing: Theme.gapSm
         AppText {
           id: nameText
           Layout.fillWidth: true

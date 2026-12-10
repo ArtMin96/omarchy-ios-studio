@@ -680,9 +680,21 @@ def run(group: str, action: str, flags: dict) -> int:
     if key in ("build run", "build ipa", "build compile", "build install", "projects renew"):
         return _build_stream(action if group == "build" else "renew", flags)
     if key == "app status":
-        return ok({"keybinding": {"enabled": False, "key": "SUPER + SHIFT + I", "label": "Super + Shift + I", "conflict": ""},
-                   "windowRule": {"mode": "tile"}, "opaque": True,
+        return ok({"keybinding": {"enabled": False, "key": "SUPER + ALT + I", "label": "Super + Alt + I", "combo": "Super+Alt+I",
+                                  "conflict": "", "suggested": "SUPER + ALT + I", "suggestedLabel": "Super + Alt + I",
+                                  "suggestedCombo": "Super+Alt+I"},
+                   "windowRule": {"mode": "tile"}, "opaque": True, "titlebarHidden": True,
                    "paths": {"bindings": HOME + "/.config/hypr/bindings.lua", "hyprland": HOME + "/.config/hypr/hyprland.lua"}})
+    if key == "app key-check":   # checked against a few of stock Omarchy's bindings, so a conflict can be tried
+        from iosstudio.features import appconfig
+        stock = [(frozenset(m), k, d) for m, k, d in (({"SUPER", "SHIFT"}, "I", "Switch input language back"),
+                 ({"SUPER"}, "I", "Switch input language"), ({"SUPER", "CTRL"}, "I", "Toggle locking on idle"),
+                 ({"SUPER"}, "RETURN", "Terminal"), ({"SUPER"}, "K", "Keybindings"), ({"SUPER"}, "W", "Close window"),
+                 ({"SUPER", "ALT"}, "F", "Full width"), ({"SUPER"}, "SPACE", "Omarchy menu"))]
+        try:
+            return ok({**appconfig._key_info(str(flags.get("key") or ""), stock), "problem": ""})
+        except appconfig.KeyProblem as e:
+            return ok({"key": "", "label": str(flags.get("key") or ""), "combo": "", "conflict": "", "problem": str(e)})
     if key == "app about":
         return ok(scrub(_real("appconfig", "app", "about", flags) or {}))
     # Anything that would change something real is a harmless no-op in demo mode.

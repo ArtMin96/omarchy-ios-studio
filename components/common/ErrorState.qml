@@ -19,6 +19,11 @@ Item {
   property string message: Model.errorMessage(error)
   property bool compact: false
   property bool banner: false
+  // Banner in a Card next to ListRow { bleed: true } rows: the strip reaches out by Theme.rowPadX on both sides,
+  // so its glyph sits on the card's content edge and its text in the rows' title column (like QuietNote.bleed).
+  property bool bleed: false
+  Layout.leftMargin: banner && bleed ? -Theme.rowPadX : 0
+  Layout.rightMargin: banner && bleed ? -Theme.rowPadX : 0
   property bool showRetry: true
   property string retryText: "Try again"
   readonly property var fix: error && error.fix ? error.fix : null
@@ -35,7 +40,7 @@ Item {
     else if (root.app && root.fix.page) root.app.nav(root.fix.page, root.fix)
   }
 
-  implicitHeight: banner ? bannerBox.implicitHeight : (col.implicitHeight + (compact ? Style.spacing.xxl : Style.spacing.huge * 2) * 2)
+  implicitHeight: banner ? bannerBox.implicitHeight : (col.implicitHeight + (compact ? Theme.gapLg : Style.spacing.huge * 2) * 2)
   implicitWidth: banner ? bannerBox.implicitWidth : col.implicitWidth
 
   // ----- banner
@@ -44,25 +49,37 @@ Item {
     visible: root.banner
     anchors.left: parent.left
     anchors.right: parent.right
-    implicitHeight: bannerRow.implicitHeight + Style.spacing.lg * 2
-    radius: Style.cornerRadius
-    color: Util.alpha(Theme.errorTint, 0.16)
+    implicitHeight: bannerRow.implicitHeight + Theme.gapMd * 2
+    radius: Theme.radius
+    color: Util.alpha(Theme.errorTint, 0.10)
     border.width: Style.normalBorderWidth
-    border.color: Util.alpha(Theme.errorTint, 0.5)
+    border.color: Util.alpha(Theme.errorTint, 0.4)
+    // Row anatomy as ListRow: the glyph in a Theme.badgeSize column (ink on its left edge) at Theme.rowPadX,
+    // Theme.gapLg, then the message.
     RowLayout {
       id: bannerRow
       anchors.fill: parent
-      anchors.margins: Style.spacing.lg
-      anchors.leftMargin: Style.spacing.xxl
-      spacing: Style.spacing.lg
+      anchors.topMargin: Theme.gapMd
+      anchors.bottomMargin: Theme.gapMd
+      anchors.leftMargin: Theme.rowPadX
+      anchors.rightMargin: Theme.gapMd
+      spacing: Theme.gapLg
       // the glyph centred on the message's first line, not on the whole block (one line: all centred)
       FontMetrics { id: bannerMetrics; font: bannerText.font }
       Item {
         Layout.alignment: bannerText.lineCount > 1 ? Qt.AlignTop : Qt.AlignVCenter
-        Layout.minimumWidth: implicitWidth
-        implicitWidth: bannerIcon.implicitWidth
+        Layout.preferredWidth: Theme.badgeSize
+        Layout.minimumWidth: Theme.badgeSize
         implicitHeight: bannerMetrics.height
-        Icon { id: bannerIcon; anchors.centerIn: parent; glyph: Model.Glyph.error; color: Commons.Color.urgent }
+        TextMetrics { id: bannerInk; font: bannerIcon.font; text: bannerIcon.glyph }
+        Icon {
+          id: bannerIcon
+          x: -Math.round(bannerInk.tightBoundingRect.x)
+          anchors.verticalCenter: parent.verticalCenter
+          glyph: Model.Glyph.error
+          color: Commons.Color.urgent
+          horizontalAlignment: Text.AlignLeft
+        }
       }
       // The message takes what the buttons leave (preferredWidth 0: a long unbroken path or id never
       // pushes the row wider) and wraps anywhere when a word doesn't fit; the buttons never shrink (ActionButton's minimumWidth).
@@ -85,25 +102,23 @@ Item {
     visible: !root.banner
     anchors.centerIn: parent
     width: Math.min(parent.width - Style.spacing.huge * 2, Style.space(460))
-    spacing: Style.spacing.lg
+    spacing: Theme.gapMd
 
-    Rectangle {
+    IconBadge {
       Layout.alignment: Qt.AlignHCenter
-      Layout.bottomMargin: Style.spacing.sm
-      implicitWidth: (root.compact ? Style.font.display : Style.font.displayLarge) * 2
-      implicitHeight: implicitWidth
-      radius: Style.cornerRadius > 0 ? width / 2 : 0
-      color: Util.alpha(Theme.errorTint, 0.16)
-      border.width: Style.normalBorderWidth
-      border.color: Util.alpha(Theme.errorTint, 0.45)
-      Icon { anchors.centerIn: parent; glyph: Model.Glyph.warn; size: root.compact ? Style.font.display : Style.font.displayLarge; color: Commons.Color.urgent }
+      Layout.bottomMargin: Theme.gapXs
+      size: root.compact ? Style.space(48) : Style.space(64)
+      glyph: Model.Glyph.warn
+      tint: Theme.errorTint
+      glyphColor: Commons.Color.urgent
+      bordered: true
     }
-    AppText { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: root.title; size: root.compact ? "title" : "heading"; strong: true; wrapMode: Text.Wrap }
-    AppText { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: root.message; tone: "dim"; wrapMode: Text.Wrap; lineHeight: 1.25 }
+    AppText { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: root.title; size: root.compact ? "subtitle" : "title"; strong: true; wrapMode: Text.Wrap }
+    AppText { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: root.message; size: "small"; tone: "dim"; wrapMode: Text.Wrap; lineHeight: 1.2 }
     Row {
       Layout.alignment: Qt.AlignHCenter
-      Layout.topMargin: Style.spacing.md
-      spacing: Style.spacing.lg
+      Layout.topMargin: Theme.gapSm
+      spacing: Theme.buttonGap
       ActionButton { visible: !!root.fix; text: root.fix ? root.fix.label : ""; glyph: Model.Glyph.wrench; kind: "primary"; onClicked: root.runFix() }
       ActionButton { visible: root.showRetry; text: root.retryText; glyph: Model.Glyph.refresh; kind: root.fix ? "ghost" : "secondary"; onClicked: root.retry() }
     }
@@ -119,15 +134,15 @@ Item {
     Rectangle {
       Layout.fillWidth: true
       visible: root._showDetail && root.detail !== ""
-      implicitHeight: detailText.implicitHeight + Style.spacing.lg * 2
-      radius: Style.cornerRadius
+      implicitHeight: detailText.implicitHeight + Theme.gapMd * 2
+      radius: Theme.radiusSmall
       color: Theme.surface
       border.width: Style.normalBorderWidth
       border.color: Theme.hairline
       TextEdit {
         id: detailText
         anchors.fill: parent
-        anchors.margins: Style.spacing.lg
+        anchors.margins: Theme.gapMd
         text: root.detail
         readOnly: true
         selectByMouse: true

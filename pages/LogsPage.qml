@@ -129,7 +129,7 @@ PageFrame {
   // Same gaps around the tabs as the iPhone page.
   PageTabs {
     Layout.fillWidth: true
-    Layout.topMargin: Style.spacing.md
+    Layout.topMargin: Theme.gapMd
     tabs: page.tabs
     current: page.tab
     onSelected: function(k) { page.setTab(k) }

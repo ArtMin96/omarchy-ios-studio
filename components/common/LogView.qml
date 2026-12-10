@@ -37,6 +37,7 @@ Rectangle {
   property string filter: ""
   property string levelFilter: ""
   property string emptyText: "Nothing logged yet."
+  property bool showEmpty: true   // false: no built-in empty / "No lines match" note (the caller shows an EmptyState)
   readonly property int count: _count
   readonly property int shownCount: lineModel.count
   property alias toolbarExtra: extraSlot.data
@@ -173,7 +174,7 @@ Rectangle {
   onPausedChanged: if (!paused) _flushNow()
 
   color: Util.alpha(Commons.Color.background, Theme.isDark ? 0.5 : 0.3)
-  radius: Style.cornerRadius
+  radius: Theme.radius
   border.width: Style.normalBorderWidth
   border.color: Theme.hairline
   clip: true
@@ -195,12 +196,12 @@ Rectangle {
       visible: root.showToolbar
       Layout.fillWidth: true
       // lg on the left, like the log lines below (x: lg), so field, buttons and text share an edge
-      Layout.margins: Style.spacing.lg
-      Layout.topMargin: Style.spacing.md
-      Layout.bottomMargin: Style.spacing.md
+      Layout.margins: Theme.gapMd
+      Layout.topMargin: Theme.gapSm
+      Layout.bottomMargin: Theme.gapSm
       columns: narrow ? 2 : 3
-      columnSpacing: Style.spacing.md
-      rowSpacing: Style.spacing.md
+      columnSpacing: Theme.gapSm
+      rowSpacing: Theme.gapSm
       FilterField {
         id: search
         Layout.columnSpan: toolbar.narrow ? 2 : 1
@@ -210,17 +211,17 @@ Rectangle {
         onTextChanged: root.filter = text
       }
       RowLayout {
-        spacing: Style.spacing.md
+        spacing: Theme.gapSm
         ButtonGroupLite {
           options: [{ value: "", label: "All" }, { value: "warn", label: "Warnings" }, { value: "error", label: "Errors" }]
           value: root.levelFilter
           onPicked: function(v) { root.levelFilter = v }
         }
-        Row { id: extraSlot; spacing: Style.spacing.xs }
+        Row { id: extraSlot; spacing: Theme.gapXs }
       }
       RowLayout {
         Layout.fillWidth: true
-        spacing: Style.spacing.md
+        spacing: Theme.gapSm
         Item { Layout.fillWidth: true }
         AppText { visible: !toolbar.narrow; text: root.shownCount === root.count ? root.count + " lines" : root.shownCount + " of " + root.count; size: "small"; tone: "faint" }
         IconButton { glyph: root.paused ? Model.Glyph.play : Model.Glyph.pause; tooltip: root.paused ? "Resume" : "Pause"; onClicked: root.paused = !root.paused }
@@ -241,8 +242,8 @@ Rectangle {
       reuseItems: true
       // the padding sits outside the list's clip: a line scrolled past the top disappears under a clean
       // band instead of being cut in half against the box's border
-      Layout.topMargin: Style.spacing.md
-      Layout.bottomMargin: Style.spacing.md
+      Layout.topMargin: Theme.gapSm
+      Layout.bottomMargin: Theme.gapSm
       ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
       onMovementStarted: root.follow = false
       onAtYEndChanged: if (atYEnd && moving) root.follow = true
@@ -254,7 +255,7 @@ Rectangle {
         required property string meta
         required property int index
         width: list.width
-        height: lineText.implicitHeight + Style.spacing.xxs
+        height: lineText.implicitHeight + Theme.gapXxs
         Rectangle {
           anchors.fill: parent
           color: lineHover.hovered ? Style.hoverFill : (line.level === "error" ? Util.alpha(Commons.Color.urgent, 0.06) : "transparent")
@@ -267,7 +268,7 @@ Rectangle {
         Text {
           id: metaText
           visible: root.showMeta && line.meta !== ""
-          x: Style.spacing.lg
+          x: Theme.gapMd
           width: visible ? Style.space(110) : 0
           text: line.meta
           textFormat: Text.PlainText
@@ -278,8 +279,8 @@ Rectangle {
         }
         Text {
           id: lineText
-          x: Style.spacing.lg + (metaText.visible ? metaText.width + Style.spacing.lg : 0)
-          width: parent.width - x - Style.spacing.lg
+          x: Theme.gapMd + (metaText.visible ? metaText.width + Theme.gapMd : 0)
+          width: parent.width - x - Theme.gapMd
           text: line.text
           textFormat: Text.PlainText
           wrapMode: root.wrap ? Text.WrapAnywhere : Text.NoWrap
@@ -298,7 +299,7 @@ Rectangle {
 
   AppText {
     anchors.centerIn: parent
-    visible: lineModel.count === 0
+    visible: root.showEmpty && lineModel.count === 0
     text: root.count > 0 ? "No lines match the filter." : root.emptyText
     tone: "faint"
   }

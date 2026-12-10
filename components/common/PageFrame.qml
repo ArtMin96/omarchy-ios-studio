@@ -23,7 +23,7 @@ Item {
   property alias status: header.status
   property bool scrollable: true
   property real maxContentWidth: Style.space(980)
-  property real spacing: Style.spacing.huge
+  property real spacing: Theme.pageGap
   default property alias content: body.data
   readonly property alias flickable: flick
 
@@ -31,11 +31,11 @@ Item {
     if (!item || !root.scrollable) return
     var p = item.mapToItem(body, 0, 0)
     var top = p.y, bottom = p.y + item.height
-    if (top < flick.contentY) flick.contentY = Math.max(0, top - Style.spacing.lg)
-    else if (bottom > flick.contentY + flick.height) flick.contentY = bottom - flick.height + Style.spacing.lg
+    if (top < flick.contentY) flick.contentY = Math.max(0, top - Theme.gapMd)
+    else if (bottom > flick.contentY + flick.height) flick.contentY = bottom - flick.height + Theme.gapMd
   }
 
-  readonly property real _margin: Style.spacing.huge + Style.spacing.xxl
+  readonly property real _margin: Style.spacing.huge + Theme.gapLg
   readonly property real _colWidth: Math.min(width - _margin * 2, maxContentWidth)
 
   PageHeader {

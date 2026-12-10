@@ -35,21 +35,21 @@ Sheet {
   ColumnLayout {
     Layout.fillWidth: true
     visible: root.phase === "show-code"
-    spacing: Style.spacing.lg
+    spacing: Theme.gapLg
     AppText { Layout.fillWidth: true; text: "Type this code on your iPhone"; tone: "dim"; horizontalAlignment: Text.AlignHCenter }
     Row {
       Layout.alignment: Qt.AlignHCenter
-      spacing: Style.spacing.md
+      spacing: Theme.gapMd
       Repeater {
         model: String(root.ev.code || "").split("")
         delegate: Rectangle {
           required property string modelData
           width: Style.font.displayLarge * 1.6
           height: Style.font.displayLarge * 2.1
-          radius: Style.cornerRadius
-          color: Theme.surfaceRaised
+          radius: Theme.radiusSmall
+          color: Theme.tintFill(Commons.Color.accent)
           border.width: Style.normalBorderWidth
-          border.color: Util.alpha(Commons.Color.accent, 0.5)
+          border.color: Theme.tintBorder(Commons.Color.accent, true)
           AppText { anchors.centerIn: parent; text: modelData; size: "displayLarge"; strong: true }
         }
       }
@@ -61,9 +61,9 @@ Sheet {
   ColumnLayout {
     Layout.fillWidth: true
     visible: root.phase === "need-code"
-    spacing: Style.spacing.lg
+    spacing: Theme.gapLg
     AppText { Layout.fillWidth: true; text: "Type the code your iPhone shows"; tone: "dim" }
-    TextField { id: codeField; Layout.fillWidth: true; placeholderText: "6-digit code"; onAccepted: root.svc.sendPairCode(text) }
+    AppTextField { id: codeField; Layout.fillWidth: true; placeholderText: "6-digit code"; onAccepted: root.svc.sendPairCode(text) }
   }
 
   // ---- walkthrough while waiting
@@ -85,7 +85,7 @@ Sheet {
   RowLayout {
     Layout.fillWidth: true
     visible: root.svc.pairing
-    spacing: Style.spacing.lg
+    spacing: Theme.gapSm
     Spinner { size: Style.font.body; running: root.svc.pairing; color: Commons.Color.accent }
     AppText { Layout.fillWidth: true; text: root.ev.message || "Working…"; tone: "dim"; size: "small"; wrapMode: Text.Wrap }
   }

@@ -121,6 +121,16 @@ def test_widget_text_is_plain() -> None:
     assert "hyprctl" not in qml and "bar.run(" not in qml   # it runs only plugin/app.sh, with fixed arguments
 
 
+def test_widget_strings_come_from_i18n() -> None:
+    """Every word the widget shows is in plugin/i18n/en.json (the product name aside), read with strings.t()."""
+    en = json.loads((ROOT / "plugin/i18n/en.json").read_text())
+    qml = (ROOT / "plugin/BarWidget.qml").read_text()
+    assert set(re.findall(r'strings\.t\("([A-Za-z]+)"\)', qml)) <= set(en)
+    code = re.sub(r"(?m)//.*$", "", qml + (ROOT / "plugin/Model.js").read_text())
+    sentences = [s for s in re.findall(r'"([^"]*)"', code) if re.search(r"[A-Za-z]{2,} [A-Za-z]{2,}", s)]
+    assert sentences == ["iOS Studio", "iOS Studio"], sentences   # tooltip and panel title
+
+
 # --- plugin/app.sh -------------------------------------------------------------------------------------------------
 
 def test_status_and_open_follow_the_launcher(home: dict) -> None:

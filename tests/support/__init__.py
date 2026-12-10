@@ -25,6 +25,7 @@ def isolated_env(tmp: Path, xdg: tuple[str, ...] = XDG_VARS, **extra: str) -> di
     for var in xdg:
         env[var] = str(tmp / var.lower())
     env.pop("IOSSTUDIO_DEMO", None)
+    env["IOSSTUDIO_PORTAL_PYTHON"] = "/nonexistent/no-portal"   # never the desktop's real file chooser in a test
     env.update(extra)
     return env
 

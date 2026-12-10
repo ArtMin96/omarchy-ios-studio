@@ -12,7 +12,8 @@ import "../../lib/Model.js" as Model
 // through stops: frames, locals, an expression box and lldb's console. A stop shows its frames at once; its
 // locals can follow later (localsPending, then a `variables` event with its stopId), and ones lldb didn't read in
 // time come back `unread`. Notices carry a fix button; a fix for this tab (the symbols download) goes to fixHere.
-ColumnLayout {
+// Drawn as one Card ("Breakpoints"), its stop, variables and console as sections inside.
+Card {
   id: root
   required property var app
   property string bundleId: ""
@@ -106,7 +107,12 @@ ColumnLayout {
   readonly property var frames: root.stop && root.stop.thread ? (root.stop.thread.frames || []) : []
   readonly property var f0: root.frames.length ? root.frames[0] : null
 
-  spacing: Style.spacing.lg
+  title: "Breakpoints"
+  glyph: Model.Glyph.pause
+  glyphBadge: true
+  glyphColor: Theme.hueDevice
+  badge: root.listed.length
+  contentSpacing: Theme.gapMd
 
   // a read shows "Reading variables…" at once when nothing is listed, else after a moment (a quick frame switch
   // keeps the old list instead of flashing)
@@ -154,17 +160,11 @@ ColumnLayout {
   }
 
   // ---------------------------------------------------------------- breakpoints
-  SectionHeader {
-    Layout.fillWidth: true
-    text: "Breakpoints"
-    detail: root.listed.length ? String(root.listed.length) : ""
-  }
-
   RowLayout {
     Layout.fillWidth: true
-    spacing: Style.spacing.md
+    spacing: Theme.buttonGap
     visible: root.sources.length > 0
-    Dropdown {
+    AppSelect {
       id: filePick
       Layout.fillWidth: true
       showLabel: false
@@ -172,7 +172,7 @@ ColumnLayout {
       value: root.sources.length ? root.sources[0].name : ""
       onChanged: function(v) { filePick.value = v }
     }
-    TextField {
+    AppTextField {
       id: lineField
       Layout.preferredWidth: Style.space(90)
       placeholderText: "Line"
@@ -188,8 +188,8 @@ ColumnLayout {
   }
   RowLayout {
     Layout.fillWidth: true
-    spacing: Style.spacing.md
-    TextField {
+    spacing: Theme.buttonGap
+    AppTextField {
       id: symField
       Layout.fillWidth: true
       placeholderText: root.sources.length ? "…or a function, e.g. ForecastModel.refresh" : "File.swift:42 or a function name, e.g. ForecastModel.refresh"
@@ -212,7 +212,7 @@ ColumnLayout {
       delegate: RowLayout {
         required property var modelData
         Layout.fillWidth: true
-        spacing: Style.spacing.md
+        spacing: Theme.gapSm
         readonly property bool unresolved: modelData.locations === 0
         Icon { glyph: Model.Glyph.dot; size: Style.font.caption; color: parent.unresolved ? Theme.warn : Commons.Color.urgent }
         AppText { Layout.fillWidth: true; text: modelData.spec; mono: true; size: "small"; elide: Text.ElideMiddle }
@@ -227,6 +227,7 @@ ColumnLayout {
   }
   QuietNote {
     Layout.fillWidth: true
+    bleed: true
     visible: root.listed.length === 0
     glyph: Model.Glyph.circle
     title: "No breakpoints"
@@ -242,7 +243,8 @@ ColumnLayout {
   // ---------------------------------------------------------------- start / controls
   RowLayout {
     Layout.fillWidth: true
-    spacing: Style.spacing.lg
+    Layout.topMargin: Theme.gapXs
+    spacing: Theme.buttonGap
     visible: !root.live
     ButtonGroupLite {
       options: [{ value: "attach", label: "Attach to the running app" }, { value: "suspended", label: "Restart it paused" }]
@@ -275,7 +277,7 @@ ColumnLayout {
 
   RowLayout {
     Layout.fillWidth: true
-    spacing: Style.spacing.md
+    spacing: Theme.buttonGap
     visible: root.phase === "running" || root.phase === "stopped"
     StatusPill {
       // as tall as the buttons beside it, so the row reads as one band
@@ -312,7 +314,7 @@ ColumnLayout {
       // with a button, the glyph and the text's first line sit on the button's centre line
       readonly property real lift: fixBtn.visible ? Math.max(0, Math.round((fixBtn.implicitHeight - noteFm.height) / 2)) : 0
       Layout.fillWidth: true
-      spacing: Style.spacing.md
+      spacing: Theme.gapSm
       FontMetrics { id: noteFm; font: noteText.font }
       Item {
         // centred on the text's first line when it wraps
@@ -358,6 +360,7 @@ ColumnLayout {
   }
   QuietNote {
     Layout.fillWidth: true
+    bleed: true
     visible: root.phase === "ended"
     glyph: Model.Glyph.checkCircle
     level: "ok"
@@ -369,11 +372,11 @@ ColumnLayout {
   ColumnLayout {
     Layout.fillWidth: true
     visible: root.phase === "stopped" && !!root.stop
-    spacing: Style.spacing.md
+    spacing: Theme.gapSm
 
     RowLayout {
       Layout.fillWidth: true
-      spacing: Style.spacing.md
+      spacing: Theme.gapSm
       AppText {
         Layout.fillWidth: true
         text: root.f0 ? ((root.f0.file ? String(root.f0.file).split("/").pop() + ":" + root.f0.line + " in " : "In ") + (root.f0.function || root.f0.pc)) : ""
@@ -419,25 +422,29 @@ ColumnLayout {
     Item {
       id: readingNote
       Layout.fillWidth: true
+      // reaches into the card padding like QuietNote { bleed: true }
+      Layout.leftMargin: -Theme.rowPadX
+      Layout.rightMargin: -Theme.rowPadX
       visible: root.readingShown
-      implicitHeight: readingRow.implicitHeight + Style.spacing.lg * 2
+      implicitHeight: readingRow.implicitHeight + Theme.gapMd * 2
       RowLayout {
         id: readingRow
         anchors.fill: parent
-        anchors.leftMargin: Style.spacing.rowPaddingX
-        anchors.rightMargin: Style.spacing.md
-        spacing: Style.spacing.xxl
+        anchors.leftMargin: Theme.rowPadX
+        anchors.rightMargin: Theme.rowPadX
+        spacing: Theme.gapLg
         FontMetrics { id: readingFm; font: readingTitle.font }
         Item {
-          Layout.preferredWidth: Style.font.iconLarge * 1.4
-          Layout.preferredHeight: readingFm.height
-          Layout.alignment: Qt.AlignTop
+          // QuietNote's badge slot
+          Layout.preferredWidth: Theme.badgeSize
+          Layout.preferredHeight: Theme.badgeSize
+          Layout.alignment: Qt.AlignVCenter
           Spinner { anchors.centerIn: parent; size: Style.font.icon; running: readingNote.visible }
         }
         ColumnLayout {
           Layout.fillWidth: true
           Layout.alignment: Qt.AlignTop
-          spacing: Style.spacing.xxs
+          spacing: Theme.gapXxs
           AppText { id: readingTitle; Layout.fillWidth: true; text: "Reading variables…"; tone: "dim"; wrapMode: Text.Wrap }
           AppText {
             Layout.fillWidth: true
@@ -449,6 +456,7 @@ ColumnLayout {
     }
     QuietNote {
       Layout.fillWidth: true
+      bleed: true
       visible: !root.readingShown && root.localsError !== ""
       glyph: Model.Glyph.warn
       level: "warn"
@@ -457,6 +465,7 @@ ColumnLayout {
     }
     QuietNote {
       Layout.fillWidth: true
+      bleed: true
       visible: !root.readingShown && root.localsError === "" && (!root.locals || !(root.locals.variables || []).length)
       glyph: Model.Glyph.info
       title: "No variables here"
@@ -472,14 +481,14 @@ ColumnLayout {
         spacing: 0
         Item {
           Layout.fillWidth: true
-          implicitHeight: vrow.implicitHeight + Style.spacing.xs * 2
+          implicitHeight: vrow.implicitHeight + Theme.gapXs * 2
           HoverHandler { id: vh; cursorShape: (v.modelData.children || []).length ? Qt.PointingHandCursor : Qt.ArrowCursor }
           TapHandler { onTapped: v.expanded = !v.expanded }
-          Rectangle { anchors.fill: parent; radius: Style.cornerRadius; color: vh.hovered ? Theme.surfaceRaised : "transparent" }
+          Rectangle { anchors.fill: parent; radius: Theme.radius; color: vh.hovered ? Theme.surfaceRaised : "transparent" }
           RowLayout {
             id: vrow
-            anchors.fill: parent; anchors.leftMargin: Style.spacing.md; anchors.rightMargin: Style.spacing.md
-            spacing: Style.spacing.md
+            anchors.fill: parent; anchors.leftMargin: Theme.gapSm; anchors.rightMargin: Theme.gapSm
+            spacing: Theme.gapSm
             Icon {
               glyph: v.expanded ? Model.Glyph.chevronDown : Model.Glyph.chevronRight
               size: Style.font.caption; color: Theme.dim
@@ -511,9 +520,9 @@ ColumnLayout {
     // the stop's read budget ran out: the rest are listed by name and type; reading the frame again gets them
     RowLayout {
       Layout.fillWidth: true
-      Layout.leftMargin: Style.spacing.md
+      Layout.leftMargin: Theme.gapSm
       visible: !root.readingShown && !!root.locals && !!root.locals.partial
-      spacing: Style.spacing.md
+      spacing: Theme.gapSm
       AppText {
         Layout.fillWidth: true
         Layout.preferredWidth: 0
@@ -532,8 +541,8 @@ ColumnLayout {
 
     RowLayout {
       Layout.fillWidth: true
-      spacing: Style.spacing.md
-      TextField {
+      spacing: Theme.buttonGap
+      AppTextField {
         id: exprField
         Layout.fillWidth: true
         placeholderText: "Evaluate Swift in this frame, e.g. days.count or po forecast"

@@ -21,13 +21,17 @@ Item {
   readonly property string copyText: (frame.function || frame.pc || "?") + (where ? " at " + (frame.file || "") + ":" + frame.line : "")
                                      + (frame.module ? " (" + frame.module + ")" : "")
 
-  implicitHeight: row.implicitHeight + Style.spacing.xs * 2
+  implicitHeight: row.implicitHeight + Theme.gapXs * 2
   implicitWidth: row.implicitWidth
 
+  // the wash bleeds past the row's edges, so the text sits on the list's left edge
   Rectangle {
     anchors.fill: parent
-    radius: Style.cornerRadius
-    color: root.selected ? Theme.levelFill("info") : (hover.hovered ? Theme.surfaceRaised : "transparent")
+    anchors.leftMargin: -Theme.gapSm
+    anchors.rightMargin: -Theme.gapSm
+    radius: Theme.radiusSmall
+    color: root.selected ? Theme.levelFill("info") : (hover.hovered ? Theme.hoverWash : "transparent")
+    Behavior on color { ColorAnimation { duration: Theme.durHover } }
   }
   HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
   TapHandler { onTapped: root.activated() }
@@ -36,9 +40,7 @@ Item {
   RowLayout {
     id: row
     anchors.fill: parent
-    anchors.leftMargin: Style.spacing.md
-    anchors.rightMargin: Style.spacing.md
-    spacing: Style.spacing.lg
+    spacing: Theme.gapMd
     AppText {
       Layout.preferredWidth: Style.space(28)
       text: "#" + (root.frame.index === undefined ? "" : root.frame.index)

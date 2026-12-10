@@ -54,7 +54,7 @@ ColumnLayout {
   }
   readonly property bool narrow: width > 0 && width < Style.space(560)
 
-  spacing: Style.spacing.xl
+  spacing: Theme.gapXl
 
   // The app went away (removed here, on the phone, or the iPhone disconnected): back to the list.
   Connections {
@@ -76,18 +76,20 @@ ColumnLayout {
   function copyId() { root.app.copyText(root.shown.bundleId) }
 
   // ---- header: back, icon, name, bundle id and version, pills, the row's actions
+  // Back sits on the content's left edge; the actions end on its right edge, 8 px after the pills.
   RowLayout {
     Layout.fillWidth: true
-    spacing: Style.spacing.xxl
-    // Back: the header's icon-button size, outlined so it reads as a button, its left edge on the content edge
+    spacing: Theme.gapLg
     Item {
       implicitWidth: backButton.implicitWidth; implicitHeight: backButton.implicitHeight
+      // outlined, so it reads as a button
       Rectangle {
         anchors.fill: parent
-        radius: Style.cornerRadius
+        radius: height / 2
         color: "transparent"
         border.width: Style.normalBorderWidth
-        border.color: Theme.hairline
+        border.color: backButton.hot ? Theme.hairlineHot : Theme.hairline
+        Behavior on border.color { ColorAnimation { duration: Theme.durHover } }
       }
       IconButton {
         id: backButton
@@ -98,7 +100,7 @@ ColumnLayout {
       }
     }
     Item {
-      implicitWidth: Style.font.iconLarge * 2.2; implicitHeight: implicitWidth
+      implicitWidth: Style.space(40); implicitHeight: implicitWidth
       Rectangle {
         anchors.fill: parent
         radius: width * 0.225
@@ -117,7 +119,7 @@ ColumnLayout {
     }
     ColumnLayout {
       Layout.fillWidth: true
-      spacing: Style.spacing.xxs
+      spacing: Theme.gapXxs
       AppText { Layout.fillWidth: true; text: root.shown ? root.shown.name : ""; size: "title"; strong: true; elide: Text.ElideRight }
       AppText {
         Layout.fillWidth: true
@@ -135,22 +137,31 @@ ColumnLayout {
         PanelToolTip { visible: idHover.hovered && parent.truncated; text: root.shown ? root.shown.bundleId : "" }
       }
     }
-    StatusPill { visible: root.hasData && !root.narrow; quiet: true; level: "info"; glyph: Model.Glyph.developer; text: "Yours" }
-    StatusPill { visible: !!root.shown && !!root.shown.running && !root.narrow; quiet: true; level: "ok"; glyph: Model.Glyph.dot; text: "Running" }   // narrow: Stop says it
-    Row {
-      spacing: Style.spacing.xxs
-      IconButton { glyph: Model.Glyph.play; tooltip: "Open on iPhone (o)"; busy: root.busy === "launch"; enabled: !!root.current && root.busy === ""; onClicked: root.svc.launchApp(root.current) }
-      // Stop keeps its slot while the app isn't running (as in the list rows), so ▶ never moves under the pointer
-      IconButton {
-        readonly property bool on: !!root.shown && !!root.shown.running
-        glyph: Model.Glyph.stop; tooltip: on ? "Stop" : ""
-        opacity: on ? 1 : 0
-        busy: root.busy === "kill"
-        enabled: on && !!root.current && root.busy === ""
-        onClicked: root.svc.stopApp(root.current)
+    RowLayout {
+      spacing: Theme.buttonGap
+      Row {
+        spacing: Theme.gapSm
+        visible: !root.narrow
+        Layout.alignment: Qt.AlignVCenter
+        StatusPill { visible: root.hasData; quiet: true; compact: true; level: "info"; glyph: Model.Glyph.developer; text: "Yours"; anchors.verticalCenter: parent.verticalCenter }
+        StatusPill { visible: !!root.shown && !!root.shown.running; dot: true; compact: true; level: "ok"; text: "Running"; anchors.verticalCenter: parent.verticalCenter }   // narrow: Stop says it
       }
-      IconButton { glyph: Model.Glyph.copy; tooltip: "Copy bundle ID (c)"; enabled: !!root.shown; onClicked: root.copyId() }
-      IconButton { glyph: Model.Glyph.trash; tooltip: "Remove from iPhone"; danger: true; visible: !!root.shown && !!root.shown.removable; busy: root.busy === "uninstall"; enabled: !!root.current && root.busy === ""; onClicked: root.svc.uninstallApp(root.current) }
+      Row {
+        spacing: Theme.gapXs
+        Layout.alignment: Qt.AlignVCenter
+        // Stop keeps its slot while the app isn't running (as in the list rows), so ▶ never moves under the pointer
+        IconButton {
+          readonly property bool on: !!root.shown && !!root.shown.running
+          glyph: Model.Glyph.stop; tooltip: on ? "Stop" : ""
+          opacity: on ? 1 : 0
+          busy: root.busy === "kill"
+          enabled: on && !!root.current && root.busy === ""
+          onClicked: root.svc.stopApp(root.current)
+        }
+        IconButton { glyph: Model.Glyph.play; tooltip: "Open on iPhone (o)"; busy: root.busy === "launch"; enabled: !!root.current && root.busy === ""; onClicked: root.svc.launchApp(root.current) }
+        IconButton { glyph: Model.Glyph.copy; tooltip: "Copy bundle ID (c)"; enabled: !!root.shown; onClicked: root.copyId() }
+        IconButton { glyph: Model.Glyph.trash; tooltip: "Remove from iPhone"; danger: true; visible: !!root.shown && !!root.shown.removable; busy: root.busy === "uninstall"; enabled: !!root.current && root.busy === ""; onClicked: root.svc.uninstallApp(root.current) }
+      }
     }
   }
 
@@ -158,7 +169,7 @@ ColumnLayout {
   RowLayout {
     Layout.fillWidth: true
     visible: root.sections.length > 1
-    spacing: Style.spacing.lg
+    spacing: Theme.buttonGap
     ButtonGroupLite {
       options: root.sections
       value: root.currentSection

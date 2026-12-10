@@ -46,14 +46,10 @@ Sheet {
   preferredWidth: Style.space(820)
   busy: applying                         // loading can still be cancelled
 
-  // The header glyph's box and ink (Sheet draws it at display size). A Nerd Font glyph is wider than
-  // its advance, and Icon centres the advance in its box, so the ink starts inside the box. Boxed
-  // blocks (apply error, unreadable files, diff, long-diff note) start where the ink does, so their
-  // left edge lines up with the glyph you see; the summary's glyph column is as wide as the header's
-  // box, so its text starts on the title's left edge. Measured 100x larger for sub-pixel bounds.
-  Icon { id: headGlyph; visible: false; glyph: root.glyph; size: Style.font.display }
-  TextMetrics { id: headInk; font.family: Style.font.family; font.pixelSize: Style.font.display * 100; text: root.glyph }
-  readonly property real inkInset: Math.max(0, (headGlyph.implicitWidth - headInk.advanceWidth / 100) / 2 + headInk.tightBoundingRect.x / 100)
+  // The header badge (SheetHeader: a 40 px IconBadge on the content edge). Boxed blocks start on the content edge;
+  // status glyphs centre in a column as wide as the badge, so their text starts on the title's left edge.
+  readonly property real glyphW: Theme.heroBadgeSize
+  readonly property real inkInset: 0
 
   function openFor(p) {
     root.project = p || {}
@@ -90,12 +86,12 @@ Sheet {
   Component.onCompleted: {
     for (var p = changesCol.parent; p; p = p.parent) if (p instanceof Flickable) { root._bodyFlick = p; break }
   }
-  readonly property real _chromeH: _bodyFlick && _bodyFlick.parent ? _bodyFlick.parent.height - _bodyFlick.height + Style.spacing.panelPadding * 2 : 0
+  readonly property real _chromeH: _bodyFlick && _bodyFlick.parent ? _bodyFlick.parent.height - _bodyFlick.height + Theme.cardPadding * 2 : 0
   readonly property real _othersH: [applyBanner, summaryRow, warnBox, truncRow].reduce(function(h, it) {
     return h + (it.visible ? it.implicitHeight + changesCol.spacing : 0)
   }, 0)
   readonly property real diffMaxHeight: Math.min(Style.space(380), Math.max(Style.space(160),
-                                         root.height - Style.spacing.huge * 4 - _chromeH - _othersH))
+                                         root.height - Theme.gapXxl * 4 - _chromeH - _othersH))
 
   // Answers that arrive after the sheet closed are dropped.
   onClosed: { root._ticket++; root.applying = false; if (preview.status === "loading") preview.reset() }
@@ -139,8 +135,8 @@ Sheet {
   // ---- nothing to change
   EmptyState {
     Layout.fillWidth: true
-    Layout.topMargin: Style.spacing.lg
-    Layout.bottomMargin: Style.spacing.lg
+    Layout.topMargin: Theme.gapMd
+    Layout.bottomMargin: Theme.gapMd
     visible: (root.phase === "ready" || root.applying) && !!root.result && root.changedCount === 0
     compact: true
     level: "ok"
@@ -155,7 +151,7 @@ Sheet {
     id: changesCol
     Layout.fillWidth: true
     visible: (root.phase === "ready" || root.applying) && !!root.result && root.changedCount > 0
-    spacing: Style.spacing.xl
+    spacing: Theme.gapLg
 
     ErrorState {
       id: applyBanner
@@ -175,17 +171,17 @@ Sheet {
     RowLayout {
       id: summaryRow
       Layout.fillWidth: true
-      spacing: Style.spacing.xxl
+      spacing: Theme.gapLg
       FontMetrics { id: headMetrics; font: headText.font }
       Item {
         Layout.alignment: Qt.AlignTop
-        Layout.preferredWidth: headGlyph.implicitWidth
+        Layout.preferredWidth: root.glyphW
         Layout.preferredHeight: headMetrics.height
         // ink-centred on the header glyph's ink (both glyphs overflow their advance to the right)
         OpticalGlyph {
           width: Style.font.iconLarge
           height: parent.height
-          x: root.inkInset + headInk.tightBoundingRect.width / 200 - width / 2
+          x: (root.glyphW - width) / 2
           text: Model.Glyph.edit
           fontSize: Style.font.iconLarge
           color: Commons.Color.accent
@@ -193,7 +189,7 @@ Sheet {
       }
       ColumnLayout {
         Layout.fillWidth: true
-        spacing: Style.spacing.xxs
+        spacing: Theme.gapXxs
         AppText { id: headText; Layout.fillWidth: true; text: Model.plural(root.changedCount, "file") + " would change"; strong: true; elide: Text.ElideRight }
         AppText { Layout.fillWidth: true; text: root.summaryDetail(); tone: "dim"; size: "small"; wrapMode: Text.Wrap }
       }
@@ -205,21 +201,21 @@ Sheet {
       Layout.fillWidth: true
       Layout.leftMargin: root.inkInset
       visible: root.fileErrors.length > 0
-      radius: Style.cornerRadius
+      radius: Theme.radiusSmall
       color: Theme.levelFill("warn")
       border.width: Style.normalBorderWidth
       border.color: Util.alpha(Theme.warn, 0.35)
-      implicitHeight: errCol.implicitHeight + Style.spacing.lg * 2
+      implicitHeight: errCol.implicitHeight + Theme.gapMd * 2
       ColumnLayout {
         id: errCol
         anchors.fill: parent
-        anchors.margins: Style.spacing.lg
-        anchors.leftMargin: Style.spacing.xxl
-        spacing: Style.spacing.xs
+        anchors.margins: Theme.gapMd
+        anchors.leftMargin: Theme.gapLg
+        spacing: Theme.gapXs
         // glyph centred on the first line (it may wrap); the file lines below start on its text edge
         RowLayout {
           Layout.fillWidth: true
-          spacing: Style.spacing.lg
+          spacing: Theme.gapMd
           FontMetrics { id: errMetrics; font: errTitle.font }
           Item {
             Layout.alignment: Qt.AlignTop
@@ -240,14 +236,14 @@ Sheet {
           delegate: AppText {
             required property var modelData
             Layout.fillWidth: true
-            Layout.leftMargin: errIcon.implicitWidth + Style.spacing.lg
+            Layout.leftMargin: errIcon.implicitWidth + Theme.gapMd
             text: (modelData.file || "") + (modelData.message ? ": " + modelData.message : "")
             tone: "dim"; size: "small"; elide: Text.ElideMiddle
           }
         }
         AppText {
           Layout.fillWidth: true
-          Layout.leftMargin: errIcon.implicitWidth + Style.spacing.lg
+          Layout.leftMargin: errIcon.implicitWidth + Theme.gapMd
           visible: root.fileErrors.length > 5
           text: "and " + (root.fileErrors.length - 5) + " more"
           tone: "faint"; size: "small"
@@ -268,7 +264,7 @@ Sheet {
       Layout.fillWidth: true
       Layout.leftMargin: root.inkInset
       visible: !!root.result && root.result.truncated === true
-      spacing: Style.spacing.lg
+      spacing: Theme.gapMd
       Icon { glyph: Model.Glyph.info; size: Style.font.bodySmall; color: Theme.faint }
       AppText { text: "Showing the start of a long diff."; tone: "faint"; size: "small" }
       // where the whole one is (elides in the middle, so the file name stays)

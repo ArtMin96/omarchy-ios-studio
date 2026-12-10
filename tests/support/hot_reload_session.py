@@ -8,7 +8,8 @@ The fake xtool is signed in, sees the iPhone on USB and "builds" in FAKE_XTOOL_S
 compile error; FAKE_XTOOL_EDIT="<path>::<text>": that file is saved during the build). A cable build re-signs
 xtool/App.app (its files get new times); FAKE_XTOOL_WIFI=1: the iPhone isn't on USB, and the `--ipa` build packs
 the app into xtool/App.ipa and removes the .app (FAKE_XTOOL_LEFTOVER=1: it keeps it as an earlier build's, older and
-with a broken executable); FAKE_XTOOL_STALE=1: the build writes no app at all. The build tree it would
+with a broken executable); FAKE_XTOOL_STALE=1: the build writes no app at all. FAKE_XTOOL_PIDFILE=<path>: the build writes its pid
+there once it starts (`auth status` and `devices` calls don't). The build tree it would
 leave is made up front by support.hot_reload.fake_build, so the real
 buildinfo.capture_baseline and patch.make_patch run (compile, link, interposable check, sign) against fakes.
 The fake device daemon answers apps.list, hotreload.clean/runtime, app.launch and hotreload.push (its patch path
@@ -43,6 +44,10 @@ if a[:1] == ["devices"]:
         print("{UDID}")
     sys.exit(0)
 print("fake xtool", " ".join(a), flush=True)
+if os.environ.get("FAKE_XTOOL_PIDFILE"):       # the build started: tests wait for this, not for a name
+    with open(os.environ["FAKE_XTOOL_PIDFILE"] + ".tmp", "w") as f:
+        f.write(str(os.getpid()))
+    os.replace(os.environ["FAKE_XTOOL_PIDFILE"] + ".tmp", os.environ["FAKE_XTOOL_PIDFILE"])
 time.sleep(float(os.environ.get("FAKE_XTOOL_SECONDS") or 0.2))
 edit = os.environ.get("FAKE_XTOOL_EDIT")       # "<path>::<text>": the user saves a file while the app builds
 if edit:

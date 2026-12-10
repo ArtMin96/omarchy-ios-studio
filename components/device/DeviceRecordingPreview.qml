@@ -13,7 +13,7 @@ Rectangle {
   id: root
   property string source: ""
 
-  radius: Style.cornerRadius
+  radius: Theme.radius
   color: Theme.isDark ? Qt.darker(Commons.Color.background, 1.6) : Qt.darker(Commons.Color.background, 1.18)
   border.width: Style.normalBorderWidth
   border.color: Theme.hairline

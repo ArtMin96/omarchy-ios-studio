@@ -10,39 +10,40 @@ import "../../lib/Model.js" as Model
 ColumnLayout {
   id: root
   property var steps: []
-  spacing: Style.spacing.lg
+  property int discSize: Style.space(24)
+  property int textGap: Theme.gapLg   // in a Card with a glyph badge: badgeSize + gapLg (the default) puts the text under the title
+  spacing: Theme.gapMd
 
   Repeater {
     model: root.steps
     delegate: RowLayout {
+      id: step
       required property var modelData
       required property int index
       Layout.fillWidth: true
-      spacing: Style.spacing.xl
+      spacing: root.textGap
 
-      Rectangle {
+      // a numbered disc: done = a green check, active = accent ring, else a quiet number
+      IconBadge {
+        id: disc
         Layout.alignment: Qt.AlignTop
-        implicitWidth: Style.font.body * 1.9
-        implicitHeight: implicitWidth
-        radius: width / 2
-        color: modelData.done ? Theme.levelFill("ok") : (modelData.active ? Util.alpha(Commons.Color.accent, 0.16) : "transparent")
-        border.width: Style.normalBorderWidth
-        border.color: modelData.done ? Theme.success : (modelData.active ? Commons.Color.accent : Theme.hairline)
-        AppText {
-          anchors.centerIn: parent
-          visible: !modelData.done
-          text: String(index + 1)
-          size: "small"; strong: true
-          tone: modelData.active ? "accent" : "dim"
-        }
-        Icon { anchors.centerIn: parent; visible: !!modelData.done; glyph: Model.Glyph.check; color: Theme.success; size: Style.font.body }
+        size: root.discSize
+        glyph: step.modelData.done ? Model.Glyph.check : ""
+        text: step.modelData.done ? "" : String(step.index + 1)
+        tint: step.modelData.done ? Theme.success : (step.modelData.active ? Commons.Color.accent : Commons.Color.foreground)
+        fillAlpha: step.modelData.done || step.modelData.active ? 0.16 : 0.06
+        bordered: !!step.modelData.active
+        glyphColor: step.modelData.done ? Theme.success : (step.modelData.active ? Commons.Color.accent : Theme.dim)
       }
+      // the first line of text centred on the disc
       AppText {
         Layout.fillWidth: true
-        Layout.alignment: Qt.AlignVCenter
-        text: modelData.text
+        Layout.preferredWidth: 0
+        Layout.alignment: Qt.AlignTop
+        Layout.topMargin: Math.max(0, (disc.height - contentHeight / Math.max(1, lineCount)) / 2)
+        text: step.modelData.text
         wrapMode: Text.Wrap
-        tone: modelData.done ? "dim" : "primary"
+        tone: step.modelData.done ? "dim" : "primary"
       }
     }
   }

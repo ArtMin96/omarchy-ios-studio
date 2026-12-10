@@ -42,7 +42,7 @@ can't know.
 
 ## Where to set them
 
-- **App**: Projects › a project's More › Build settings. The Run, Check build, Build .ipa and
+- **App**: Projects › a project's ⋮ › Project › Build settings. The Run, Check build, Build .ipa and
   Re-sign buttons of a generated project stay off, with a tooltip pointing here, until Build
   generated project is on. The error of a refused build has a Build settings button too.
 - **MCP**: `ios_project_build_settings(project_path, prebuild=, env=, open_files=, allow_generated=,

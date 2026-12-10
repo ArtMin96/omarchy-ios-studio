@@ -28,8 +28,8 @@ QtObject {
     if (!p) return
     root.place()
     var a = root.top + y0, b = root.top + y1
-    if (a < p.contentY) p.contentY = Math.max(0, a - Style.spacing.lg)
-    else if (b > p.contentY + p.height) p.contentY = b - p.height + Style.spacing.lg
+    if (a < p.contentY) p.contentY = Math.max(0, a - Theme.gapMd)
+    else if (b > p.contentY + p.height) p.contentY = b - p.height + Theme.gapMd
   }
 
   // Anything above the view that moves it changes the page's content height or comes with a scroll;

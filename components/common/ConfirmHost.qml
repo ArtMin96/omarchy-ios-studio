@@ -81,49 +81,59 @@ Item {
   visible: opacity > 0.001
   opacity: opened ? 1 : 0
   enabled: opened
-  Behavior on opacity { NumberAnimation { duration: 120 } }
+  Behavior on opacity { NumberAnimation { duration: Theme.durBase; easing.type: Easing.Bezier; easing.bezierCurve: Theme.ease } }
+
+  readonly property color _tone: root.destructive ? Commons.Color.urgent : Commons.Color.accent
 
   Rectangle {
     anchors.fill: parent
     color: Theme.scrim
-    MouseArea { anchors.fill: parent; onClicked: root._finish(false) }
+    MouseArea { anchors.fill: parent; hoverEnabled: true; onClicked: root._finish(false); onWheel: function(wheel) { wheel.accepted = true } }
   }
 
-  BorderSurface {
+  // Same panel as Sheet (radiusLarge, hairline, sheetPadding, SheetHeader); a destructive question gets an
+  // urgent badge and border, and its confirm button is the danger kind.
+  Rectangle {
     id: card
     anchors.centerIn: parent
-    width: Math.min(parent.width - Style.spacing.huge * 4, Style.space(420))
-    implicitHeight: col.implicitHeight + Style.spacing.panelPadding * 2
+    width: Math.min(parent.width - Style.space(40) * 2, Style.space(440))
+    implicitHeight: col.implicitHeight + Theme.sheetPadding * 2
     height: implicitHeight
-    radius: Style.cornerRadius
+    radius: Theme.radiusLarge
     color: Commons.Color.popups.background
-    borderSpec: Border.flat(root.destructive ? Util.alpha(Commons.Color.urgent, 0.7) : Commons.Color.popups.border, Style.normalBorderWidth)
-    MouseArea { anchors.fill: parent }
-    transform: Scale { origin.x: card.width / 2; origin.y: card.height / 2; xScale: root.opened ? 1 : 0.97; yScale: xScale; Behavior on xScale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } } }
+    border.width: 1
+    border.color: root.destructive ? Util.alpha(Commons.Color.urgent, 0.45) : Theme.hairlineHot
+    MouseArea { anchors.fill: parent; onWheel: function(wheel) { wheel.accepted = true } }
+    transform: Scale {
+      origin.x: card.width / 2; origin.y: card.height / 2
+      xScale: root.opened ? 1 : 0.96; yScale: xScale
+      Behavior on xScale { NumberAnimation { duration: Theme.durSlide; easing.type: Easing.Bezier; easing.bezierCurve: Theme.ease } }
+    }
 
     ColumnLayout {
       id: col
       anchors.fill: parent
-      anchors.margins: Style.spacing.panelPadding
-      spacing: Style.spacing.xl
+      anchors.margins: Theme.sheetPadding
+      spacing: Theme.gapXl
 
-      RowLayout {
-        spacing: Style.spacing.xxl
+      SheetHeader {
         Layout.fillWidth: true
-        Icon { glyph: root.glyph; size: Style.font.display; color: root.destructive ? Commons.Color.urgent : Commons.Color.accent; Layout.alignment: Qt.AlignTop }
-        ColumnLayout {
-          Layout.fillWidth: true
-          spacing: Style.spacing.md
-          AppText { Layout.fillWidth: true; text: root.title; size: "heading"; strong: true; wrapMode: Text.Wrap }
-          AppText { Layout.fillWidth: true; visible: root.message !== ""; text: root.message; tone: "dim"; wrapMode: Text.Wrap; lineHeight: 1.25 }
-        }
+        glyph: root.glyph
+        tint: root.destructive ? Theme.errorTint : Commons.Color.accent
+        glyphColor: root._tone
+        title: root.title
+        subtitle: root.message
+        closable: false
       }
+      // Buttons at the right content edge, 8 px apart, the answer last. The highlighted one (Enter presses it)
+      // carries the cursor ring.
       RowLayout {
         Layout.fillWidth: true
-        Layout.topMargin: Style.spacing.md
+        Layout.topMargin: Theme.gapXs
+        spacing: Theme.buttonGap
         Item { Layout.fillWidth: true }
         ActionButton {
-          text: root.cancelText; kind: "secondary"
+          text: root.cancelText; kind: "ghost"
           hasCursor: root.selectedIndex === 0
           onHovered: function(h) { if (h) root.selectedIndex = 0 }
           onClicked: root._finish(false)

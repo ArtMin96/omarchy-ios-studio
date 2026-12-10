@@ -42,5 +42,5 @@ Text {
     default: return Commons.Color.foreground
     }
   }
-  Behavior on color { ColorAnimation { duration: 160 } }
+  Behavior on color { ColorAnimation { duration: Theme.durHover } }
 }

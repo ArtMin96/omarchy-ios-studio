@@ -17,8 +17,8 @@ GridLayout {
   id: root
   readonly property bool narrow: width > 0 && width < Style.space(680)
   columns: narrow ? 1 : 2
-  columnSpacing: Style.spacing.huge * 2
-  rowSpacing: Style.spacing.huge
+  columnSpacing: Theme.gapXxl
+  rowSpacing: Theme.gapXl
   required property var app
   readonly property var svc: app.device
   property int rotationSteps: 0
@@ -122,14 +122,14 @@ GridLayout {
     highlightSpace: inspector.space
     onFrameShown: function(url) { root.svc.ackFrame(url) }
     mirrorService: root.svc
-    Behavior on Layout.preferredWidth { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
-    Behavior on Layout.preferredHeight { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+    Behavior on Layout.preferredWidth { NumberAnimation { duration: Theme.dur(260); easing.type: Easing.OutCubic } }
+    Behavior on Layout.preferredHeight { NumberAnimation { duration: Theme.dur(260); easing.type: Easing.OutCubic } }
   }
 
   ColumnLayout {
     Layout.fillWidth: true
     Layout.alignment: Qt.AlignTop
-    spacing: Style.spacing.huge
+    spacing: Theme.pageGap
 
     PageTabs {
       Layout.fillWidth: true
@@ -166,217 +166,231 @@ GridLayout {
     ColumnLayout {
       Layout.fillWidth: true
       visible: root.pane === "view"
-      spacing: Style.spacing.huge
+      spacing: Theme.pageGap
 
-      ColumnLayout {
+      // ---------------------------------------------------------------- live view
+      Card {
         Layout.fillWidth: true
-        spacing: Style.spacing.md
-        RowLayout {
+        title: root.svc.mirroring ? "Watching your iPhone" : "Live view"
+        subtitle: root.description
+        glyph: Model.Glyph.camera
+        glyphBadge: true
+        glyphColor: Theme.hueDevice
+        contentSpacing: Theme.gapLg
+        actions: [ StatusPill { visible: root.liveText !== ""; live: root.svc.mirrorActive === "stream" || root.svc.mirrorActive === "screenshot"; level: root.svc.mirrorActive === "stream" ? "ok" : "info"; text: root.liveText; dot: true } ]
+
+        // how it's shown
+        Flow {
           Layout.fillWidth: true
-          spacing: Style.spacing.lg
-          AppText { text: root.svc.mirroring ? "Watching your iPhone" : "Screen"; size: "heading"; strong: true }
-          StatusPill { visible: root.liveText !== ""; level: root.svc.mirrorActive === "stream" ? "ok" : "info"; text: root.liveText; showGlyph: false }
-          Item { Layout.fillWidth: true }
-        }
-        AppText { Layout.fillWidth: true; wrapMode: Text.Wrap; tone: "dim"; text: root.description }
-      }
-
-      // how it's shown
-      Flow {
-        Layout.fillWidth: true
-        spacing: Style.spacing.lg
-        ButtonGroupLite {
-          id: viewGroup
-          options: [{ value: "auto", label: "Smooth" }, { value: "screenshot", label: "Screenshots" }, { value: "airplay", label: "AirPlay" }]
-          value: root.view
-          onPicked: function(v) { root.pickView(v) }
-        }
-        AppText { visible: root.view === "screenshot"; text: "Speed"; tone: "dim"; size: "small"; height: viewGroup.height; verticalAlignment: Text.AlignVCenter }
-        ButtonGroupLite {
-          visible: root.view === "screenshot"
-          options: [{ value: "1", label: "1 fps" }, { value: "2", label: "2 fps" }, { value: "8", label: "Max" }]
-          value: String(root.svc.mirrorFps >= 8 ? 8 : root.svc.mirrorFps)
-          onPicked: function(v) { root.svc.setFps(Number(v)) }
-        }
-      }
-
-      // in-app live view
-      Flow {
-        Layout.fillWidth: true
-        visible: !root.airplayView
-        spacing: Style.spacing.lg
-        ActionButton {
-          text: root.svc.mirroring ? "Stop" : "Start live view"
-          glyph: root.svc.mirroring ? Model.Glyph.stop : Model.Glyph.play
-          kind: "primary"
-          enabled: root.svc.connected
-          onClicked: root.svc.mirroring ? root.svc.stopMirror() : root.svc.startMirror()
-        }
-      }
-
-      // AirPlay (UxPlay)
-      ColumnLayout {
-        Layout.fillWidth: true
-        visible: root.airplayView
-        spacing: Style.spacing.md
-        RowLayout {
-          Layout.fillWidth: true
-          spacing: Style.spacing.lg
-          ActionButton {
-            visible: root.uxplayInstalled
-            kind: "primary"
-            text: uxplay.running ? "Stop AirPlay receiver" : "Start AirPlay receiver"
-            glyph: uxplay.running ? Model.Glyph.stop : Model.Glyph.window
-            onClicked: {
-              if (uxplay.running) { uxplay.running = false; return }
-              uxplay.running = true
-              root.app.toast("On your iPhone: Control Center › Screen Mirroring › iOS Studio", "info")
-            }
+          spacing: Theme.buttonGap
+          ButtonGroupLite {
+            id: viewGroup
+            options: [{ value: "auto", label: "Smooth" }, { value: "screenshot", label: "Screenshots" }, { value: "airplay", label: "AirPlay" }]
+            value: root.view
+            onPicked: function(v) { root.pickView(v) }
           }
+          AppText { visible: root.view === "screenshot"; text: "Speed"; tone: "dim"; size: "small"; height: viewGroup.height; verticalAlignment: Text.AlignVCenter }
+          ButtonGroupLite {
+            visible: root.view === "screenshot"
+            options: [{ value: "1", label: "1 fps" }, { value: "2", label: "2 fps" }, { value: "8", label: "Max" }]
+            value: String(root.svc.mirrorFps >= 8 ? 8 : root.svc.mirrorFps)
+            onPicked: function(v) { root.svc.setFps(Number(v)) }
+          }
+        }
+
+        // in-app live view
+        Flow {
+          Layout.fillWidth: true
+          visible: !root.airplayView
+          spacing: Theme.buttonGap
           ActionButton {
-            visible: !root.uxplayInstalled
+            text: root.svc.mirroring ? "Stop" : "Start live view"
+            glyph: root.svc.mirroring ? Model.Glyph.stop : Model.Glyph.play
             kind: "primary"
-            text: "Set up AirPlay mirroring"; glyph: Model.Glyph.download
-            onClicked: root.app.openSetupStep("uxplay")
+            enabled: root.svc.connected
+            onClicked: root.svc.mirroring ? root.svc.stopMirror() : root.svc.startMirror()
+          }
+        }
+
+        // AirPlay (UxPlay)
+        ColumnLayout {
+          Layout.fillWidth: true
+          visible: root.airplayView
+          spacing: Theme.gapMd
+          RowLayout {
+            Layout.fillWidth: true
+            spacing: Theme.buttonGap
+            ActionButton {
+              visible: root.uxplayInstalled
+              kind: "primary"
+              text: uxplay.running ? "Stop AirPlay receiver" : "Start AirPlay receiver"
+              glyph: uxplay.running ? Model.Glyph.stop : Model.Glyph.window
+              onClicked: {
+                if (uxplay.running) { uxplay.running = false; return }
+                uxplay.running = true
+                root.app.toast("On your iPhone: Control Center › Screen Mirroring › iOS Studio", "info")
+              }
+            }
+            ActionButton {
+              visible: !root.uxplayInstalled
+              kind: "primary"
+              text: "Set up AirPlay mirroring"; glyph: Model.Glyph.download
+              onClicked: root.app.openSetupStep("uxplay")
+            }
+            AppText {
+              Layout.fillWidth: true
+              visible: uxplay.running
+              text: "Waiting for your iPhone: open Control Center › Screen Mirroring and pick “iOS Studio”. Same Wi-Fi needed."
+              size: "small"; tone: "dim"; wrapMode: Text.Wrap
+            }
           }
           AppText {
             Layout.fillWidth: true
-            visible: uxplay.running
-            text: "Waiting for your iPhone: open Control Center › Screen Mirroring and pick “iOS Studio”. Same Wi-Fi needed."
-            size: "small"; tone: "dim"; wrapMode: Text.Wrap
+            visible: !root.uxplayInstalled
+            text: "AirPlay needs the free UxPlay receiver. Setup installs it in a few minutes."
+            size: "small"; tone: "faint"; wrapMode: Text.Wrap
+          }
+        }
+
+        // why it isn't smooth / what streaming does to the phone
+        RowLayout {
+          Layout.fillWidth: true
+          visible: !root.airplayView && (root.svc.mirrorNotice !== "" || root.view === "auto")
+          spacing: Theme.iconGap
+          Icon { glyph: Model.Glyph.info; color: root.svc.mirrorNotice !== "" ? Theme.levelColor("warn") : Theme.faint; Layout.alignment: Qt.AlignTop; Layout.topMargin: Theme.gapXxs }
+          AppText {
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            size: "small"
+            tone: root.svc.mirrorNotice !== "" ? "dim" : "faint"
+            text: root.svc.mirrorNotice !== "" ? root.svc.mirrorNotice
+                : "While it streams, your iPhone shows a screen-sharing indicator and apps can't use the camera or microphone. Pick Screenshots if your app needs them."
+          }
+        }
+
+        ErrorState {
+          Layout.fillWidth: true
+          visible: !!root.svc.mirrorError && !root.airplayView
+          banner: true
+          app: root.app
+          error: root.svc.mirrorError
+          onRetry: root.svc.startMirror()
+        }
+      }
+
+      // ---------------------------------------------------------------- record
+      Card {
+        Layout.fillWidth: true
+        title: "Record"
+        subtitle: root.recActive ? "" : "Short videos for bug reports"
+        glyph: Model.Glyph.video
+        glyphBadge: true
+        glyphColor: root.recActive ? Theme.error : Theme.hueDevice
+        contentSpacing: Theme.gapLg
+        Flow {
+          Layout.fillWidth: true
+          spacing: Theme.buttonGap
+          visible: !root.airplayView
+          // the button and the segmented limit share one height, so their edges and text line up
+          readonly property real rowH: Math.max(recBtn.implicitHeight, recLimitGroup.implicitHeight)
+          ActionButton {
+            id: recBtn
+            compact: true
+            height: parent.rowH
+            text: !root.recActive ? "Record" : (root.recNow.state === "finishing" ? "Saving…" : "Stop recording")
+            glyph: root.recActive ? Model.Glyph.stop : Model.Glyph.dot
+            kind: root.recActive ? "danger" : "secondary"
+            busy: root.recActive && root.recNow.state === "finishing"
+            enabled: root.svc.connected || root.recActive
+            onClicked: root.recActive ? root.svc.stopRecording() : root.svc.startRecording(root.recLimit)
+          }
+          AppText {
+            visible: root.recActive
+            height: recLimitGroup.height; verticalAlignment: Text.AlignVCenter
+            text: Model.clock(root.recElapsed) + " / " + Model.clock(root.rec ? (root.rec.maxSeconds || root.recLimit) : root.recLimit)
+                  + (root.rec && root.rec.bytes ? "  ·  " + Model.formatBytes(root.rec.bytes) : "")
+            tone: "dim"
+          }
+          AppText { visible: !root.recActive; text: "Up to"; tone: "dim"; size: "small"; height: recLimitGroup.height; verticalAlignment: Text.AlignVCenter }
+          ButtonGroupLite {
+            id: recLimitGroup
+            height: parent.rowH
+            visible: !root.recActive
+            options: [{ value: "30", label: "30 s" }, { value: "60", label: "1 min" }, { value: "300", label: "5 min" }]
+            value: String(root.recLimit)
+            onPicked: function(v) { root.recLimit = Number(v) }
           }
         }
         AppText {
           Layout.fillWidth: true
-          visible: !root.uxplayInstalled
-          text: "AirPlay needs the free UxPlay receiver. Setup installs it in a few minutes."
+          visible: root.airplayView
+          text: "Recording works with the Smooth and Screenshots views."
           size: "small"; tone: "faint"; wrapMode: Text.Wrap
         }
-      }
 
-      // why it isn't smooth / what streaming does to the phone
-      RowLayout {
-        Layout.fillWidth: true
-        visible: !root.airplayView && (root.svc.mirrorNotice !== "" || root.view === "auto")
-        spacing: Style.spacing.md
-        Icon { glyph: Model.Glyph.info; color: root.svc.mirrorNotice !== "" ? Theme.levelColor("warn") : Theme.faint; Layout.alignment: Qt.AlignTop }
-        AppText {
+        ErrorState {
           Layout.fillWidth: true
-          wrapMode: Text.Wrap
-          size: "small"
-          tone: root.svc.mirrorNotice !== "" ? "dim" : "faint"
-          text: root.svc.mirrorNotice !== "" ? root.svc.mirrorNotice
-              : "While it streams, your iPhone shows a screen-sharing indicator and apps can't use the camera or microphone. Pick Screenshots if your app needs them."
+          visible: !!root.rec && root.rec.state === "failed" && !!root.rec.error
+          banner: true
+          app: root.app
+          error: root.rec && root.rec.error ? root.rec.error : null
+          onRetry: root.svc.startRecording(root.recLimit)
         }
-      }
 
-      ErrorState {
-        Layout.fillWidth: true
-        visible: !!root.svc.mirrorError && !root.airplayView
-        banner: true
-        app: root.app
-        error: root.svc.mirrorError
-        onRetry: root.svc.startMirror()
-      }
-
-      // ---------------------------------------------------------------- record
-      SectionHeader { Layout.fillWidth: true; text: "Record"; detail: root.recActive ? "" : "Short videos for bug reports" }
-      Flow {
-        Layout.fillWidth: true
-        spacing: Style.spacing.lg
-        visible: !root.airplayView
-        // the button and the segmented limit share one height, so their edges and text line up
-        readonly property real rowH: Math.max(recBtn.implicitHeight, recLimitGroup.implicitHeight)
-        ActionButton {
-          id: recBtn
-          compact: true
-          height: parent.rowH
-          text: !root.recActive ? "Record" : (root.recNow.state === "finishing" ? "Saving…" : "Stop recording")
-          glyph: root.recActive ? Model.Glyph.stop : Model.Glyph.dot
-          kind: root.recActive ? "danger" : "secondary"
-          busy: root.recActive && root.recNow.state === "finishing"
-          enabled: root.svc.connected || root.recActive
-          onClicked: root.recActive ? root.svc.stopRecording() : root.svc.startRecording(root.recLimit)
-        }
-        AppText {
-          visible: root.recActive
-          height: recLimitGroup.height; verticalAlignment: Text.AlignVCenter
-          text: Model.clock(root.recElapsed) + " / " + Model.clock(root.rec ? (root.rec.maxSeconds || root.recLimit) : root.recLimit)
-                + (root.rec && root.rec.bytes ? "  ·  " + Model.formatBytes(root.rec.bytes) : "")
-          tone: "dim"
-        }
-        AppText { visible: !root.recActive; text: "Up to"; tone: "dim"; size: "small"; height: recLimitGroup.height; verticalAlignment: Text.AlignVCenter }
-        ButtonGroupLite {
-          id: recLimitGroup
-          height: parent.rowH
-          visible: !root.recActive
-          options: [{ value: "30", label: "30 s" }, { value: "60", label: "1 min" }, { value: "300", label: "5 min" }]
-          value: String(root.recLimit)
-          onPicked: function(v) { root.recLimit = Number(v) }
-        }
-      }
-      AppText {
-        Layout.fillWidth: true
-        visible: root.airplayView
-        text: "Recording works with the Smooth and Screenshots views."
-        size: "small"; tone: "faint"; wrapMode: Text.Wrap
-      }
-
-      ErrorState {
-        Layout.fillWidth: true
-        visible: !!root.rec && root.rec.state === "failed" && !!root.rec.error
-        banner: true
-        app: root.app
-        error: root.rec && root.rec.error ? root.rec.error : null
-        onRetry: root.svc.startRecording(root.recLimit)
-      }
-
-      // the finished recording
-      ColumnLayout {
-        Layout.fillWidth: true
-        visible: root.recDone
-        spacing: Style.spacing.md
-        AppText {
+        // the finished recording
+        ColumnLayout {
           Layout.fillWidth: true
-          wrapMode: Text.Wrap
-          text: !root.recDone ? "" : (root.recNow.placeholder ? (root.recNow.notice || "")
-                : "Saved a " + Model.clock(root.recNow.seconds) + " video (" + Model.formatBytes(root.recNow.bytes) + ", "
-                  + (root.recNow.mode === "stream" ? "smooth" : "from screenshots") + ")")
-        }
-        AppText {
-          Layout.fillWidth: true
-          visible: root.recDone && !root.recNow.placeholder
-          text: !root.recDone ? "" : (root.recNow.path.indexOf(root.app.home + "/") === 0 ? "~" + root.recNow.path.slice(root.app.home.length) : root.recNow.path)
-          size: "small"; tone: "faint"; elide: Text.ElideMiddle
-        }
-        Flow {
-          Layout.fillWidth: true
-          spacing: Style.spacing.lg
-          ActionButton { visible: root.recDone && !root.recNow.placeholder; text: "Show in folder"; glyph: Model.Glyph.folderOpen; onClicked: root.showRecording() }
-          ActionButton { visible: root.recDone && !root.recNow.placeholder; text: "Copy path"; glyph: Model.Glyph.copy; onClicked: root.copyRecordingPath() }
-          ActionButton { text: "Done"; kind: "ghost"; onClicked: root.svc.dismissRecording() }
-        }
-        // inline player; left out when Qt Multimedia isn't installed (the Loader fails quietly)
-        Loader {
-          id: preview
-          Layout.preferredWidth: Style.space(160)
-          Layout.preferredHeight: active && status === Loader.Ready ? Style.space(348) : 0
-          active: root.recDone && !root.recNow.placeholder
-          visible: status === Loader.Ready
-          source: "DeviceRecordingPreview.qml"
-          onLoaded: item.source = Qt.binding(function() { return root.recDone ? Util.fileUrl(root.recNow.path) : "" })
+          visible: root.recDone
+          spacing: Theme.gapSm
+          AppText {
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            text: !root.recDone ? "" : (root.recNow.placeholder ? (root.recNow.notice || "")
+                  : "Saved a " + Model.clock(root.recNow.seconds) + " video (" + Model.formatBytes(root.recNow.bytes) + ", "
+                    + (root.recNow.mode === "stream" ? "smooth" : "from screenshots") + ")")
+          }
+          AppText {
+            Layout.fillWidth: true
+            visible: root.recDone && !root.recNow.placeholder
+            text: !root.recDone ? "" : (root.recNow.path.indexOf(root.app.home + "/") === 0 ? "~" + root.recNow.path.slice(root.app.home.length) : root.recNow.path)
+            size: "small"; tone: "faint"; elide: Text.ElideMiddle
+          }
+          Flow {
+            Layout.fillWidth: true
+            spacing: Theme.buttonGap
+            ActionButton { visible: root.recDone && !root.recNow.placeholder; text: "Show in folder"; glyph: Model.Glyph.folderOpen; onClicked: root.showRecording() }
+            ActionButton { visible: root.recDone && !root.recNow.placeholder; text: "Copy path"; glyph: Model.Glyph.copy; onClicked: root.copyRecordingPath() }
+            ActionButton { text: "Done"; kind: "ghost"; onClicked: root.svc.dismissRecording() }
+          }
+          // inline player; left out when Qt Multimedia isn't installed (the Loader fails quietly)
+          Loader {
+            id: preview
+            Layout.preferredWidth: Style.space(160)
+            Layout.preferredHeight: active && status === Loader.Ready ? Style.space(348) : 0
+            active: root.recDone && !root.recNow.placeholder
+            visible: status === Loader.Ready
+            source: "DeviceRecordingPreview.qml"
+            onLoaded: item.source = Qt.binding(function() { return root.recDone ? Util.fileUrl(root.recNow.path) : "" })
+          }
         }
       }
 
       // ---------------------------------------------------------------- stills
-      SectionHeader { Layout.fillWidth: true; text: "Capture" }
-      Flow {
+      Card {
         Layout.fillWidth: true
-        spacing: Style.spacing.lg
-        ActionButton { text: "Take screenshot"; glyph: Model.Glyph.camera; busy: root.svc.shooting; enabled: root.svc.connected; onClicked: root.svc.screenshot() }
-        ActionButton { text: "Save to Pictures"; glyph: Model.Glyph.save; enabled: root.svc.connected || root.currentFile !== ""; onClicked: root.saveShot() }
-        ActionButton { text: "Copy image"; glyph: Model.Glyph.copy; enabled: root.svc.connected || root.currentFile !== ""; onClicked: root.copyShot() }
-        ActionButton { text: "Rotate"; glyph: Model.Glyph.sync; onClicked: root.rotationSteps = (root.rotationSteps + 1) % 4 }
+        title: "Capture"
+        subtitle: "Stills of the iPhone's screen"
+        glyph: Model.Glyph.image
+        glyphBadge: true
+        glyphColor: Theme.hueDevice
+        Flow {
+          Layout.fillWidth: true
+          spacing: Theme.buttonGap
+          ActionButton { text: "Take screenshot"; glyph: Model.Glyph.camera; busy: root.svc.shooting; enabled: root.svc.connected; onClicked: root.svc.screenshot() }
+          ActionButton { text: "Save to Pictures"; glyph: Model.Glyph.save; enabled: root.svc.connected || root.currentFile !== ""; onClicked: root.saveShot() }
+          ActionButton { text: "Copy image"; glyph: Model.Glyph.copy; enabled: root.svc.connected || root.currentFile !== ""; onClicked: root.copyShot() }
+          ActionButton { text: "Rotate"; glyph: Model.Glyph.sync; onClicked: root.rotationSteps = (root.rotationSteps + 1) % 4 }
+        }
       }
     }
   }

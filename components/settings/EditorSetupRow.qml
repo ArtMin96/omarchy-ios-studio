@@ -52,7 +52,7 @@ Item {
   readonly property string nextText: result && result.next ? (Array.isArray(result.next) ? result.next.join(" ") : String(result.next)) : ""
 
   Layout.fillWidth: true
-  implicitHeight: col.implicitHeight + Style.spacing.lg * 2
+  implicitHeight: col.implicitHeight + Theme.gapLg * 2
 
   Rectangle {
     visible: !root.first
@@ -65,27 +65,35 @@ Item {
   ColumnLayout {
     id: col
     anchors.fill: parent
-    anchors.topMargin: Style.spacing.lg
-    anchors.bottomMargin: Style.spacing.lg
-    spacing: Style.spacing.lg
+    anchors.topMargin: Theme.gapLg
+    anchors.bottomMargin: Theme.gapLg
+    spacing: Theme.gapLg
 
     RowLayout {
       Layout.fillWidth: true
-      spacing: Style.spacing.xxl
+      spacing: Theme.gapLg
 
-      IconTile { id: tile; glyph: Model.Glyph.fileCode; level: root.edState === "ready" ? "ok" : "" }
+      IconBadge {
+        id: tile
+        Layout.alignment: Qt.AlignVCenter
+        glyph: Model.Glyph.fileCode
+        tint: root.edState === "ready" ? Theme.success : Commons.Color.foreground
+        fillAlpha: root.edState === "ready" ? 0.15 : 0.07
+        glyphColor: root.edState === "ready" ? Theme.success : Commons.Color.foreground
+      }
 
       ColumnLayout {
         Layout.fillWidth: true
         Layout.alignment: Qt.AlignVCenter
-        spacing: Style.spacing.xxs
+        spacing: Theme.gapXxs
         RowLayout {
           Layout.fillWidth: true
-          spacing: Style.spacing.lg
-          AppText { text: root.displayName; elide: Text.ElideRight; Layout.maximumWidth: implicitWidth + 1; Layout.fillWidth: true }
+          spacing: Theme.gapMd
+          AppText { text: root.displayName; strong: true; elide: Text.ElideRight; Layout.maximumWidth: implicitWidth + 1; Layout.fillWidth: true }
           StatusPill {
-            quiet: root.edState !== "ready"
-            showGlyph: root.edState === "ready" || root.edState === "partial"
+            dot: true
+            compact: true
+            quiet: root.edState !== "ready" && root.edState !== "partial"
             level: root.manualNvim ? "info" : (root.section ? root.section.stateLevel(root.edState) : "info")
             text: root.manualNvim ? "Set up by hand" : (root.section ? root.section.stateText(root.edState) : "")
           }
@@ -140,13 +148,13 @@ Item {
     // ---- the dry run, or what it did
     ColumnLayout {
       Layout.fillWidth: true
-      Layout.leftMargin: tile.side + Style.spacing.xxl
+      Layout.leftMargin: tile.size + Theme.gapLg      // under the name, past the badge
       visible: root.open || root.planState === "error"
-      spacing: Style.spacing.md
+      spacing: Theme.gapMd
 
       ColumnLayout {
         Layout.fillWidth: true
-        spacing: Style.spacing.sm
+        spacing: Theme.gapSm
         Repeater {
           model: root.result ? (root.result.actions || []) : []
           delegate: RowLayout {
@@ -154,7 +162,7 @@ Item {
             required property var modelData
             readonly property bool skip: modelData.kind === "skip"
             Layout.fillWidth: true
-            spacing: Style.spacing.lg
+            spacing: Theme.gapLg
             AppText {
               Layout.preferredWidth: Style.space(80)
               Layout.alignment: Qt.AlignTop
@@ -222,7 +230,7 @@ Item {
 
       Row {
         visible: !root.done
-        spacing: Style.spacing.md
+        spacing: Theme.buttonGap
         ActionButton {
           visible: root.changes.length > 0
           compact: true

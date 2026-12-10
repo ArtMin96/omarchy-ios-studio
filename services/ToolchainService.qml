@@ -28,7 +28,8 @@ Item {
   Resource {
     id: updatesRes
     fetch: root.app.cli.fetcher(["updates", "status"], "", { timeout: 15000 })
-    onSucceeded: root._autoCheck()
+    onSucceeded: { root._settleChannel(); root._autoCheck() }
+    onFailed: root._settleChannel()
   }
   readonly property alias infoResource: infoRes
   readonly property alias diskResource: diskRes
@@ -154,7 +155,13 @@ Item {
   //   checkUpdates(force), update(id), updateAll(), putBack(), setChannel(ch), cancelUpdate(), dismissFailure()
   readonly property var updates: updatesRes.data && updatesRes.data.components ? updatesRes.data : null
   readonly property int updateCount: updates && updates.count ? updates.count : 0
+  // The channel shown while a switch is in flight, and until a status read made after it lands (a read
+  // already running when the switch was saved still carries the old channel; showing it would flick back).
   property string pendingChannel: ""
+  property bool _channelSaved: false   // `updates channel --set` answered; waiting for a fresh status read
+  property int _channelEpoch: 0        // bumped by each saved switch; a check started before one reports the old channel
+  property int _checkEpoch: 0
+  property string _savedChannel: ""
   readonly property string channel: pendingChannel || (updates && updates.channel ? updates.channel : "tested")
   readonly property bool checking: checkJob.running
   readonly property bool applying: applyJob.running
@@ -171,6 +178,7 @@ Item {
   function checkUpdates(force) {
     if (checkJob.running || applyJob.running) return
     root._manualCheck = !!force
+    root._checkEpoch = root._channelEpoch
     checkJob.start(["updates", "check"].concat(force ? ["--force"] : []))
   }
 
@@ -244,16 +252,33 @@ Item {
       })
       return
     }
-    root.pendingChannel = ch
+    root.pendingChannel = ch   // optimistic: the control moves at once
+    root._channelSaved = false
     root.app.cli.call(["updates", "channel", "--set", ch], "", function(d) {
-      root.pendingChannel = ""
-      root.app.setSetting("toolchainChannel", d && d.channel ? d.channel : ch)
-      updatesRes.load(true)
-      if (ch === "latest" && root.updates && !root.updates.checkedAt) root.checkUpdates(true)
+      var saved = d && d.channel ? d.channel : ch
+      root.app.setSetting("toolchainChannel", saved)
+      // keep showing the saved channel until a status read started after this lands (_settleChannel)
+      root.pendingChannel = saved
+      root._channelSaved = true
+      root._savedChannel = saved
+      root._channelEpoch++
+      if (updatesRes.data && updatesRes.data.components)
+        updatesRes.set(Object.assign({}, updatesRes.data, { channel: saved }))
+      updatesRes.load(true)   // queued behind a read already in flight, if any
+      if (saved === "latest" && root.updates && !root.updates.checkedAt) root.checkUpdates(true)
     }, function(e) {
-      root.pendingChannel = ""
+      root.pendingChannel = ""   // roll back to the channel the status says
+      root._channelSaved = false
       root.app.toastError(e)
     })
+  }
+
+  // A status read settled: once no reload is queued behind it, it was started after the switch was saved,
+  // so the status is the truth again.
+  function _settleChannel() {
+    if (!root._channelSaved || updatesRes._reloadQueued) return
+    root._channelSaved = false
+    root.pendingChannel = ""
   }
 
   function cancelUpdate() { if (applyJob.running) applyJob.write({ cancel: true }) }
@@ -274,8 +299,11 @@ Item {
     id: checkJob
     program: [root.app.helperPath]
     onFinished: function(ok, data, error) {
-      if (data && data.components) updatesRes.set(data)
-      else updatesRes.load(true)
+      // a check started before the last channel switch carries the old channel: keep its results, take the
+      // channel from the switch, and re-read the status so the offered versions match the channel
+      const before = root._checkEpoch !== root._channelEpoch
+      if (data && data.components) updatesRes.set(before ? Object.assign({}, data, { channel: root._savedChannel }) : data)
+      if (before || !(data && data.components)) updatesRes.load(true)
       if (ok) root.lastFailure = null
       if (!ok && root._manualCheck && error && error.code !== "cancelled") root.app.toast(Model.updateErrorText(error), "error")
       root._manualCheck = false

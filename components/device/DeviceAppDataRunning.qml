@@ -13,8 +13,8 @@ Rectangle {
   required property var view
   property string text: ""
 
-  implicitHeight: row.implicitHeight + Style.spacing.lg * 2
-  radius: Style.cornerRadius
+  implicitHeight: row.implicitHeight + Theme.gapMd * 2
+  radius: Theme.radius
   // a quiet surface with the warn glyph: a warn-tinted fill turns olive over green themes
   color: Theme.surface
   border.width: Style.normalBorderWidth
@@ -23,9 +23,9 @@ Rectangle {
   RowLayout {
     id: row
     anchors.fill: parent
-    anchors.margins: Style.spacing.lg
-    anchors.leftMargin: Style.spacing.xxl
-    spacing: Style.spacing.lg
+    anchors.margins: Theme.gapMd
+    anchors.leftMargin: Theme.rowPadX
+    spacing: Theme.gapMd
     // the glyph centred on the title's first line
     FontMetrics { id: fm; font: title.font }
     Item {
@@ -37,7 +37,7 @@ Rectangle {
     ColumnLayout {
       Layout.fillWidth: true
       Layout.alignment: Qt.AlignVCenter
-      spacing: Style.spacing.xxs
+      spacing: Theme.gapXxs
       AppText { id: title; Layout.fillWidth: true; text: root.view.appName + " is running"; strong: true; wrapMode: Text.Wrap }
       AppText { Layout.fillWidth: true; visible: root.text !== ""; text: root.text; size: "small"; tone: "dim"; wrapMode: Text.Wrap }
     }

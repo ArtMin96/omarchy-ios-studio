@@ -18,9 +18,9 @@ RowLayout {
 
   signal cleanUp()
 
-  spacing: Style.spacing.lg
-  Layout.leftMargin: Style.spacing.xl
-  Layout.rightMargin: Style.spacing.md
+  spacing: Theme.gapMd
+  Layout.leftMargin: Theme.gapLg
+  Layout.rightMargin: Theme.gapSm
 
   function names() { return Model.hotReloadFileNames(root.files) }
 

@@ -41,7 +41,7 @@ ColumnLayout {
   }
   readonly property var images: result ? result.outputs.filter(function(p) { return /\.(png|jpe?g|gif|webp|bmp)$/i.test(p) }) : []
 
-  spacing: Style.spacing.xl
+  spacing: Theme.pageGap
 
   onActiveChanged: if (active) _ensure()
   onDevAppsChanged: if (active) _ensure()
@@ -109,7 +109,7 @@ ColumnLayout {
     for (var pp = root.parent; pp; pp = pp.parent) {
       if (pp.flickable && pp.flickable.contentItem) {
         var f = pp.flickable
-        var y = resultsCol.mapToItem(f.contentItem, 0, 0).y - Style.spacing.huge
+        var y = resultsCol.mapToItem(f.contentItem, 0, 0).y - Theme.gapXl
         f.contentY = Math.max(0, Math.min(y, f.contentHeight - f.height))
         return
       }
@@ -128,18 +128,6 @@ ColumnLayout {
     onAccepted: root.addInputs(selectedFiles.map(function(u) { return decodeURIComponent(String(u).replace(/^file:\/\//, "")) }))
   }
 
-  // ---- intro
-  RowLayout {
-    Layout.fillWidth: true
-    spacing: Style.spacing.lg
-    AppText {
-      Layout.fillWidth: true
-      wrapMode: Text.Wrap; tone: "dim"
-      text: "Feed your app's camera code with images and videos from this computer instead of the camera, and get its results back. The app needs a small test hook."
-    }
-    ActionButton { text: "How to add the hook"; glyph: Model.Glyph.help; kind: "ghost"; compact: true; onClicked: root.docs() }
-  }
-
   EmptyState {
     Layout.fillWidth: true
     visible: root.svc.appsStatus === "ready" && root.devApps.length === 0
@@ -152,99 +140,112 @@ ColumnLayout {
   }
 
   // ---- form
-  GridLayout {
+  Card {
     Layout.fillWidth: true
     visible: root.devApps.length > 0
-    columns: width > Style.space(620) ? 2 : 1
-    columnSpacing: Style.spacing.huge
-    rowSpacing: Style.spacing.lg
+    title: "Camera test"
+    subtitle: "Feed your app's camera code with images and videos from this computer instead of the camera, and get its results back. The app needs a small test hook."
+    glyph: Model.Glyph.camera
+    glyphBadge: true
+    glyphColor: Theme.hueDevice
+    contentSpacing: Theme.gapLg
+    actions: [ ActionButton { text: "How to add the hook"; glyph: Model.Glyph.help; kind: "ghost"; compact: true; onClicked: root.docs() } ]
 
-    AppText { text: "App"; tone: "dim"; size: "small" }
-    Dropdown {
-      showLabel: false
-      Layout.preferredWidth: Style.space(300)
-      enabled: !root.running
-      value: root.bundleId
-      options: root.devApps.map(function(a) { return { value: a.bundleId, label: a.name } })
-      onChanged: function(v) { root.bundleId = v; root.app.setSetting("cameraTestApp", v) }
-    }
-
-    AppText { text: "Test files"; tone: "dim"; size: "small"; Layout.alignment: Qt.AlignTop; Layout.topMargin: Style.spacing.md }
-    ColumnLayout {
+    GridLayout {
       Layout.fillWidth: true
-      spacing: Style.spacing.xxs
-      Item {
+      columns: width > Style.space(620) ? 2 : 1
+      columnSpacing: Theme.gapXl
+      rowSpacing: Theme.gapLg
+
+      AppText { text: "App"; tone: "dim"; size: "small" }
+      AppSelect {
+        showLabel: false
+        Layout.preferredWidth: Style.space(300)
+        enabled: !root.running
+        value: root.bundleId
+        options: root.devApps.map(function(a) { return { value: a.bundleId, label: a.name } })
+        onChanged: function(v) { root.bundleId = v; root.app.setSetting("cameraTestApp", v) }
+      }
+
+      AppText { text: "Test files"; tone: "dim"; size: "small"; Layout.alignment: Qt.AlignTop; Layout.preferredHeight: Theme.controlHeight; verticalAlignment: Text.AlignVCenter }
+      ColumnLayout {
         Layout.fillWidth: true
-        implicitHeight: inputList.implicitHeight
-        ColumnLayout {
-          id: inputList
-          anchors.left: parent.left; anchors.right: parent.right
-          spacing: Style.spacing.xxs
-          Repeater {
-            model: root.inputs
-            delegate: ListRow {
-              id: irow
-              required property var modelData
-              Layout.fillWidth: true
-              glyph: /\.(mov|mp4|m4v)$/i.test(modelData) ? Model.Glyph.video : Model.Glyph.image
-              title: modelData.substring(modelData.lastIndexOf("/") + 1)
-              subtitle: modelData.indexOf(root.app.home) === 0 ? "~" + modelData.substring(root.app.home.length, modelData.lastIndexOf("/")) : modelData.substring(0, modelData.lastIndexOf("/"))
-              trailing: [ IconButton { glyph: Model.Glyph.close; tooltip: "Remove"; enabled: !root.running; onClicked: root.removeInput(irow.modelData) } ]
+        spacing: Theme.gapXxs
+        Item {
+          Layout.fillWidth: true
+          implicitHeight: inputList.implicitHeight
+          ColumnLayout {
+            id: inputList
+            anchors.left: parent.left; anchors.right: parent.right
+            spacing: Theme.gapXxs
+            Repeater {
+              model: root.inputs
+              delegate: ListRow {
+                id: irow
+                required property var modelData
+                Layout.fillWidth: true
+                bleed: true        // glyph and remove button on the field column's edges (the select, Add above/below)
+                glyph: /\.(mov|mp4|m4v)$/i.test(modelData) ? Model.Glyph.video : Model.Glyph.image
+                title: modelData.substring(modelData.lastIndexOf("/") + 1)
+                subtitle: modelData.indexOf(root.app.home) === 0 ? "~" + modelData.substring(root.app.home.length, modelData.lastIndexOf("/")) : modelData.substring(0, modelData.lastIndexOf("/"))
+                trailing: [ IconButton { glyph: Model.Glyph.close; tooltip: "Remove"; enabled: !root.running; onClicked: root.removeInput(irow.modelData) } ]
+              }
+            }
+          }
+          DropArea {
+            id: inDrop
+            anchors.fill: parent
+            enabled: !root.running
+            onEntered: function(ev) { if (!ev.hasUrls) ev.accepted = false }
+            onDropped: function(ev) {
+              var files = []
+              for (var i = 0; i < ev.urls.length; i++) { var u = String(ev.urls[i]); if (u.indexOf("file://") === 0) files.push(decodeURIComponent(u.substring(7))) }
+              root.addInputs(files)
             }
           }
         }
-        DropArea {
-          id: inDrop
-          anchors.fill: parent
-          enabled: !root.running
-          onEntered: function(ev) { if (!ev.hasUrls) ev.accepted = false }
-          onDropped: function(ev) {
-            var files = []
-            for (var i = 0; i < ev.urls.length; i++) { var u = String(ev.urls[i]); if (u.indexOf("file://") === 0) files.push(decodeURIComponent(u.substring(7))) }
-            root.addInputs(files)
-          }
+        RowLayout {
+          Layout.topMargin: root.inputs.length ? Theme.gapXs : 0
+          spacing: Theme.buttonGap
+          ActionButton { text: "Add images or videos…"; glyph: Model.Glyph.plus; enabled: !root.running; onClicked: pick.open() }
+          AppText { visible: root.inputs.length === 0; text: "or drop them here"; tone: "faint"; size: "small" }
+          ActionButton { visible: root.inputs.length > 1; text: "Clear"; kind: "ghost"; compact: true; enabled: !root.running; onClicked: { root.inputs = []; root.app.setSetting("cameraTestInputs", []) } }
         }
       }
+
+      AppText { text: "Launch arguments"; tone: "dim"; size: "small" }
+      AppTextField { id: argsField; Layout.fillWidth: true; text: root.argsText; enabled: !root.running; placeholderText: "-cameraTestMode 1" }
+
+      AppText { text: "Environment"; tone: "dim"; size: "small" }
+      AppTextField { id: envField; Layout.fillWidth: true; text: root.envText; enabled: !root.running; placeholderText: "Optional: KEY=value, OTHER=value" }
+
+      AppText { text: "Give up after"; tone: "dim"; size: "small" }
       RowLayout {
-        spacing: Style.spacing.lg
-        ActionButton { text: "Add images or videos…"; glyph: Model.Glyph.plus; enabled: !root.running; onClicked: pick.open() }
-        AppText { visible: root.inputs.length === 0; text: "or drop them here"; tone: "faint"; size: "small" }
-        ActionButton { visible: root.inputs.length > 1; text: "Clear"; kind: "ghost"; compact: true; enabled: !root.running; onClicked: { root.inputs = []; root.app.setSetting("cameraTestInputs", []) } }
+        spacing: Theme.gapMd
+        AppNumberField { id: timeoutField; from: 5; to: 600; stepSize: 5; value: root.timeoutS; enabled: !root.running }
+        AppText { text: "seconds"; tone: "dim"; size: "small" }
       }
     }
 
-    AppText { text: "Launch arguments"; tone: "dim"; size: "small" }
-    TextField { id: argsField; Layout.fillWidth: true; text: root.argsText; enabled: !root.running; placeholderText: "-cameraTestMode 1" }
-
-    AppText { text: "Environment"; tone: "dim"; size: "small" }
-    TextField { id: envField; Layout.fillWidth: true; text: root.envText; enabled: !root.running; placeholderText: "Optional: KEY=value, OTHER=value" }
-
-    AppText { text: "Give up after"; tone: "dim"; size: "small" }
     RowLayout {
-      spacing: Style.spacing.md
-      NumberField { id: timeoutField; from: 5; to: 600; stepSize: 5; value: root.timeoutS; enabled: !root.running }
-      AppText { text: "seconds"; tone: "dim"; size: "small" }
-    }
-  }
-
-  RowLayout {
-    Layout.fillWidth: true
-    visible: root.devApps.length > 0
-    spacing: Style.spacing.lg
-    ActionButton {
-      text: root.running ? "Running…" : "Run test"
-      glyph: Model.Glyph.play; kind: "primary"
-      busy: root.running
-      disabled: !root.current || root.inputs.length === 0 || !root.svc.connected
-      tooltip: !root.svc.connected ? "Connect your iPhone first" : (root.inputs.length ? "" : "Add at least one test file")
-      onClicked: root.run()
-    }
-    ActionButton { visible: root.running; text: "Cancel"; kind: "ghost"; glyph: Model.Glyph.close; onClicked: root.cancel() }
-    AppText {
       Layout.fillWidth: true
-      visible: !root.running && !!root.current
-      text: "Relaunches " + (root.current ? root.current.name : "the app") + " on the iPhone. Keep it unlocked."
-      tone: "faint"; size: "small"; elide: Text.ElideRight
+      Layout.topMargin: Theme.gapXs
+      spacing: Theme.buttonGap
+      ActionButton {
+        text: root.running ? "Running…" : "Run test"
+        glyph: Model.Glyph.play; kind: "primary"
+        busy: root.running
+        disabled: !root.current || root.inputs.length === 0 || !root.svc.connected
+        tooltip: !root.svc.connected ? "Connect your iPhone first" : (root.inputs.length ? "" : "Add at least one test file")
+        onClicked: root.run()
+      }
+      ActionButton { visible: root.running; text: "Cancel"; kind: "ghost"; glyph: Model.Glyph.close; onClicked: root.cancel() }
+      AppText {
+        Layout.fillWidth: true
+        visible: !root.running && !!root.current
+        text: "Relaunches " + (root.current ? root.current.name : "the app") + " on the iPhone. Keep it unlocked."
+        tone: "faint"; size: "small"; elide: Text.ElideRight
+      }
     }
   }
 
@@ -253,7 +254,7 @@ ColumnLayout {
   ColumnLayout {
     Layout.fillWidth: true
     visible: root.steps.length > 0
-    spacing: Style.spacing.sm
+    spacing: Theme.gapXs
     Repeater {
       model: root.steps
       delegate: RowLayout {
@@ -262,12 +263,18 @@ ColumnLayout {
         required property int index
         readonly property string st: modelData.state
         Layout.fillWidth: true
-        spacing: Style.spacing.lg
+        spacing: Theme.gapLg
+        // the glyph column of ListRow { glyphBadge: true } rows: Theme.badgeSize wide, the glyph's ink on its
+        // left edge (the "Run" header's edge), the text Theme.gapLg after it
         Item {
-          implicitWidth: Style.font.iconLarge * 1.4; implicitHeight: Style.font.iconLarge * 1.4
-          Spinner { anchors.centerIn: parent; visible: srow.st === "running"; running: visible; size: Style.font.icon; color: Commons.Color.accent }
+          implicitWidth: Theme.badgeSize; implicitHeight: Style.font.iconLarge * 1.4
+          Spinner { anchors.verticalCenter: parent.verticalCenter; visible: srow.st === "running"; running: visible; size: Style.font.icon; color: Commons.Color.accent }
+          TextMetrics { id: stepInk; font: stepIcon.font; text: stepIcon.glyph }
           Icon {
-            anchors.centerIn: parent
+            id: stepIcon
+            x: -Math.round(stepInk.tightBoundingRect.x)
+            horizontalAlignment: Text.AlignLeft
+            anchors.verticalCenter: parent.verticalCenter
             visible: srow.st !== "running"
             glyph: srow.st === "done" ? Model.Glyph.checkCircle : (srow.st === "failed" ? Model.Glyph.error : Model.Glyph.circle)
             size: Style.font.icon
@@ -298,12 +305,13 @@ ColumnLayout {
     id: resultsCol
     Layout.fillWidth: true
     visible: !!root.result
-    spacing: Style.spacing.xl
+    spacing: Theme.gapMd
 
     RowLayout {
       Layout.fillWidth: true
-      spacing: Style.spacing.lg
+      spacing: Theme.buttonGap
       StatusPill {
+        dot: true
         level: !root.result ? "info" : (root.result.newCrashes.length ? "error" : (root.result.ok ? "ok" : "warn"))
         text: !root.result ? "" : (root.result.newCrashes.length ? "Crashed" : (root.result.ok ? "Results ready" : (root.result.timedOut ? "Timed out" : "No results")))
       }
@@ -338,15 +346,15 @@ ColumnLayout {
     Rectangle {
       Layout.fillWidth: true
       visible: root.doneText !== ""
-      implicitHeight: Math.min(doneEdit.implicitHeight, Style.space(320)) + Style.spacing.lg * 2
-      radius: Style.cornerRadius
+      implicitHeight: Math.min(doneEdit.implicitHeight, Style.space(320)) + Theme.tilePadding * 2
+      radius: Theme.radius
       color: Theme.surface
       border.width: Style.normalBorderWidth
       border.color: Theme.hairline
       Flickable {
         id: doneFlick
         anchors.fill: parent
-        anchors.margins: Style.spacing.lg
+        anchors.margins: Theme.tilePadding
         clip: true
         contentWidth: width
         contentHeight: doneEdit.implicitHeight
@@ -368,13 +376,13 @@ ColumnLayout {
     Flow {
       Layout.fillWidth: true
       visible: root.images.length > 0
-      spacing: Style.spacing.md
+      spacing: Theme.gapMd
       Repeater {
         model: root.images
         delegate: Rectangle {
           required property var modelData
           width: Style.space(180); height: Style.space(135)
-          radius: Style.cornerRadius
+          radius: Theme.radiusSmall
           color: Theme.surfaceRaised
           clip: true
           Image { anchors.fill: parent; source: Util.fileUrl(modelData); fillMode: Image.PreserveAspectFit; asynchronous: true; sourceSize.width: width * 2 }

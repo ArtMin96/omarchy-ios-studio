@@ -19,7 +19,7 @@ ColumnLayout {
   property bool active: false          // the tab is on screen (DevicePage)
   readonly property bool narrow: width > 0 && width < Style.space(860)
 
-  spacing: Style.spacing.huge
+  spacing: Theme.pageGap
 
   // ---------------------------------------------------------------- state
   property var sess: null              // metrics session (describe())
@@ -58,7 +58,7 @@ ColumnLayout {
   readonly property bool hitching: !!sess && !!sess.hitchTracking && sess.hitchTracking.running && (sess.hitchTracking.until * 1000 > nowMs)
 
   // ---------------------------------------------------------------- app picker
-  // Running apps first, your own (development-signed) apps marked, then by name. Rebuilt only while the
+  // Running apps first, then your own (development-signed) apps, then by name. Rebuilt only while the
   // tab is on screen; hidden, it keeps the last list.
   property var appOptions: []
   function buildAppOptions() {
@@ -68,12 +68,7 @@ ColumnLayout {
       if (!!a.developer !== !!b.developer) return a.developer ? -1 : 1
       return String(a.name).toLowerCase() < String(b.name).toLowerCase() ? -1 : 1
     })
-    return list.map(function(a) {
-      var tags = []
-      if (a.developer) tags.push("yours")
-      if (a.running) tags.push("running")
-      return { value: a.bundleId, label: a.name + (tags.length ? "  ·  " + tags.join(", ") : "") }
-    })
+    return list.map(function(a) { return { value: a.bundleId, label: a.name } })
   }
   function updateAppOptions() { root.appOptions = root.buildAppOptions() }
 
@@ -271,19 +266,62 @@ ColumnLayout {
   Component.onCompleted: if (active) activate()
 
   // ---------------------------------------------------------------- toolbar
-  GridLayout {
+  // One row: the app (its icon, then the picker), Start/Stop, and the session's state as a live pill.
+  // The time window sits on the Charts header, CSV export on the Report card.
+  readonly property var pill: {
+    var s = root.sess
+    if (!s) return null
+    var dur = Model.formatDuration(Math.max(0, (s.stopped || root.nowMs / 1000) - s.started))
+    if (s.status === "waiting-app") return { level: "warn", text: "Waiting for the app to open" }
+    if (s.status === "reconnecting") return { level: "warn", text: "Reconnecting to the iPhone" }
+    if (s.status === "app-exited") return { level: "info", text: "App quit · start again for a new run" }
+    if (!s.running) return { level: "info", text: "Stopped · " + dur + " · " + Model.plural(s.samples, "sample") }
+    return { level: "ok", text: "Measuring · " + dur + (s.pid ? " · pid " + s.pid : "")
+                                + (s.owner && s.owner.indexOf("mcp") === 0 ? " · started by an AI agent" : "") }
+  }
+  readonly property string barApp: root.sess && root.running ? (root.sess.bundleId || root.picked) : root.picked
+  readonly property string barIcon: {
+    var b = root.barApp
+    if (!b) return ""
+    if (root.svc.appIcons[b]) return root.svc.appIcons[b]
+    for (var i = 0; i < svc.apps.length; i++) if (svc.apps[i].bundleId === b) return svc.apps[i].icon || ""
+    return ""
+  }
+
+  RowLayout {
     id: bar
     Layout.fillWidth: true
-    columns: root.narrow ? 2 : 5
-    columnSpacing: Style.spacing.lg
-    rowSpacing: Style.spacing.md
+    spacing: Theme.buttonGap
 
-    Dropdown {
+    Item {
+      implicitWidth: Theme.controlHeight; implicitHeight: Theme.controlHeight
+      Rectangle {
+        anchors.fill: parent
+        radius: width * 0.225
+        color: Theme.surfaceRaised
+        visible: appIcon.status !== Image.Ready
+        Icon { anchors.centerIn: parent; glyph: Model.Glyph.apps; size: Style.font.bodySmall; color: Theme.faint }
+      }
+      Image {
+        id: appIcon
+        anchors.fill: parent
+        source: root.barIcon ? Util.fileUrl(root.barIcon) : ""
+        sourceSize.width: width * 2; sourceSize.height: height * 2
+        asynchronous: true; smooth: true; mipmap: true
+        fillMode: Image.PreserveAspectFit
+      }
+    }
+    // While a session runs the picker shows the measured app and doesn't change (Stop first), but stays
+    // drawn at full strength: it names the app, it isn't an unavailable field.
+    AppSelect {
       showLabel: false
-      Layout.fillWidth: root.narrow
-      Layout.preferredWidth: Style.space(300)
+      Layout.fillWidth: true
+      Layout.maximumWidth: Style.space(280)
+      Layout.minimumWidth: Style.space(150)
       enabled: !root.running && !root.starting
+      opacity: 1
       value: root.picked
+      placeholder: "Pick an app"
       options: root.appOptions
       onChanged: function(v) { root.picked = v }
     }
@@ -296,36 +334,25 @@ ColumnLayout {
       tooltip: root.running ? "Stop measuring (the report stays)" : "Sample this app about once a second"
       onClicked: root.running ? root.stop() : root.start()
     }
+    StatusPill {
+      visible: !!root.pill
+      Layout.leftMargin: Theme.gapXs     // 12 from the button: the pill is state, not another action
+      dot: true
+      live: !!root.sess && root.sess.running === true && root.pill.level === "ok"     // Measuring
+      level: root.pill ? root.pill.level : "info"
+      text: root.pill ? root.pill.text : ""
+    }
     AppText {
       Layout.fillWidth: true
-      Layout.columnSpan: root.narrow ? 2 : 1
       elide: Text.ElideRight
-      tone: root.sess && (root.sess.status === "reconnecting" || root.sess.status === "waiting-app") ? "warn" : "dim"
       size: "small"
+      tone: root.sess ? "faint" : "dim"
       text: {
         var s = root.sess
         if (!s) return root.svc.connected ? "Pick an app and press Start." : "Connect your iPhone to measure an app."
-        var dur = Model.formatDuration(Math.max(0, (s.stopped || root.nowMs / 1000) - s.started))
-        if (s.status === "waiting-app") return "Waiting for " + s.name + " to open on the iPhone…"
-        if (s.status === "reconnecting") return "Reconnecting to the iPhone…" + (s.error ? " " + s.error.message : "")
-        if (s.status === "app-exited") return s.name + " quit. Start again to measure a new run."
-        if (!s.running) return "Stopped. " + s.name + ", " + dur + ", " + Model.plural(s.samples, "sample")
-        return "Measuring " + s.name + (s.pid ? " (pid " + s.pid + ")" : "") + " for " + dur
-             + (s.owner && s.owner.indexOf("mcp") === 0 ? ", started by an AI agent" : "")
+        if (s.status === "reconnecting" && s.error) return s.error.message
+        return ""
       }
-    }
-    ButtonGroupLite {
-      visible: !!root.sess
-      options: [{ value: "120", label: "2 min" }, { value: "300", label: "5 min" }, { value: "900", label: "15 min" }, { value: "all", label: "All" }]
-      value: root.windowSel
-      onPicked: function(v) { root.windowSel = v }
-    }
-    IconButton {
-      visible: !!root.sess
-      glyph: Model.Glyph.export
-      tooltip: "Export every sample as CSV to Downloads"
-      enabled: !!root.sess && root.samples.length > 0
-      onClicked: root.exportCsv()
     }
   }
 
@@ -345,9 +372,56 @@ ColumnLayout {
     RowLayout {
       required property string modelData
       Layout.fillWidth: true
-      spacing: Style.spacing.lg
+      spacing: Theme.gapMd
       Icon { glyph: Model.Glyph.warn; color: Theme.warn; size: Style.font.icon }
       AppText { Layout.fillWidth: true; wrapMode: Text.Wrap; size: "small"; tone: "dim"; text: modelData }
+    }
+  }
+
+  // ---------------------------------------------------------------- headline numbers
+  // The latest sample of the four metrics people look at first, with the report's average and peak.
+  function latestOf(key) {
+    if (root.revision < 0) return undefined     // a dependency on revision: re-read on every sample
+    for (var i = root.samples.length - 1; i >= Math.max(0, root.samples.length - 5); i--)
+      if (typeof root.samples[i][key] === "number") return root.samples[i][key]
+    return undefined
+  }
+  function seriesSub(key, unit) {
+    var st = root.stats && root.stats.series ? root.stats.series[key] : null
+    return st ? "avg " + st.avg + unit + " · peak " + st.max + unit : "Collecting…"
+  }
+  function num(v, d) { return v === undefined ? "–" : Number(v).toFixed(Math.abs(v) >= 100 ? 0 : d) }
+
+  GridLayout {
+    Layout.fillWidth: true
+    visible: !!root.sess
+    columns: root.narrow ? 2 : 4
+    columnSpacing: Theme.gridGap
+    rowSpacing: Theme.gridGap
+    StatTile {
+      Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredWidth: 1
+      label: "CPU"; glyph: Model.Glyph.speedometer; tint: Theme.blue
+      value: root.num(root.latestOf("cpu"), 0); unit: "%"
+      sub: root.seriesSub("cpu", " %")
+    }
+    StatTile {
+      Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredWidth: 1
+      label: "Memory"; glyph: Model.Glyph.memory; tint: Theme.magenta
+      value: root.num(root.latestOf("mem"), 1); unit: "MB"
+      sub: root.seriesSub("mem", " MB")
+    }
+    StatTile {
+      Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredWidth: 1
+      label: "Frame rate"; glyph: Model.Glyph.chart; tint: Theme.success
+      value: root.num(root.latestOf("fps"), 0); unit: "fps"
+      sub: root.seriesSub("fps", "")
+    }
+    StatTile {
+      Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredWidth: 1
+      label: "Energy impact"; glyph: Model.Glyph.battery; tint: Theme.yellow
+      value: root.num(root.latestOf("energy") !== undefined ? root.latestOf("energy")
+                      : (root.latestOf("eCpu") !== undefined ? (root.latestOf("eCpu") || 0) + (root.latestOf("eGpu") || 0) + (root.latestOf("eDisplay") || 0) + (root.latestOf("eOther") || 0) : undefined), 1)
+      sub: root.seriesSub("energy", "")
     }
   }
 
@@ -371,128 +445,165 @@ ColumnLayout {
       return Model.formatDuration(w.seconds || 0) + " measured, " + Model.plural(w.samples, "sample") + (root.running ? ", updates every 5 s" : "")
     }
     glyph: Model.Glyph.speedometer
+    actions: [
+      IconButton {
+        glyph: Model.Glyph.export
+        tooltip: "Export every sample as CSV to Downloads"
+        disabled: root.samples.length === 0
+        onClicked: root.exportCsv()
+      }
+    ]
 
-    GridLayout {
-      Layout.fillWidth: true
-      columns: root.narrow ? 1 : 2
-      columnSpacing: Style.spacing.huge * 2
-      rowSpacing: Style.spacing.xl
-
-      // findings
-      ColumnLayout {
+    // findings
+    Repeater {
+      model: root.stats ? root.stats.anomalies : []
+      RowLayout {
+        required property var modelData
         Layout.fillWidth: true
-        Layout.alignment: Qt.AlignTop
-        spacing: Style.spacing.lg
-        Repeater {
-          model: root.stats ? root.stats.anomalies : []
-          RowLayout {
-            required property var modelData
-            Layout.fillWidth: true
-            spacing: Style.spacing.lg
-            Icon {
-              Layout.alignment: Qt.AlignTop
-              glyph: Model.levelGlyph(modelData.level)
-              color: Theme.levelColor(modelData.level === "info" ? "" : modelData.level)
-              size: Style.font.icon
-            }
-            AppText { Layout.fillWidth: true; wrapMode: Text.Wrap; text: modelData.text }
-          }
+        spacing: Theme.gapMd
+        Icon {
+          Layout.alignment: Qt.AlignTop
+          glyph: Model.levelGlyph(modelData.level)
+          color: Theme.levelColor(modelData.level === "info" ? "" : modelData.level)
+          size: Style.font.icon
         }
-        QuietNote {
-          Layout.fillWidth: true
-          visible: !!root.stats && root.stats.window && root.stats.window.samples > 20 && root.stats.anomalies.length === 0
-          glyph: Model.Glyph.checkCircle; level: "ok"
-          title: "Nothing unusual so far"
-          text: "No leak trend, CPU spikes, dropped frames, hangs or kills."
-        }
-        Skeleton { Layout.fillWidth: true; visible: !root.stats; lines: 3; rowHeight: Style.space(18); gap: Style.spacing.md }
-        AppText {
-          Layout.fillWidth: true; wrapMode: Text.Wrap; size: "small"; tone: "faint"
-          text: "Hangs are reported only when Hang Detection is on: on the iPhone, open Settings › Developer › Hang Detection. Frame rate is for the whole screen, not only your app."
-        }
+        AppText { Layout.fillWidth: true; wrapMode: Text.Wrap; text: modelData.text }
+      }
+    }
+    QuietNote {
+      Layout.fillWidth: true
+      visible: !!root.stats && root.stats.window && root.stats.window.samples > 20 && root.stats.anomalies.length === 0
+      glyph: Model.Glyph.checkCircle; level: "ok"
+      title: "Nothing unusual so far"
+      text: "No leak trend, CPU spikes, dropped frames, hangs or kills."
+    }
+    Skeleton { Layout.fillWidth: true; visible: !root.stats; lines: 3; rowHeight: Style.space(18); gap: Theme.gapSm }
+    AppText {
+      Layout.fillWidth: true; wrapMode: Text.Wrap; size: "small"; tone: "faint"
+      text: "Hangs are reported only when Hang Detection is on: on the iPhone, open Settings › Developer › Hang Detection. Frame rate is for the whole screen, not only your app."
+    }
+
+    // key numbers: the label column takes the room, the three number columns are right-aligned and of
+    // one width, so the digits (tabular) line up down each column.
+    ColumnLayout {
+      id: table
+      Layout.fillWidth: true
+      Layout.topMargin: Theme.gapSm
+      visible: !!root.stats
+      spacing: 0
+      readonly property int numW: Style.space(root.narrow ? 64 : 96)
+      readonly property var allRows: [
+        { key: "cpu", label: "CPU", unit: "%" }, { key: "mem", label: "Memory", unit: "MB" },
+        { key: "threads", label: "Threads", unit: "" }, { key: "energy", label: "Energy impact", unit: "" },
+        { key: "fps", label: "Display FPS", unit: "" }, { key: "gpu", label: "GPU", unit: "%" },
+        { key: "netRx", label: "Network in", unit: "KB/s" }, { key: "diskW", label: "Disk write", unit: "KB/s" },
+        { key: "battMw", label: "Battery power", unit: "mW" }
+      ]
+      readonly property var shown: {
+        var s = root.stats && root.stats.series ? root.stats.series : {}
+        return allRows.filter(function(r) { return !!s[r.key] })
       }
 
-      // key numbers
-      GridLayout {
-        id: table
-        Layout.alignment: Qt.AlignTop
-        Layout.fillWidth: root.narrow
-        visible: !!root.stats
-        columns: 4
-        columnSpacing: Style.spacing.xxl
-        rowSpacing: Style.spacing.sm
-        readonly property var allRows: [
-          { key: "cpu", label: "CPU", unit: "%" }, { key: "mem", label: "Memory", unit: "MB" },
-          { key: "threads", label: "Threads", unit: "" }, { key: "energy", label: "Energy impact", unit: "" },
-          { key: "fps", label: "Display FPS", unit: "" }, { key: "gpu", label: "GPU", unit: "%" },
-          { key: "netRx", label: "Network in", unit: "KB/s" }, { key: "diskW", label: "Disk write", unit: "KB/s" },
-          { key: "battMw", label: "Battery power", unit: "mW" }
-        ]
-        readonly property var shown: {
-          var s = root.stats && root.stats.series ? root.stats.series : {}
-          return allRows.filter(function(r) { return !!s[r.key] })
-        }
+      RowLayout {
+        Layout.fillWidth: true
+        Layout.preferredHeight: Style.space(22)
+        spacing: Theme.gapLg
+        AppText { Layout.fillWidth: true; text: "Metric"; size: "caption"; strong: true; tone: "faint" }
         Repeater {
-          model: ["", "Avg", "P95", "Max"]
-          AppText { required property string modelData; text: modelData; size: "caption"; tone: "faint"; Layout.alignment: Qt.AlignRight }
-        }
-        Repeater {
-          model: table.shown.length * 4
+          model: ["Avg", "P95", "Max"]
           AppText {
-            required property int index
-            readonly property var r: table.shown[Math.floor(index / 4)]
-            readonly property int col: index % 4
-            readonly property var st: root.stats.series[r.key]
-            Layout.alignment: col === 0 ? Qt.AlignLeft : Qt.AlignRight
-            size: "small"
-            tone: col === 0 ? "dim" : "primary"
-            font.features: { "tnum": 1 }
-            text: col === 0 ? r.label + (r.unit ? " (" + r.unit + ")" : "")
-                : String([null, st.avg, st.p95, st.max][col])
+            required property string modelData
+            Layout.preferredWidth: table.numW
+            horizontalAlignment: Text.AlignRight
+            text: modelData; size: "caption"; strong: true; tone: "faint"
           }
         }
-        AppText {
-          Layout.columnSpan: 4
-          Layout.topMargin: Style.spacing.md
-          visible: text !== ""
-          size: "small"; tone: "dim"
-          text: {
-            var b = root.stats && root.stats.battery
-            if (!b) return ""
-            var parts = []
-            if (b.drainPctPerHour !== undefined) parts.push("Battery " + (b.charging ? "charging" : "drain " + b.drainPctPerHour + " %/h"))
-            if (b.mWh !== undefined) parts.push(b.mWh + " mWh used")
-            return parts.join(", ")
+      }
+      Repeater {
+        model: table.shown
+        Item {
+          id: statRow
+          required property var modelData
+          readonly property var st: root.stats.series[modelData.key]
+          Layout.fillWidth: true
+          implicitHeight: Style.space(26)
+          Rectangle {   // row separator
+            anchors { left: parent.left; right: parent.right; top: parent.top }
+            height: Style.spacing.hairline
+            color: Theme.hairline
+          }
+          RowLayout {
+            anchors.fill: parent
+            spacing: Theme.gapLg
+            AppText {
+              Layout.fillWidth: true
+              elide: Text.ElideRight
+              size: "small"; tone: "dim"
+              text: statRow.modelData.label + (statRow.modelData.unit ? " (" + statRow.modelData.unit + ")" : "")
+            }
+            Repeater {
+              model: statRow.st ? [statRow.st.avg, statRow.st.p95, statRow.st.max] : []
+              AppText {
+                required property var modelData
+                Layout.preferredWidth: table.numW
+                horizontalAlignment: Text.AlignRight
+                size: "small"
+                font.features: { "tnum": 1 }
+                text: String(modelData)
+              }
+            }
           }
         }
-        AppText {
-          Layout.columnSpan: 4
-          visible: text !== ""
-          size: "small"; tone: "dim"
-          Layout.maximumWidth: Style.space(360)
-          wrapMode: Text.Wrap
-          text: {
-            var e = root.stats && root.stats.energy && root.stats.energy.byComponent
-            if (!e) return ""
-            var out = []
-            for (var k in e) if (e[k].share) out.push(k + " " + e[k].share + "%")
-            return out.length ? "Energy: " + out.join(", ") : ""
-          }
-        }
+      }
+    }
+    AppText {
+      Layout.fillWidth: true
+      visible: text !== ""
+      size: "small"; tone: "dim"
+      wrapMode: Text.Wrap
+      text: {
+        var b = root.stats && root.stats.battery
+        var parts = []
+        if (b && b.drainPctPerHour !== undefined) parts.push("Battery " + (b.charging ? "charging" : "drain " + b.drainPctPerHour + " %/h"))
+        if (b && b.mWh !== undefined) parts.push(b.mWh + " mWh used")
+        var e = root.stats && root.stats.energy && root.stats.energy.byComponent
+        var out = []
+        if (e) for (var k in e) if (e[k].share) out.push(k + " " + e[k].share + "%")
+        var lines = []
+        if (parts.length) lines.push(parts.join(", "))
+        if (out.length) lines.push("Energy: " + out.join(", "))
+        return lines.join("\n")
       }
     }
   }
 
   // ---------------------------------------------------------------- charts
-  GridLayout {
+  SectionHeader {
     Layout.fillWidth: true
     visible: !!root.sess
+    text: "Charts"
+    detail: root.windowSel === "all" ? "whole session" : "last " + Model.formatDuration(Number(root.windowSel))
+    trailing: [
+      ButtonGroupLite {
+        compact: true
+        options: [{ value: "120", label: "2 min" }, { value: "300", label: "5 min" }, { value: "900", label: "15 min" }, { value: "all", label: "All" }]
+        value: root.windowSel
+        onPicked: function(v) { root.windowSel = v }
+      }
+    ]
+  }
+
+  GridLayout {
+    Layout.fillWidth: true
+    Layout.topMargin: -Theme.gapXs
+    visible: !!root.sess
     columns: root.narrow ? 1 : 2
-    columnSpacing: Style.spacing.huge * 2
-    rowSpacing: Style.spacing.huge * 1.5
+    columnSpacing: Theme.gridGap
+    rowSpacing: Theme.gridGap
 
     PerfChart {
       Layout.fillWidth: true
+      tint: Theme.blue
       title: "CPU"; unit: "%"; note: "of one core"; yFloor: 10
       series: [{ key: "cpu", label: "CPU" }]
       samples: root.samples; revision: root.revision; events: root.events; t0: root.t0; t1: root.t1
@@ -500,6 +611,7 @@ ColumnLayout {
     }
     PerfChart {
       Layout.fillWidth: true
+      tint: Theme.magenta
       title: "Memory"; unit: "MB"; yFloor: 10; zeroBase: false; note: "axis doesn't start at 0"
       series: [{ key: "mem", label: "Footprint" }, { key: "rss", label: "Resident", dashed: true }]
       samples: root.samples; revision: root.revision; events: root.events; t0: root.t0; t1: root.t1
@@ -514,6 +626,7 @@ ColumnLayout {
     }
     PerfChart {
       Layout.fillWidth: true
+      tint: Theme.success
       title: "Display frame rate"; unit: "fps"; note: "whole screen"; yFloor: 60
       series: [{ key: "fps", label: "FPS" }]
       samples: root.samples; revision: root.revision; events: root.events; t0: root.t0; t1: root.t1
@@ -521,6 +634,7 @@ ColumnLayout {
     }
     PerfChart {
       Layout.fillWidth: true
+      tint: Theme.cyan
       title: "GPU"; unit: "%"; yFixed: 100
       series: [{ key: "gpu", label: "GPU" }]
       samples: root.samples; revision: root.revision; events: root.events; t0: root.t0; t1: root.t1
@@ -556,6 +670,7 @@ ColumnLayout {
     }
     PerfChart {
       Layout.fillWidth: true
+      tint: Theme.yellow
       title: "Battery power"; unit: "mW"; note: "whole phone"; yFloor: 100
       series: [{ key: "battMw", label: "Power" }]
       samples: root.samples; revision: root.revision; events: root.events; t0: root.t0; t1: root.t1
@@ -566,15 +681,16 @@ ColumnLayout {
   RowLayout {
     Layout.fillWidth: true
     visible: !!root.sess
-    spacing: Style.spacing.xxl
+    spacing: Theme.gapLg
+    Layout.topMargin: -Theme.gapMd
     AppText { text: Qt.formatTime(new Date(root.t0 * 1000), "HH:mm:ss"); size: "caption"; tone: "faint" }
     Item { Layout.fillWidth: true }
     Repeater {
       model: [{ level: "error", label: "Killed or crashed" }, { level: "warn", label: "Hang or hitch" }, { level: "", label: "Launch, exit, thermal" }]
       RowLayout {
         required property var modelData
-        spacing: Style.spacing.sm
-        Rectangle { implicitWidth: Style.space(8); implicitHeight: Style.space(8); radius: width / 2; color: modelData.level ? Theme.levelColor(modelData.level) : Theme.faint }
+        spacing: Theme.iconGap
+        Rectangle { implicitWidth: Style.space(6); implicitHeight: Style.space(6); radius: width / 2; color: modelData.level ? Theme.levelColor(modelData.level) : Theme.faint }
         AppText { text: modelData.label; size: "caption"; tone: "dim" }
       }
     }
@@ -583,13 +699,14 @@ ColumnLayout {
   }
 
   // ---------------------------------------------------------------- deeper checks
-  SectionHeader { Layout.fillWidth: true; Layout.topMargin: Style.spacing.lg; text: "Deeper checks"; detail: root.pickedApp ? root.pickedApp.name : "" }
+  SectionHeader { Layout.fillWidth: true; text: "Deeper checks"; detail: root.pickedApp ? root.pickedApp.name : "" }
 
   GridLayout {
     Layout.fillWidth: true
+    Layout.topMargin: -Theme.gapXs
     columns: root.narrow ? 1 : 3
-    columnSpacing: Style.spacing.huge
-    rowSpacing: Style.spacing.xl
+    columnSpacing: Theme.gridGap
+    rowSpacing: Theme.gridGap
 
     Repeater {
       model: [
@@ -602,7 +719,7 @@ ColumnLayout {
       ]
       // The three columns share the row's height; the filler pins each button to the bottom, so
       // the buttons line up however long the text above them is.
-      ColumnLayout {
+      Card {
         id: check
         required property var modelData
         readonly property bool isHitch: modelData.key === "hitch"
@@ -613,16 +730,19 @@ ColumnLayout {
         Layout.preferredWidth: 1      // equal columns, whatever their text
         Layout.fillHeight: true
         Layout.alignment: Qt.AlignTop
-        spacing: Style.spacing.md
-        AppText { text: check.modelData.title; strong: true }
+        padding: Theme.tilePadding
+        contentSpacing: Theme.gapMd
+        title: check.modelData.title
+        glyph: check.modelData.glyph
+        glyphBadge: true
+        glyphColor: check.modelData.key === "hitch" ? Theme.success : check.modelData.key === "launch" ? Theme.blue : Theme.magenta
         AppText { Layout.fillWidth: true; wrapMode: Text.Wrap; size: "small"; tone: "dim"; text: check.modelData.text }
         Item { Layout.fillHeight: true; visible: !root.narrow }
         RowLayout {
           Layout.fillWidth: true
-          spacing: Style.spacing.lg
+          spacing: Theme.buttonGap
           ActionButton {
             compact: true
-            glyph: check.modelData.glyph
             text: check.isHitch ? (root.hitching ? "Tracking… " + Math.max(0, Math.round(root.sess.hitchTracking.until - root.nowMs / 1000)) + " s" : "Track hitches")
                 : check.modelData.key === "launch" ? "Profile launch" : "Check for leaks"
             busy: check.modelData.key === "launch" ? root.profiling : check.modelData.key === "leaks" ? root.leaking : false
@@ -659,7 +779,7 @@ ColumnLayout {
         id: phaseRow
         required property var modelData
         Layout.fillWidth: true
-        spacing: Style.spacing.xl
+        spacing: Theme.gapMd
         AppText { Layout.preferredWidth: Style.space(300); text: modelData.name; size: "small"; tone: "dim"; elide: Text.ElideRight }
         Item {
           Layout.fillWidth: true
@@ -701,7 +821,7 @@ ColumnLayout {
     }
     RowLayout {
       visible: !!root.leakReport && !!root.leakReport.memgraphPath
-      spacing: Style.spacing.lg
+      spacing: Theme.gapMd
       ActionButton {
         compact: true; glyph: Model.Glyph.folderOpen; text: "Show the memory graph"
         onClicked: root.app.showInFolder(root.leakReport.memgraphPath)

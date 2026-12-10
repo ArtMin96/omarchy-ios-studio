@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
+import "../common"
 import "../../lib/Model.js" as Model
 
 // iPhone › Apps › an app › Data: what one of your own apps has saved. Defaults (its UserDefaults plist,
@@ -53,7 +54,7 @@ ColumnLayout {
     return t ? Math.max(0, root.flushGraceMs - (Date.now() - t)) : 0
   }
 
-  spacing: Style.spacing.xl
+  spacing: Theme.gapMd
 
   // Daemon replies can carry lists as array-likes that Array.isArray() doesn't see (and JSON.stringify()
   // writes as {"0": …}); the panes turn a reply into plain JS arrays and objects first.

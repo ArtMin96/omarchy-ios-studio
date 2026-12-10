@@ -289,7 +289,7 @@ ColumnLayout {
     return Math.max(Style.space(220), root.availableHeight - pane.y - list.y - below)
   }
 
-  spacing: Style.spacing.lg
+  spacing: Theme.gapMd
 
   // ================================================================ blocked
   EmptyState {
@@ -310,7 +310,7 @@ ColumnLayout {
     id: elementsPane
     Layout.fillWidth: true
     visible: root.blocked === "" && root.section === "elements"
-    spacing: Style.spacing.lg
+    spacing: Theme.gapMd
 
     // first visit: nothing read yet
     EmptyState {
@@ -328,7 +328,7 @@ ColumnLayout {
     RowLayout {
       Layout.fillWidth: true
       visible: root.elements.length > 0
-      spacing: Style.spacing.lg
+      spacing: Theme.gapMd
       FilterField {
         id: filterField
         Layout.fillWidth: true
@@ -428,14 +428,23 @@ ColumnLayout {
       onAction: filterField.clear()
     }
 
-    ListView {
-      id: list
+    // the list sits in a quiet well, so its inset rows line up inside one shared edge
+    Rectangle {
+      id: listWell
       Layout.fillWidth: true
       // room for the count line under it
-      Layout.preferredHeight: Math.min(contentHeight, root.listRoom(elementsPane, list, listFooter.implicitHeight + Style.spacing.lg))
+      Layout.preferredHeight: Math.min(list.contentHeight + Theme.gapXs * 2, root.listRoom(elementsPane, listWell, listFooter.implicitHeight + Theme.gapMd))
       visible: root.shown.length > 0
+      radius: Theme.radius
+      color: Theme.surface
+      border.width: Style.normalBorderWidth
+      border.color: Theme.hairline
+    ListView {
+      id: list
+      anchors.fill: parent
+      anchors.margins: Theme.gapXs
       clip: true
-      spacing: Style.spacing.xxs
+      spacing: Theme.gapXxs
       boundsBehavior: Flickable.StopAtBounds
       ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
       model: root.shown
@@ -465,16 +474,17 @@ ColumnLayout {
         onPressRequested: root.press(el)
       }
     }
+    }
 
     // which app was read, how many elements and how long it took; the keys; missing positions
     ColumnLayout {
       id: listFooter
       Layout.fillWidth: true
       visible: root.shown.length > 0
-      spacing: Style.spacing.xxs
+      spacing: Theme.gapXxs
       RowLayout {
         Layout.fillWidth: true
-        spacing: Style.spacing.lg
+        spacing: Theme.gapMd
         AppText {
           Layout.fillWidth: true
           text: {
@@ -503,7 +513,7 @@ ColumnLayout {
     id: auditPane
     Layout.fillWidth: true
     visible: root.blocked === "" && root.section === "audit"
-    spacing: Style.spacing.lg
+    spacing: Theme.gapMd
 
     EmptyState {
       Layout.fillWidth: true
@@ -548,7 +558,7 @@ ColumnLayout {
     RowLayout {
       Layout.fillWidth: true
       visible: root.auditStatus === "ready"
-      spacing: Style.spacing.lg
+      spacing: Theme.gapMd
       AppText {
         Layout.fillWidth: true
         text: root.auditRows.length === 0 ? "No problems found"
@@ -569,12 +579,20 @@ ColumnLayout {
       text: "Open other screens of the app and run the audit again."
     }
 
-    Flickable {
-      id: issuesFlick
+    Rectangle {
+      id: issuesWell
       Layout.fillWidth: true
       // room for the notes under it
-      Layout.preferredHeight: Math.min(contentHeight, root.listRoom(auditPane, issuesFlick, auditNotes.implicitHeight > 0 ? auditNotes.implicitHeight + Style.spacing.lg : 0))
+      Layout.preferredHeight: Math.min(issuesFlick.contentHeight + Theme.gapXs * 2, root.listRoom(auditPane, issuesWell, auditNotes.implicitHeight > 0 ? auditNotes.implicitHeight + Theme.gapMd : 0))
       visible: root.auditStatus === "ready" && root.auditRows.length > 0
+      radius: Theme.radius
+      color: Theme.surface
+      border.width: Style.normalBorderWidth
+      border.color: Theme.hairline
+    Flickable {
+      id: issuesFlick
+      anchors.fill: parent
+      anchors.margins: Theme.gapXs
       clip: true
       contentWidth: width
       contentHeight: groups.implicitHeight
@@ -584,15 +602,22 @@ ColumnLayout {
       ColumnLayout {
         id: groups
         width: issuesFlick.width
-        spacing: Style.spacing.lg
+        spacing: Theme.gapXs
         Repeater {
           model: root.auditGroups
           delegate: ColumnLayout {
             id: group
             required property var modelData
             Layout.fillWidth: true
-            spacing: Style.spacing.xxs
-            SectionHeader { Layout.fillWidth: true; text: group.modelData.label; detail: String(group.modelData.issues.length) }
+            spacing: Theme.gapXxs
+            SectionHeader {
+              Layout.fillWidth: true
+              // on the rows' glyph column (they're inset by rowPadX)
+              Layout.leftMargin: Theme.rowPadX
+              Layout.rightMargin: Theme.rowPadX
+              Layout.topMargin: Theme.gapSm
+              text: group.modelData.label; detail: String(group.modelData.issues.length)
+            }
             Repeater {
               model: group.modelData.issues
               delegate: DeviceInspectRow {
@@ -622,13 +647,14 @@ ColumnLayout {
         }
       }
     }
+    }
 
     // stopped early / types this iOS can't check
     ColumnLayout {
       id: auditNotes
       Layout.fillWidth: true
       visible: root.auditStatus === "ready" && !!root.audit && (root.audit.timedOut === true || root.unsupportedLabels.length > 0)
-      spacing: Style.spacing.lg
+      spacing: Theme.gapMd
       InspectNote {
         Layout.fillWidth: true
         visible: root.auditStatus === "ready" && !!root.audit && root.audit.timedOut === true
@@ -695,26 +721,28 @@ ColumnLayout {
     property bool busy: false             // a spinner in place of the glyph
     signal dismissed()
     FontMetrics { id: noteMetrics; font: noteFirst.font }
-    implicitHeight: noteRow.implicitHeight + Style.spacing.md * 2
+    implicitHeight: noteRow.implicitHeight + Theme.gapSm * 2
     RowLayout {
       id: noteRow
       anchors.fill: parent
-      anchors.topMargin: Style.spacing.md
-      anchors.bottomMargin: Style.spacing.md
-      anchors.leftMargin: Style.spacing.rowPaddingX
-      anchors.rightMargin: Style.spacing.md
-      spacing: Style.spacing.xl
+      anchors.topMargin: Theme.gapSm
+      anchors.bottomMargin: Theme.gapSm
+      anchors.leftMargin: Theme.rowPadX
+      anchors.rightMargin: Theme.gapSm
+      spacing: Theme.gapLg
+      // DeviceInspectRow's glyph column: Theme.badgeSize, the glyph's ink on its left edge
       Item {
         Layout.alignment: Qt.AlignTop
-        Layout.preferredWidth: Style.font.iconLarge * 1.4
+        Layout.preferredWidth: Theme.badgeSize
         Layout.preferredHeight: noteMetrics.height
-        Icon { anchors.centerIn: parent; visible: !note.busy; glyph: note.glyph; color: note.glyphColor; size: Style.font.icon }
-        Spinner { anchors.centerIn: parent; visible: note.busy; running: note.busy; size: Style.font.icon }
+        TextMetrics { id: noteInk; font: noteIcon.font; text: noteIcon.glyph }
+        Icon { id: noteIcon; x: -Math.round(noteInk.tightBoundingRect.x); horizontalAlignment: Text.AlignLeft; anchors.verticalCenter: parent.verticalCenter; visible: !note.busy; glyph: note.glyph; color: note.glyphColor; size: Style.font.icon }
+        Spinner { anchors.verticalCenter: parent.verticalCenter; visible: note.busy; running: note.busy; size: Style.font.icon }
       }
       ColumnLayout {
         Layout.fillWidth: true
         Layout.alignment: Qt.AlignTop
-        spacing: Style.spacing.xxs
+        spacing: Theme.gapXxs
         AppText {
           id: noteFirst
           Layout.fillWidth: true
