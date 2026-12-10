@@ -3,14 +3,19 @@
 # install step (or once for "Install everything"), so the user sees one password prompt. Every task
 # is opt-in by flag and idempotent. It never touches anything outside the paths named below.
 #
+# pkexec never gets a path to this file. The helper reads it once, checks it against pins.ROOT_SHA256 and passes
+# the text itself to `/usr/bin/bash -c`, with xcspec.py's text in XCSPEC_SOURCE, so nothing can be swapped while
+# the password prompt is open. Nothing here may read a file next to the script, and any change to this file or
+# xcspec.py needs its new sha256 in pins.py (a test prints it).
+#
 #   --packages "a b c"      pacman -S --needed --noconfirm -- <packages>; repeatable, the lists add up
-#   --deps "a b"            pacman -S --needed --noconfirm --asdeps -- <packages> (AUR make-deps); repeatable
-#   --aur-build DIR         build the PKGBUILD in DIR as the calling user (runuser, never root),
-#                           then pacman -U the result. DIR must be under ~/.cache/ios-studio/aur/
+#   --aur-build NAME        build and install one of the pinned AUR recipes below (a name, never a path): download
+#                           its files at the pinned commit, check each one's sha256, install the dependencies its
+#                           .SRCINFO lists, build as `nobody` in a new folder under /var/tmp the calling user can't
+#                           touch, then pacman -U the result. Repeatable
 #   --hold-swift            add swift-bin to IgnorePkg in /etc/pacman.conf (timestamped backup, newest 3 kept)
 #   --unhold-swift          remove swift-bin from IgnorePkg (same backups)
-#   --xcspec                apply the 3 SwiftBuild xcspec defaults to swift's root with the xcspec.py that sits
-#                           next to this script (never a path from the caller)
+#   --xcspec                apply the 3 SwiftBuild xcspec defaults to swift's root with XCSPEC_SOURCE
 #   --usbmuxd-dropin        Restart=on-failure drop-in for usbmuxd.service + daemon-reload
 #   --remove-usbmuxd-dropin
 #   --udev-trigger          re-run udev for plugged-in Apple devices (starts usbmuxd)
@@ -31,18 +36,35 @@ export PATH
 die() { echo "error: $*" >&2; exit "${2:-1}"; }
 mark() { echo "@@task $1"; }
 
-# xcspec.py is the one next to this script (resolved through symlinks), never a path the caller names.
-here="$(dirname -- "$(readlink -f -- "$0")")"
-xcspec_py="$here/xcspec.py"
+# The AUR recipes this script may build: the commit, and the sha256 of every file the build reads from the AUR.
+# The PKGBUILD pins its downloads with sha256sums, so these hashes pin the whole input. The commits are also in
+# pins.AUR_COMMITS (a test keeps them equal). Before moving a pin, read every file at the new commit.
+aur_recipe() {
+  case "$1" in
+    swift-bin)
+      commit=f78c5ec6f5be1052fa6ffd3bf78ee44b3fb607a0
+      sums="e53ed89df8e0744445e187ace4a2765492c96845f2bcfd515d66263f35def4c4  PKGBUILD
+86d4a34cc464d1576578b541c69fb4a69c6ac7f1f2c69f2f383cd8fd3dabe223  .SRCINFO" ;;
+    uxplay)
+      commit=f387a2cdc0e6f98507f4059f55ed440baf0ac771
+      sums="3a480672f8f0f915ad0b1869c0e8288a14b604e916b4f7bd5d99be6fecd69272  PKGBUILD
+fba1805928f9e5db1c881d8637a1efd30bd8a2786073df27acf0fd17f0ab137b  .SRCINFO
+6b43385942508d8c360e8360be52719cbf3899868f3560b245731d866fb245a3  uxplay.desktop" ;;
+    python312)
+      commit=f7df439e17ebed7f3f853b2e7825a7958ee54c66
+      sums="2f2f35c1818a6f17e6885249bbe662e87484400ae9abddf6a91cb1c0c431dcdb  PKGBUILD
+d8fb30e44e1986a47f3aced176f07c5058d640c4f1ec929f3024087ef14233e5  .SRCINFO" ;;
+    *) die "there is no pinned AUR recipe for '$1'" 2 ;;
+  esac
+}
 
 dry=0
-packages="" deps="" xcspec=0 hold=0 unhold=0 dropin=0 rmdropin=0 udev=0 avahi=0 noavahi=0 ufw=0 rmufw=0 rmswift=0
-aur_dirs=()
+packages="" xcspec=0 hold=0 unhold=0 dropin=0 rmdropin=0 udev=0 avahi=0 noavahi=0 ufw=0 rmufw=0 rmswift=0
+aur_pkgs=()
 while (($#)); do
   case "$1" in
     --packages) packages+=" ${2:-}"; shift ;;
-    --deps) deps+=" ${2:-}"; shift ;;
-    --aur-build) aur_dirs+=("${2:-}"); shift ;;
+    --aur-build) aur_recipe "${2:-}"; aur_pkgs+=("${2:-}"); shift ;;
     --hold-swift) hold=1 ;;
     --unhold-swift) unhold=1 ;;
     --xcspec) xcspec=1 ;;
@@ -82,11 +104,10 @@ valid_pkgs() {
   for w in $1; do [[ "$w" != -* ]] || return 1; done
 }
 valid_pkgs "$packages" || die "bad package list" 2
-valid_pkgs "$deps" || die "bad dependency list" 2
 # One word each, duplicates dropped (several steps can ask for the same package).
 uniq_words() { tr ' ' '\n' <<<"$1" | awk 'NF && !seen[$0]++' | tr '\n' ' '; }
-packages="$(uniq_words "$packages")" deps="$(uniq_words "$deps")"
-packages="${packages% }" deps="${deps% }"
+packages="$(uniq_words "$packages")"
+packages="${packages% }"
 
 pacman_unlocked() {
   if [[ -e /var/lib/pacman/db.lck ]]; then
@@ -126,39 +147,90 @@ if [[ -n "$packages" ]]; then
   run pacman -S --needed --noconfirm -- $packages
 fi
 
-if [[ -n "$deps" ]]; then
-  mark deps
-  pacman_unlocked
-  # shellcheck disable=SC2086
-  run pacman -S --needed --noconfirm --asdeps -- $deps
-fi
+# ------------------------------------------------------------------ AUR packages
+# Root installs what comes out of this build, so nothing the calling user can write may go into it: root has the
+# recipe downloaded and checks it, and the build runs as `nobody` (makepkg refuses root) in a folder root made.
+AUR_WORK_PARENT=/var/tmp
+COPY_SECONDS=300
+aur_work=""
+aur_cleanup() { [[ -z "$aur_work" ]] || rm -rf -- "$aur_work"; aur_work=""; }
+trap aur_cleanup EXIT
 
-for dir in "${aur_dirs[@]}"; do
-  mark "aur $(basename "$dir")"
-  real="$(readlink -f -- "$dir" || echo "$dir")"
-  if [[ "$dry" != 1 ]]; then
-    [[ "$real" == "$home_real/.cache/ios-studio/aur/"* && -f "$real/PKGBUILD" ]] || die "not an iOS Studio AUR build dir: $dir" 2
-    [[ "$(stat -c %u "$real")" == "$uid" ]] || die "$real is not owned by $user" 2
-    pacman_unlocked
-  fi
-  # makepkg refuses root; build as the user with a clean environment. Uncompressed packages:
-  # swift-bin is 3.5 GB unpacked and zstd would add minutes for a file deleted right after.
-  # No --skippgpcheck: the recipes are pinned to an AUR commit (pins.py AUR_COMMITS) and their sources to
-  # sha256sums. None of the pinned recipes (swift-bin, uxplay, python312) lists a .sig/.asc source, so
-  # makepkg has no signature to check; a future pin that adds one fails here until the key is handled
-  # on purpose, rather than being skipped silently.
-  as_user=(runuser -u "$user" -- env -i HOME="$home" USER="$user" LOGNAME="$user" PATH=/usr/bin:/bin
-    LANG=C.UTF-8 PKGEXT=.pkg.tar)
-  (if ! cd "$real" 2>/dev/null; then [[ "$dry" == 1 ]] || exit 1; fi; run "${as_user[@]}" makepkg -f --nodeps --noconfirm)
+aur_build() {
+  local pkg="$1" commit sums name url dir cache deps f
+  local -a as_builder built=()
+  aur_recipe "$pkg"
+  mark "aur $pkg"
   if [[ "$dry" == 1 ]]; then
-    echo "+ pacman -U --noconfirm <packages built in $real>"
-  else
-    mapfile -t built < <(cd "$real" && "${as_user[@]}" makepkg --packagelist)
-    files=()
-    for f in "${built[@]}"; do [[ -f "$f" ]] && files+=("$f"); done
-    ((${#files[@]})) || die "makepkg built no package in $real"
-    run pacman -U --noconfirm --needed "${files[@]}"
+    echo "+ download the $pkg recipe at AUR commit $commit and check each file's sha256"
+    echo "+ pacman -S --needed --noconfirm --asdeps -- <what the $pkg recipe depends on> base-devel"
+    echo "+ runuser -u nobody -- makepkg -f --nodeps --noconfirm   (in a new folder under $AUR_WORK_PARENT)"
+    echo "+ pacman -U --noconfirm --needed -- <the $pkg package built there>"
+    return 0
   fi
+  pacman_unlocked
+  # Folders a killed run left behind.
+  find "$AUR_WORK_PARENT" -maxdepth 1 -type d -user root -name 'ios-studio-aur.*' -mtime +0 -exec rm -rf -- {} +
+  aur_work="$(mktemp -d "$AUR_WORK_PARENT/ios-studio-aur.XXXXXXXX")"
+  chmod 0711 "$aur_work"          # the build user may pass through; only root may list or change it
+  dir="$aur_work/build"
+  mkdir -m 0700 "$dir"
+  mkdir "$dir/home" "$dir/out"
+  chown -R nobody: "$dir"
+  cd "$dir"
+  # A clean environment and an empty HOME: no makepkg.conf, curlrc or variables of the calling user.
+  as_builder=(runuser -u nobody -- env -i HOME="$dir/home" USER=nobody LOGNAME=nobody PATH=/usr/bin:/bin
+    LANG=C.UTF-8 PKGEXT=.pkg.tar PKGDEST="$dir/out" SRCDEST="$dir" BUILDDIR="$dir/work")
+
+  while read -r _ name; do
+    url="https://aur.archlinux.org/cgit/aur.git/plain/$name?h=$pkg&id=$commit"
+    "${as_builder[@]}" curl -fsSL --proto =https --proto-redir =https --retry 2 --connect-timeout 30 \
+      --max-time 120 --max-filesize 1048576 -o "$name" "$url" </dev/null ||
+      die "couldn't download the $pkg recipe from the AUR. Check your internet connection."
+  done <<<"$sums"
+  sha256sum --check --strict --quiet - <<<"$sums" || die "the $pkg recipe from the AUR isn't the reviewed one"
+
+  deps="$(awk -v arch="$(uname -m)" '$2 == "=" && ($1 == "depends" || $1 == "makedepends" ||
+    $1 == "depends_" arch || $1 == "makedepends_" arch) { sub(/[<>=].*/, "", $3); print $3 }' .SRCINFO | tr '\n' ' ')"
+  valid_pkgs "$deps base-devel" || die "bad dependency list in the $pkg recipe"
+  deps="$(uniq_words "$deps base-devel")"
+  # shellcheck disable=SC2086  # one word per package
+  run pacman -S --needed --noconfirm --asdeps -- ${deps% }
+
+  # Sources the helper already downloaded for its progress bar (Swift's 1 GB). They are read as the calling user,
+  # never as root, and makepkg checks each against the sha256sums of the checked PKGBUILD.
+  # The copy has a time and a size limit: the file is the user's, who can swap it for a pipe or an endless one.
+  cache="$home_real/.cache/ios-studio/aur/$pkg"
+  while read -r name; do
+    [[ -n "$name" && "$name" != */* && "$name" != .* ]] || continue
+    if runuser -u "$user" -- test -f "$cache/$name"; then
+      timeout "$COPY_SECONDS" runuser -u "$user" -- head -c 2147483648 -- "$cache/$name" >"$dir/$name" ||
+        die "couldn't read the downloaded $name. Delete it from $cache and try again."
+      chown nobody: "$dir/$name"
+    fi
+  done < <(awk '$2 == "=" && $1 ~ /^source(_[a-z0-9_]+)?$/ && $3 ~ /:\/\// {
+    n = $3; if (index(n, "::")) sub(/::.*/, "", n); else sub(/.*\//, "", n); print n }' .SRCINFO)
+
+  # No --skippgpcheck: none of the pinned recipes lists a .sig/.asc source, so makepkg has no signature to
+  # check; a future pin that adds one fails here until the key is handled on purpose, rather than being skipped
+  # silently. Uncompressed packages: swift-bin is 3.5 GB unpacked and zstd would add minutes for a file deleted
+  # right after.
+  run "${as_builder[@]}" makepkg -f --nodeps --noconfirm </dev/null
+
+  # Take the packages back before reading them, so nothing still running as the build user can change one.
+  cd /
+  chown -h root:root "$dir"
+  chown -R -h root:root "$dir/out"
+  for f in "$dir"/out/*.pkg.tar; do
+    if [[ -f "$f" && ! -L "$f" ]]; then built+=("$f"); fi
+  done
+  ((${#built[@]})) || die "makepkg built no package for $pkg"
+  run pacman -U --noconfirm --needed -- "${built[@]}"
+  aur_cleanup
+}
+
+for pkg in "${aur_pkgs[@]}"; do
+  aur_build "$pkg"
 done
 
 if [[ "$hold" == 1 ]]; then
@@ -192,14 +264,17 @@ fi
 
 if [[ "$xcspec" == 1 ]]; then
   mark xcspec
-  [[ -f "$xcspec_py" ]] || die "missing $xcspec_py" 2
+  [[ -n "${XCSPEC_SOURCE:-}" ]] || die "xcspec.py wasn't passed in" 2
   [[ "$dry" == 1 ]] || pacman -Q swift-bin >/dev/null 2>&1 || die "swift-bin is not installed"
   swift_real="$(readlink -f /usr/bin/swift 2>/dev/null || true)"
   [[ -n "$swift_real" || "$dry" == 1 ]] || die "swift is not installed"
   root="${swift_real%/usr/bin/*}"
   root="${root:-/usr/lib/swift}"
-  run /usr/bin/python3 -I "$xcspec_py" apply "$root"
-  [[ "$dry" == 1 ]] || /usr/bin/python3 -I "$xcspec_py" check "$root"
+  echo "+ /usr/bin/python3 -I -c <xcspec.py> apply $root"
+  if [[ "$dry" != 1 ]]; then
+    /usr/bin/python3 -I -c "$XCSPEC_SOURCE" apply "$root"
+    /usr/bin/python3 -I -c "$XCSPEC_SOURCE" check "$root"
+  fi
 fi
 
 DROPIN=/etc/systemd/system/usbmuxd.service.d/ios-studio-restart.conf

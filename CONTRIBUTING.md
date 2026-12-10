@@ -160,6 +160,15 @@ charts. Destructive actions go through `app.confirm(...)`. Check the view in dem
 (one left edge per page, icon and text alignment, spacing, narrow widths). APIs:
 [docs/components.md](docs/components.md).
 
+### Change what runs as root
+
+`helper/root/root-tasks.sh` and `xcspec.py` run as root. Read [Setup steps › Safety](docs/setup-steps.md#safety)
+first. Root must never open, run or install anything your user can write, and no flag takes a path. After editing
+either file, put its new sha256 in `pins.ROOT_SHA256` (`tests/helper/test_setup_root_security.py` prints it);
+until then Setup refuses to ask for a password. To move an AUR pin, read every recipe file at the new commit, then
+update `pins.AUR_COMMITS` and the commit and sha256 values in `root-tasks.sh`. Cover the change in
+`tests/helper/test_setup_root_boundary.py`, which runs the real script against a fake root.
+
 ### Change the hot reload runtime
 
 `templates/hot-reload/` is copied into users' projects and runs inside their apps, so treat it like a release:

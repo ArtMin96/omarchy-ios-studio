@@ -52,8 +52,11 @@ Recipe: [CONTRIBUTING.md#add-a-helper-command](../../CONTRIBUTING.md#add-a-helpe
 - Streams: JSON lines ending with one `done`; stop on `{"cancel": true}` on stdin or SIGTERM, kill the
   process group and put back anything half-changed.
 - `message` is plain language for end users and never says "run X in a terminal". Secrets (password, 2FA)
-  travel only over stdin, never argv. Root work is one `pkexec helper/root/root-tasks.sh` per step, never `sudo`.
-  AUR recipes are always pinned to a commit in `pins.AUR_COMMITS`.
+  travel only over stdin, never argv. Root work is one `pkexec` per step through `runtime.run_root()`, never `sudo`.
+- Root never runs or installs anything the user can write: no file path from the app or the user's home in a
+  pkexec command or in `root-tasks.sh`. A change to `root-tasks.sh` or `xcspec.py` needs its new sha256 in
+  `pins.ROOT_SHA256`. AUR recipes are pinned by commit in `pins.AUR_COMMITS` and, with every file's sha256, in
+  `root-tasks.sh`.
 
 ## Tests
 
