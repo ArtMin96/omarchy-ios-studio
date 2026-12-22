@@ -42,6 +42,7 @@ ColumnLayout {
               ? root.moving ? "Apps see it moving along this route."
               : root.svc.location.lat.toFixed(4) + ", " + root.svc.location.lon.toFixed(4) + " — every app on the iPhone sees this until you restore it or restart the phone."
               : "Apps see where the iPhone really is. Pick a place to make them think it's somewhere else."
+    subtitleWrap: true
     glyph: Model.Glyph.location
     glyphBadge: true
     glyphColor: root.svc.location ? Commons.Color.accent : Theme.hueDevice
