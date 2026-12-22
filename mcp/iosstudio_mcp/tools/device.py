@@ -38,7 +38,7 @@ from ..backends.device import (
 )
 from ..backends.projects import merge_launch, resolve_preset
 from ..core import budget as B
-from ..core.job_status import job_result, settle, shared_job
+from ..core.job_status import job_result, settle, shared_job, still_running, wait_with_progress
 from ..core.jobs import Job
 from ..core.params import BundleId, OptJobId, PresetName, Udid, WaitSeconds
 from ..core.registry import MAX_WAIT, dry_run, fit_page, page_of, tool
@@ -54,11 +54,15 @@ from ..models import (
     LocationResult,
     ProcessInfo,
     ProcessList,
+    RouteResult,
     ScreenshotInfo,
 )
 from ..state import AppState, get_state
 
-MOUNT_TIMEOUT = 300   # ddi.mount downloads the image from Apple: a job (kind 'ddi-mount') that later calls join
+MOUNT_TIMEOUT = 300   # ddi.mount / ddi.update download the image: a job (kind = the command) that later calls join
+
+DDI_HINTS = {"busy": "End what the message names (ios_debug_session_end, ios_metrics_stop, ios_location_clear, "
+                     "ios_network_condition_clear; mirroring in the iOS Studio window), then retry."}
 
 log = logging.getLogger("iosstudio.device")
 
@@ -83,6 +87,56 @@ def _app(a: dict) -> AppBrief:
     return AppBrief(name=str(a.get("name") or a.get("bundleId")), bundle_id=str(a.get("bundleId")),
                     version=a.get("version") or None, developer=bool(a.get("developer")),
                     running=bool(a.get("running")), pid=a.get("pid"))
+
+
+# ------------------------------------------------------------------ GPX routes
+
+ROUTE_HINTS = {"bad-gpx": "Pass a .gpx file with a track, a route or waypoints.",
+               "not-found": "Check gpx_path: it must be a .gpx file on this computer."}
+
+
+def route_file(raw: str | None) -> str:
+    if not (raw or "").strip():
+        raise ToolError("gpx_path is required: the .gpx file to play.")
+    p = helper.expand(raw)
+    if not (helper.inside_home(p) or helper.demo_mode()):
+        raise ToolError("gpx_path must be inside your home folder (or IOSSTUDIO_MCP_ALLOW_PATHS).")
+    if not p.is_file():
+        raise ToolError(f"No file at {helper.tilde(str(p))}.")
+    return str(p)
+
+
+async def follow_route(state: AppState, job: Job, started: dict) -> dict:
+    """The job's body: poll location.route until the route is at its end; its last status is the result."""
+    while True:
+        st = await dcall(state, "location.route", {}, timeout=20) or {}
+        if st.get("startedAt") != started.get("startedAt"):
+            raise ToolError("Another route replaced this one, or the device service restarted.")
+        job.data["status"] = st
+        if st.get("state") == "finished":
+            return st
+        if st.get("state") != "playing":
+            raise ToolError((st.get("error") or {}).get("message") or f"The route was stopped ({st.get('reason')}).")
+        job.report(min(0.99, float(st.get("progress") or 0)), f"at {st.get('lat')}, {st.get('lon')}")
+        await asyncio.sleep(1)
+
+
+def route_result(job: Job) -> RouteResult:
+    st = job.data.get("status") or {}
+    state = "running" if not job.finished else "done" if job.state == "succeeded" else job.state
+    speed = float(st.get("speed") or 1)
+    if state == "running":
+        steps = ["The iPhone is moving along the route. " + still_running(job)]
+    elif state == "done":
+        steps = ["The iPhone stays at the last point; call ios_location_clear when the test is over."]
+    else:
+        steps = ["The route no longer moves the iPhone; it reports its real position unless another place was set."]
+    return RouteResult(
+        job_id=job.id, state=state, name=st.get("name"), file=helper.tilde(st.get("file")),
+        points=int(st.get("points") or 0), meters=st.get("metres"), speed=speed, progress=st.get("progress"),
+        seconds_left=round((float(st.get("duration") or 0) - float(st.get("elapsed") or 0)) / speed)
+        if state == "running" else None, lat=st.get("lat"), lon=st.get("lon"),
+        error=(job.error or {}).get("message") if state == "failed" else None, next_steps=steps)
 
 
 # ------------------------------------------------------------------ tools
@@ -146,9 +200,11 @@ def register(mcp: MCPServer) -> None:
                              transport=d.get("transport"),
                              connection=conn.get("state") if conn.get("udid") == d.get("udid") else None,
                              battery_percent=bat.get("level"), charging=bat.get("charging"),
+                             battery_temperature_c=bat.get("temperature"),
                              storage_free_gb=_gb(sto.get("free")), storage_total_gb=_gb(sto.get("total")),
                              developer_mode=d.get("developerMode"), ddi_mounted=d.get("ddiMounted"),
-                             locked=d.get("locked"), wifi_paired=d.get("wifiPaired"), usb_paired=d.get("usbPaired"),
+                             ddi_outdated=d.get("ddiOutdated"), locked=d.get("locked"),
+                             wifi_paired=d.get("wifiPaired"), usb_paired=d.get("usbPaired"),
                              next_steps=nxt)
 
     @tool(mcp, "Select iPhone", kind="write", idempotent=True)
@@ -184,6 +240,8 @@ def register(mcp: MCPServer) -> None:
                                                  "report)")] = True,
         reveal_developer_mode: Annotated[bool, Field(description="Show the Developer Mode switch in Settings "
                                                                  "(USB only)")] = True,
+        update_image: Annotated[bool, Field(description="Replace an older mounted image with the newest (after "
+                                                        "ddi-outdated); refused while something uses it")] = False,
     ) -> DevicePrepare:
         """Check and fix what launches, logs and location need: Developer Mode on and the developer disk image
         (DDI) mounted. Mounts the DDI (a slow mount keeps going: call again); Developer Mode is turned on by
@@ -202,15 +260,20 @@ def register(mcp: MCPServer) -> None:
             human += ["On the iPhone: Settings > Privacy & Security > Developer Mode, turn it on.",
                       "The iPhone restarts; after it boots, unlock it and tap Turn On, then enter the passcode.",
                       "Then call ios_device_prepare again."]
-        ddi = None
+        ddi, image = None, {}
         if dm is not False:
-            ddi = (await dcall(state, "ddi.status", udid=udid, timeout=30) or {}).get("mounted")
-            if ddi is False and mount:
+            image = await dcall(state, "ddi.status", udid=udid, timeout=30) or {}
+            ddi = image.get("mounted")
+            update = bool(ddi) and update_image and image.get("outdated") is not False
+            if update or (ddi is False and mount):
+                cmd = "ddi.update" if update else "ddi.mount"
+
                 async def do_mount(job: Job) -> dict:
                     job.report(None, "downloading and mounting the developer disk image")
-                    return await dcall(state, "ddi.mount", udid=udid, timeout=MOUNT_TIMEOUT) or {}
-                job = shared_job(state, "ddi-mount", udid or "", do_mount, title="Mount the developer disk image",
-                                 reuse_seconds=60)
+                    return await dcall(state, cmd, udid=udid, timeout=MOUNT_TIMEOUT, hints=DDI_HINTS) or {}
+                job = shared_job(state, cmd.replace(".", "-"), udid or "", do_mount,
+                                 title="Update the developer disk image" if update else "Mount the developer disk image",
+                                 reuse_seconds=0 if update else 60)
                 await settle(state, ctx, job)
                 if not job.finished:
                     ddi, job_id = None, job.id
@@ -218,14 +281,20 @@ def register(mcp: MCPServer) -> None:
                     nxt.append("The mount keeps going: call ios_device_prepare again in a minute; it reports "
                                "ddi_mounted=true once it's done.")
                 else:
-                    ddi = bool(job_result(job).get("mounted"))
-                    actions.append("Mounted the developer disk image." if ddi else "Tried to mount the disk image.")
+                    image = job_result(job)
+                    ddi = bool(image.get("mounted"))
+                    actions.append("Replaced the developer disk image with the newest." if image.get("replaced") else
+                                   "Mounted the developer disk image." if ddi else "Tried to mount the disk image.")
             elif ddi is False:
                 nxt.append("Call again with mount=true to mount the developer disk image (needs internet).")
+            elif image.get("outdated"):
+                nxt.append("The developer disk image is an older one; it works, but newer features need "
+                           "update_image=true (end mirroring, debugging and metrics first).")
         ready = dm is True and ddi is True
         if ready:
             nxt.append("Ready: ios_app_launch, ios_app_run_and_capture and ios_logs_start will work.")
-        return DevicePrepare(ready=ready, developer_mode=dm, ddi_mounted=ddi, mount_job_id=job_id, actions=actions,
+        return DevicePrepare(ready=ready, developer_mode=dm, ddi_mounted=ddi, ddi_build=image.get("build") or None,
+                             ddi_outdated=image.get("outdated"), mount_job_id=job_id, actions=actions,
                              human_steps=human, next_steps=nxt)
 
     # -------------------------------------------------------------- apps
@@ -442,9 +511,38 @@ def register(mcp: MCPServer) -> None:
         return LocationResult(active=True, lat=res.get("lat", lat), lon=res.get("lon", lon),
                               message="The iPhone now reports this location. " + LASTS)
 
+    @tool(mcp, "Play a GPX route", kind="write", idempotent=False, open_world=True)
+    async def ios_location_play(
+        ctx: Context,
+        gpx_path: Annotated[str | None, Field(description="The .gpx file on this computer (not needed with "
+                                                          "job_id)")] = None,
+        speed: Annotated[float, Field(ge=0.1, le=100, description="1 = the pace recorded in the file (walking pace "
+                                                                  "when it has no times)")] = 1,
+        job_id: OptJobId = None,
+        wait_seconds: WaitSeconds = MAX_WAIT,
+        udid: Udid = None,
+    ) -> RouteResult:
+        """Move the iPhone's simulated GPS position along a GPX track, route or waypoints, to test navigation and
+        tracking apps. Long routes: state='running' + job_id, call again with job_id. The phone stays at the last
+        point until ios_location_clear or this server stops; ios_job_cancel ends it early."""
+        state = get_state(ctx)
+        if job_id:
+            job = state.jobs.get(job_id, "route")
+        else:
+            args = {"path": route_file(gpx_path), "speed": speed}
+            started = await dcall(state, "location.play", args, udid=udid, timeout=MAX_WAIT, hints=ROUTE_HINTS) or {}
+
+            async def stop(_job: Job) -> None:
+                await dcall(state, "location.stop", {}, timeout=30)
+            job = state.jobs.run(lambda j: follow_route(state, j, started), "route", tool="ios_location_play",
+                                 title=f"Play {started.get('name') or 'a route'}", data={"status": started},
+                                 on_cancel=stop)
+        await wait_with_progress(state, job, wait_seconds, ctx)
+        return route_result(job)
+
     @tool(mcp, "Clear simulated location", kind="write", idempotent=True, open_world=True)
     async def ios_location_clear(ctx: Context, udid: Udid = None) -> LocationResult:
-        """Stop simulating a location; the iPhone goes back to its real position."""
+        """Stop simulating a location (a route too); the iPhone goes back to its real position."""
         state = get_state(ctx)
         await dcall(state, "location.clear", udid=udid, timeout=60)
         return LocationResult(active=False, message="The iPhone uses its real location again.")

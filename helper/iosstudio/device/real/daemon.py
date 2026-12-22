@@ -51,6 +51,7 @@ BACKOFF = [3, 5, 10, 20, 30]
 HEALTH_EVERY_S = 60
 DISCOVERY_EVERY_S = 3
 SERVICE_OPEN_S = 30    # Session.open_service: an open that takes longer reads as a dropped link
+MOUNT_S = 240          # Session.mount_ddi: download, sign and load the developer image
 SERVICE_CLOSE_S = 5    # ... and a close that takes longer is left behind
 INFO_FRESH_S = 10      # a `fresh` device.info joins a refresh started this recently instead of a new one
 DISCOVERY_WAIT_S = 10  # a request right after start waits this long at most for the first discovery pass
@@ -71,6 +72,7 @@ class Session:
       async with s.dvt_channel(Cls)            an instrument channel on the shared DVT connection
       async with s.dedicated_dvt()             a DVT connection of its own (long-held instruments)
       await s.port_forward(...)                a loopback TCP port piped to a service on the phone
+      await s.require_ddi_service(name, what)  the RSD, once the developer image offers this service
       s.userspace_udp()                        a UDP socket on the tunnel's stack (device-initiated media)
       s.data / s.tunnel_data                   per-session / per-tunnel feature state
     """
@@ -94,6 +96,8 @@ class Session:
         self.dvt = None
         self.dvt_lock = asyncio.Lock()
         self.instruments: dict = {}        # key -> instrument entered on dvt_stack
+        self.ddi_lock = asyncio.Lock()     # held while the developer image is checked, mounted or replaced
+        self.ddi_mounted_at = 0.0          # monotonic: when this session last mounted one
         self.services: dict = {}           # key -> service kept open on the current tunnel
         self._svc_locks: dict = {}
         self.data: dict = {}               # feature state for this device (survives reconnects)
@@ -332,7 +336,8 @@ class Session:
         if rsd is None:
             raise err("unreachable", "Not connected.")
         p = self.pmd3
-        out: dict = {"battery": None, "storage": None, "developerMode": None, "ddiMounted": None}
+        out: dict = {"battery": None, "storage": None, "developerMode": None, "ddiMounted": None, "ddiBuild": None,
+                     "ddiOutdated": None}
         conn_err: list[BaseException] = []
 
         async def battery():
@@ -350,7 +355,7 @@ class Session:
 
         async def ddi():
             async with p.MobileImageMounterService(lockdown=rsd) as m:
-                out["ddiMounted"] = bool(await m.is_image_mounted(p.image_type_for_device(rsd)))
+                out.update(self._ddi_info(await self._read_ddi(m, rsd)))
 
         async def guard(fn):
             try:
@@ -496,23 +501,99 @@ class Session:
             raise err("unreachable", "Not connected to your iPhone.")
         return self.pmd3.userspace_tunnel.UserspaceUdp()
 
-    # -- DVT channels
-    async def ensure_ddi(self):
-        rsd = await self.get_rsd()
+    # -- developer disk image (DDI)
+    async def _read_ddi(self, mounter, rsd) -> dict:
         p = self.pmd3
-        async with self.open_service(p.MobileImageMounterService) as m:
-            mounted = await m.is_image_mounted(p.image_type_for_device(rsd))
-        if not mounted:
-            dlog("mounting the developer disk image")
+        mounted, build = bool(await mounter.is_image_mounted(p.image_type_for_device(rsd))), ""
+        if mounted:
             try:
-                await p.auto_mount(rsd)
-            except Exception as exc:  # noqa: BLE001
-                raise core.reclassify(exc, "ddi", "Couldn't prepare your iPhone for developer tools (the developer "
-                                      "disk image). Check your internet connection and that the iPhone is unlocked.",
-                                      fix("Try again", "device", action="ddi")) from exc
-            self.info["ddiMounted"] = True
-            emit("deviceInfo", {"udid": self.udid, "ddiMounted": True})
+                build = core.ddi_build(await mounter.copy_devices())
+            except Exception as exc:  # noqa: BLE001 - an older iOS doesn't say: the build stays unknown
+                dlog(f"developer image build: {exc!r}")
+        latest = p.ddi_latest
+        known = p.ddi_services.DDI_BUILDS if p.ddi_services else None
+        return {"mounted": mounted, "build": build, "latest": latest,
+                "outdated": core.ddi_older(build, latest, known)}
 
+    @staticmethod
+    def _ddi_info(state: dict) -> dict:
+        """ddi_state() as device.info's fields."""
+        return {"ddiMounted": state["mounted"], "ddiBuild": state["build"] or None, "ddiOutdated": state["outdated"]}
+
+    async def ddi_state(self) -> dict:
+        """{mounted, build, latest, outdated} of the developer image. build is "" when the phone doesn't say;
+        outdated compares it with `latest`, the one a mount installs (None: can't be told)."""
+        rsd = await self.get_rsd()
+        async with self.open_service(self.pmd3.MobileImageMounterService) as m:
+            state = await self._read_ddi(m, rsd)
+        self.info.update(self._ddi_info(state))
+        return state
+
+    async def ensure_ddi(self):
+        """Mount the developer image if none is. One that is mounted stays, even an outdated one: replacing it cuts
+        off whoever uses it (see require_ddi_service and the ddi.update command)."""
+        async with self.ddi_lock:
+            rsd = await self.get_rsd()
+            async with self.open_service(self.pmd3.MobileImageMounterService) as m:
+                mounted = await m.is_image_mounted(self.pmd3.image_type_for_device(rsd))
+            if not mounted:
+                await self.mount_ddi()
+
+    async def mount_ddi(self, replace: bool = False) -> dict:
+        """Mount the newest developer image (replace: in place of the mounted one); returns ddi_state(). The caller
+        holds ddi_lock. Features use ensure_ddi() or require_ddi_service()."""
+        dlog(f"{'replacing' if replace else 'mounting'} the developer disk image")
+        rsd = await self.get_rsd()
+        try:
+            await asyncio.wait_for(self.pmd3.auto_mount(rsd, **({"replace": True} if replace else {})), MOUNT_S)
+        except Exception as exc:  # noqa: BLE001
+            if replace:      # it may have failed with the old image gone already
+                with contextlib.suppress(Exception):
+                    emit("deviceInfo", {"udid": self.udid, **self._ddi_info(await self.ddi_state())})
+            if type(exc).__name__ == "UnsupportedCommandError":
+                raise err("ddi", "This iOS version can't swap the developer image while it's running. Restart your "
+                          "iPhone, then load the developer tools again.", None, repr(exc)) from exc
+            raise core.reclassify(exc, "ddi", "Couldn't prepare your iPhone for developer tools (the developer "
+                                  "disk image). Check your internet connection and that the iPhone is unlocked.",
+                                  fix("Try again", "device", action="ddi-update" if replace else "ddi")) from exc
+        self.ddi_mounted_at = time.monotonic()
+        await self._refresh_services(rsd)
+        state = await self.ddi_state()
+        emit("deviceInfo", {"udid": self.udid, **self._ddi_info(state)})
+        return state
+
+    async def _refresh_services(self, rsd):
+        try:
+            await link.refresh_services(self.pmd3, rsd)
+        except Exception as exc:  # noqa: BLE001 - the services from before still work
+            dlog(f"reading the iPhone's services again: {exc!r}")
+
+    async def require_ddi_service(self, name: str, what: str = "this"):
+        """The RSD, once the phone offers `name`, a service of the developer image (mounted if none is). Raises
+        `ddi-outdated` when a newer image has it (its fix offers the update; nothing is replaced here) and
+        `service-missing` when no update would help. `what` ends the message: "phone controls"."""
+        await self.ensure_ddi()
+        rsd = await self.get_rsd()
+        # right after a mount the phone needs a moment to start the image's services
+        for wait in (0, 1, 1, 2, 2) if time.monotonic() - self.ddi_mounted_at < 30 else (0,):
+            if link.offers(rsd, name):
+                return rsd
+            await asyncio.sleep(wait)
+            await self._refresh_services(rsd)
+        if link.offers(rsd, name):
+            return rsd
+        state, table = await self.ddi_state(), self.pmd3.ddi_services
+        # without the table (pymobiledevice3 before 11.53) an update may help
+        helps = state["outdated"] is not False and (table is None or name in table.DDI_SERVICES
+                                                    and table.ddi_includes(name, state["latest"]) is not False)
+        if helps:
+            has = f" ({state['build']})" if state["build"] else ""
+            raise err("ddi-outdated", f"The developer image on your iPhone{has} is too old for {what}.",
+                      fix("Update developer image", "device", action="ddi-update"), name)
+        ios = self.info.get("ios")
+        raise err("service-missing", f"Your iPhone doesn't support {what}{f' on iOS {ios}' if ios else ''}.", None, name)
+
+    # -- DVT channels
     async def get_dvt(self):
         """The shared DVT (instruments) connection, opened lazily (mounting the DDI if needed)."""
         async with self.dvt_lock:

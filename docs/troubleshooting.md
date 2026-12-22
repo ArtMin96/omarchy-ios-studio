@@ -6,9 +6,19 @@ If a whole page shows "This page couldn't load", see [For developers](#for-devel
 
 ## Signing in
 
-### "Apple's sign-in helper is busy right now"
+### "The Apple sign-in helper server is unavailable"
 
-Sign-in, signing and the account lists all go through a helper server that xtool uses to talk to Apple. It sometimes answers "server busy" (HTTP 503). Wait a minute and try again. The same cause shows up during a build as "Apple's signing service didn't answer".
+Sign-in, signing and the account lists all need a helper server that xtool uses to talk to Apple, and Apple's own sign-in service. Either one is down at times. Nothing is wrong with your Apple ID or your certificates, so don't replace a certificate because of it.
+
+- Wait a minute and try again.
+- If the message has an Update xtool button, press it. Your xtool was built by an older iOS Studio and only knows a server that is often down (`mac-ani.jkcoxson.com`). Setup rebuilds xtool with the fix, which takes about as long as the first install. You stay signed in, though Apple may ask you to sign in once more afterwards.
+- If it keeps failing with an up-to-date xtool, the server itself has a problem. You can start iOS Studio with the environment variable `XTL_OMNISETTE_URL` set to another server from [SideStore's list](https://servers.sidestore.io/servers.json) (the ones with `"kind": 2`).
+
+The server is run by a third party (`ani.sidestore.io`, from the SideStore project). It gets a random identifier for this computer, the data Apple issued for that identifier, and your IP address. It never gets your Apple ID, password, 2FA code or certificates. [Setup steps](setup-steps.md#the-sign-in-helper-server) has the details.
+
+### "Apple no longer accepts your saved sign-in" / "Apple didn't accept your sign-in"
+
+Apple ended the session xtool saved ("Your session has expired"). This can happen after an xtool update that changed the helper server. Press Sign in and enter your password again. Your certificates and apps aren't affected.
 
 ### The 2FA code doesn't arrive
 

@@ -26,7 +26,9 @@ from .pins import (
     SETUP_STATE,
     XCODE_FOR_SWIFT,
     XCSPEC_PY,
+    XTOOL_OLD_SERVER,
     XTOOL_OLD_UA,
+    XTOOL_SERVER_ENV,
 )
 from .runtime import probe
 
@@ -62,12 +64,27 @@ def xtool_bin() -> Path | None:
     return Path(w) if w else None
 
 
-def binary_has_old_ua(path: Path) -> bool | None:
+def _binary_has(path: Path, text: bytes) -> bool | None:
     try:
         with open(path, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as mm:
-            return mm.find(XTOOL_OLD_UA) != -1
+            return mm.find(text) != -1
     except (OSError, ValueError):
         return None
+
+
+def binary_has_old_ua(path: Path) -> bool | None:
+    return _binary_has(path, XTOOL_OLD_UA)
+
+
+def binary_has_old_server(path: Path) -> bool | None:
+    """Does this xtool only know the unreliable sign-in helper server (no xtool-org/xtool#539)? None: unreadable."""
+    old = _binary_has(path, XTOOL_OLD_SERVER)
+    return old and not _binary_has(path, XTOOL_SERVER_ENV)
+
+
+def installed_xtool_has_old_server() -> bool:
+    xt = xtool_bin()
+    return bool(xt and binary_has_old_server(Path(os.path.realpath(xt))))
 
 
 def xtool_built_from(real: Path) -> str | None:
@@ -296,6 +313,7 @@ def gather() -> dict:
         "ad_head": (lambda: probe(["git", "-C", ad, "rev-parse", "HEAD"])) if ad else (lambda: (127, "", "")),
         "ad_dirty": (lambda: probe(["git", "-C", ad, "status", "--porcelain", "--untracked-files=no"])) if ad else (lambda: (127, "", "")),
         "xtool_old_ua": (lambda: binary_has_old_ua(Path(os.path.realpath(xt)))) if xt else (lambda: None),
+        "xtool_old_server": installed_xtool_has_old_server,
         "xcspec": lambda: xcspec_check(toolchain_root()),
         "idevice": lambda: probe(["idevice_id", "-l"], timeout=3),
         "avahi": lambda: probe(["systemctl", "is-active", "avahi-daemon"], timeout=3),

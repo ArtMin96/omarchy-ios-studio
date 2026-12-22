@@ -81,6 +81,10 @@ pure-Python code. Saving a JPEG as a baseline needs Pillow (it's stored as PNG).
   configs with `name`, `language`, `region`, `args`, `env` and `ui_test_mode`, resolved exactly like presets
   (`language: "fr"` adds `-AppleLanguages (fr)`). No configs means one launch with the app's defaults. At
   most 12.
+- **Display settings.** An inline config can also set the iPhone's `style` (`light`, `dark`), `text_size` and
+  `increase_contrast` for its launch, e.g. `{"style": "dark", "text_size": "accessibilityLarge"}` (see
+  [appearance.md](appearance.md)). They're set before the app is launched. A config without them runs with what the
+  iPhone had before the matrix. An unnamed config is called after what it varies (`de-dark-accessibilityLarge`).
 - **Names** are the screens to capture after each launch, in order, at most 12. A plain name is captured as
   it is. A name with `press` (`{"name": "Settings", "press": "Settings"}`) first presses that element by
   label or accessibility identifier, like `ios_ui_press`, then waits `wait` seconds (1.5 by default) and
@@ -97,11 +101,13 @@ again with `job_id` waits (25 s per call at most). While it runs the reply is a 
 lists the shots 20 at a time (`offset=` for the next page, or read the manifest at `full_output_path`).
 `ios_job_cancel(job_id)` stops it and keeps the shots taken so far, as does a failure. At the end the app is put back:
 relaunched without the matrix's arguments if it was running before, stopped if it wasn't
-(`app_restored` says which). Ending the agent's session cancels a running matrix.
+(`app_restored` says which). Display settings the configs changed go back first (`appearance_restored`), also after a
+cancel, a failure or the end of the agent's session: the device daemon keeps the values from before on disk, and if
+the iPhone can't be reached it puts them back once it can. Ending the agent's session cancels a running matrix.
 
 `manifest.json` says how the set ended, so it can be read later without the agent's session. While the
 matrix runs its `state` is `running`; at the end it becomes `done`, `cancelled` or `failed`, with `error`
-(why it failed), `app_restored`, `finished` (Unix time), `expected` (configs x names), `captured`, `failed`
+(why it failed), `app_restored`, `appearance_restored` (null when no config changed the display settings), `finished` (Unix time), `expected` (configs x names), `captured`, `failed`
 (shots with an `error`) and `complete` (true only when it's `done` and every shot was captured). A manifest
 still saying `running` belongs to a matrix whose MCP server was killed before it could finish it.
 
@@ -131,7 +137,7 @@ Each prints one JSON object (`{"ok": true, "data": {...}}`):
   `--confirm`; `project_dir_removed` is true when the project's folder was empty afterwards and removed); an unknown name fails with
   `no-baseline` and lists the project's baselines.
 
-`matrix-plan`, `matrix-save` and `matrix-finish` (`--state done|cancelled|failed [--error] [--restored]`) are
+`matrix-plan`, `matrix-save` and `matrix-finish` (`--state done|cancelled|failed [--error] [--restored] [--appearance]`) are
 what `ios_screenshot_matrix` uses to resolve the configs, file the shots and record how the set ended. Error codes: `usage`, `invalid-name`, `no-shot`, `bad-image`, `no-baseline`, `not-found` (project
 folder gone), and `unknown-preset` / `invalid-preset` from a matrix's configs.
 

@@ -22,6 +22,7 @@ MODULES = {
     "app": "appconfig",
     "agents": "agents",
     "debug": "debugger",
+    "location": "location_files",
     "screenshots": "screenshots",
     "editor": "editor_setup",
     "watch": "watch",

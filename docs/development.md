@@ -29,6 +29,7 @@ components/            UI building blocks, one folder per area (APIs in componen
 helper/
   run.py                 starts a module of the package (`python3 -I helper/run.py iosstudio …`); bin/ uses it
   root/                  scripts that run as root through pkexec (root-tasks.sh, the Swift hold hook, xcspec.py)
+  patches/xtool/         upstream xtool fixes Setup applies before it builds xtool (pins.XTOOL_PATCHES; see setup-steps.md)
   iosstudio/             the helper and the device daemon: one stdlib-only package (the real daemon adds pymobiledevice3)
     __main__.py, cli.py    `<group> <action>` -> features/ module (MODULES), imported lazily
     core/                  shared by everything; used qualified (`output.ok(…)`, `appdirs.STATE_DIR`) so tests can patch it
@@ -48,7 +49,8 @@ helper/
                              build-logs/), build.py (the build flow), runner.py (BuildRunner: xtool output -> events),
                              renew.py (auto-renew timer), commands.py (flags in, JSON out)
       setup/                 groups `setup`, `toolchain`: facts.py, steps.py, installers.py, downloads.py, sources.py, pins.py,
-                             xip.py, toolchain.py, runtime.py, channel.py (update channel pins, backups), commands.py
+                             xip.py, toolchain.py, runtime.py, channel.py (update channel pins, backups),
+                             sdk_version.py (the SDK version apps record), commands.py
                              (GROUPS loads on first use, so modules that need only channel/facts skip it)
       updates/               group `updates` (toolchain updates, tested/latest channel): upstream.py (fetches, ETags,
                              verification), check.py (daily check, cache), model.py (status), apply.py (backup, install,
@@ -64,6 +66,7 @@ helper/
       editor_setup/          group `editor`: editors.py (once per machine), project.py (per project), actions.py, env.py, demo.py
       agents/                group `agents` (connect the MCP server to AI tools): clients.py, writers.py, server.py, rpc.py, demo.py
       account.py             group `account` (xtool)
+      signin_server.py       recognises an unavailable Apple sign-in helper server in xtool's output (builds, account)
       appconfig.py           group `app`: launcher shortcut (picker checks), window rules (float, solid, titlebar), about
       debugger.py            group `debug` (LLDB on your own apps); lldb_driver.py runs inside lldb's Python
       lldb_shadow.py         the shadow toolchain lldb runs from, so Swift expressions work for iOS (ensure, for_lldb)
@@ -89,16 +92,16 @@ helper/
       link.py                USB and Wi-Fi transport; network.py, models.py   shared helpers
       real/                  the real daemon: daemon.py (session, tunnel, dispatch, --serve/--once), core.py (what features import)
       demo/                  the made-up iPhone: daemon.py (DemoBackend), core.py (its shared state)
-      features/<name>/       real.py + demo.py (+ core.py and helpers): appdata, apps (index.py = AppIndex, lookup.py,
-                             install.py), cameratest, conditions, console, crashes, ddi, debug, files, hotreload, location, metrics
-                             (stats.py), mirror, pairing, pcap, profiles, screen, syslog, ui
+      features/<name>/       real.py + demo.py (+ core.py and helpers): appdata, appearance, apps (index.py = AppIndex, lookup.py,
+                             install.py), cameratest, conditions, console, controls, crashes, ddi, debug, files, hotreload, location,
+                             metrics (stats.py), mirror, pairing, pcap, profiles, screen, sysdiagnose, syslog, ui
 mcp/
   iosstudio_mcp/         the MCP server (see mcp.md#for-tool-authors)
     server.py, state.py, helper.py, models.py, prompts.py, resources.py, guide.md
     core/                  registry.py (@tool, slim_schemas), jobs.py (JobManager), job_status.py, deadline.py (25 s),
                            budget.py, params.py, errors.py
     backends/              device.py, projects.py, builds.py, console.py, crashes.py
-    tools/                 one module per area (113 tools), listed in tools/__init__.py MODULES
+    tools/                 one module per area (123 tools), listed in tools/__init__.py MODULES
   pyproject.toml         its dependencies (installed into a private venv on first run)
   requirements.lock      the exact, hash-pinned dependencies bin/iosstudio-mcp installs
   evaluation.xml, EVALUATION.md   demo-mode evaluation questions and results
@@ -220,11 +223,21 @@ The phone must only be reached through the session's existing tunnel. A second t
 | a DVT instrument kept open | `sm = await s.dvt_instrument("sysmon", Sysmontap)`; `s.reset_dvt()` if the channel broke |
 | a DVT channel for one call | `async with s.dvt_channel(ProcessControl) as pc:` |
 | a DVT connection of its own | `async with s.dedicated_dvt() as dvt:` (long-held things such as the condition inducer) |
+| a service of the developer image | `rsd = await s.require_ddi_service("com.apple.coredevice.hid.universalhidservice", "phone controls")` (see below) |
 | retry once on a broken DVT link | `await s.dvt_retry(fn)` |
 | a loopback port into the phone | `fw = await s.port_forward(service="com.apple.internal.dt.remote.debugproxy")` or `port=8100`; `fw.port`, `await fw.stop()` |
 | UDP for device-initiated media | `s.udp_available()`, `s.userspace_udp()`; pymobiledevice3's `screen_stream.open_media_receiver()` uses it by itself |
 | USB-only services | `s.require_usb("Packet capture")`, `async with s.usb_lockdown() as lockdown:` |
 | feature state | `s.data` (this device), `s.tunnel_data` (cleared when the tunnel drops) |
+
+**Services of the developer image.** The mounted image decides which `com.apple.coredevice.*` services the phone offers, and an image mounted by an older iOS Studio stays until the iPhone restarts. Before opening such a service, call `require_ddi_service(name, what)`:
+
+```python
+rsd = await s.require_ddi_service("com.apple.coredevice.hid.universalhidservice", "phone controls")
+async with UniversalHIDServiceService(rsd) as hid: ...
+```
+
+It mounts the image if none is, reads the phone's service list again when the connection's copy is older than the image, and returns the RSD. Otherwise it raises `ddi-outdated` ("The developer image on your iPhone (27A5228h) is too old for phone controls.", with the fix "Update developer image") or `service-missing` when an update wouldn't help. Let both reach the client unchanged. pymobiledevice3's `remote/ddi_services.py` lists the services and the build each came with; for a service that isn't in it, `require_ddi_service` never offers the update. Never call `auto_mount(replace=True)` or `mount_ddi()` from a feature: replacing the image cuts off everyone who uses it, so only the `ddi.update` command does it, on the user's request. Hold what runs on the image in `d.resources`; `ddi.update` then refuses while it's open. Give a new key a plain name in `LABELS` in `features/ddi/core.py`, or add it to `FREE` there if it doesn't need the image.
 
 Import pymobiledevice3 classes the core doesn't load (`HouseArrestService`, `PcapdService`, `DisplayService`, `ConditionInducer`, ...) at the top of your feature module. If pymobiledevice3 changes, only that module fails to load.
 
@@ -261,7 +274,7 @@ IPC functions: `nav(page)` (also `page:tab`), `navTab(page, tab)`, `refresh()`, 
 
 Demo mode, `ios-studio --demo[=ready|expiring|fresh] [page]`, runs the whole app on made-up data: a fake account, iPhone and projects. It never touches your Apple account, phone, Hyprland config or real settings. Use it for screenshots and for UI work without a phone. A demo window and a real one can't be open at the same time. The MCP server has its own demo mode (`IOSSTUDIO_DEMO=1`, see [mcp.md](mcp.md#demo-mode)).
 
-`setup install` accepts `--dry-run`. `IOSSTUDIO_DEMO_FAIL=linker` or `=package` makes demo builds fail with parsed linker or package errors, without a toolchain. `IOSSTUDIO_DEMO_DELAY` multiplies the demo's pretend-work pauses (build steps, installs, the demo iPhone's UI and debugger); `0` makes them instant, which the tests use. Two variants for screenshots of fallback states: `IOSSTUDIO_DEMO_DEBUG=plain` debugs as if lldb couldn't be prepared for iOS (no iOS SDK), so `debug check` and sessions report `swiftExpressions` false with the real `expressionsNote` / `lldb-plain` notice and Swift expressions fail as they do in real mode; `IOSSTUDIO_DEMO_APPLE_DEV=outdated` (ready and expiring) puts our omarchy-apple-dev checkout at the previous pin, so Setup's iOS build scripts row offers Update, worded as the real `steps.py` words it, and Toolchain › Updates lists the same update (until a demo update installs the scripts). Toolchain updates have two more: `IOSSTUDIO_DEMO_UPDATES=rollback` makes every demo update fail its post-update check and roll back (the kept failure note), and `IOSSTUDIO_DEMO_UPDATES=interrupted` starts with an ipsw update that was interrupted, so Toolchain › Updates offers Put back until an apply puts it back. The demo's updates state lives in `$XDG_STATE_HOME/ios-studio/demo-updates.json`; delete it to start the story over.
+`setup install` accepts `--dry-run`. `IOSSTUDIO_DEMO_FAIL=linker` or `=package` makes demo builds fail with parsed linker or package errors, without a toolchain. `IOSSTUDIO_DEMO_DELAY` multiplies the demo's pretend-work pauses (build steps, installs, the demo iPhone's UI and debugger); `0` makes them instant, which the tests use. `IOSSTUDIO_DEMO_DDI=old` starts the demo iPhone with an older developer image, to try the update. Two variants for screenshots of fallback states: `IOSSTUDIO_DEMO_DEBUG=plain` debugs as if lldb couldn't be prepared for iOS (no iOS SDK), so `debug check` and sessions report `swiftExpressions` false with the real `expressionsNote` / `lldb-plain` notice and Swift expressions fail as they do in real mode; `IOSSTUDIO_DEMO_APPLE_DEV=outdated` (ready and expiring) puts our omarchy-apple-dev checkout at the previous pin, so Setup's iOS build scripts row offers Update, worded as the real `steps.py` words it, and Toolchain › Updates lists the same update (until a demo update installs the scripts). Toolchain updates have two more: `IOSSTUDIO_DEMO_UPDATES=rollback` makes every demo update fail its post-update check and roll back (the kept failure note), and `IOSSTUDIO_DEMO_UPDATES=interrupted` starts with an ipsw update that was interrupted, so Toolchain › Updates offers Put back until an apply puts it back. The demo's updates state lives in `$XDG_STATE_HOME/ios-studio/demo-updates.json`; delete it to start the story over.
 
 ## Tests
 
@@ -350,6 +363,7 @@ The paths below are the defaults: `$XDG_CONFIG_HOME`, `$XDG_STATE_HOME`, `$XDG_C
 |---|---|
 | Settings | `~/.config/ios-studio/settings.json` |
 | State (build history, renewals, device, setup progress; projects.json has each project's build settings and run presets; editor-auto.json what editor setup wrote into each project) | `~/.local/state/ios-studio/` |
+| The user's own display settings of an iPhone while iOS Studio has changed them (one file per iPhone, deleted on Restore) | `~/.local/state/ios-studio/appearance/` |
 | Latest lint result per project (format and lint) | `~/.local/state/ios-studio/lint/` |
 | Full diffs of format dry runs that didn't fit (the newest 10 are kept) | `~/.cache/ios-studio/format/` |
 | Swift packages: manifest descriptions, product lists and SwiftPM scratch folders (the newest 100 of each), full `Package.swift` diffs that didn't fit (the newest 10) | `~/.cache/ios-studio/packages/` |
@@ -361,7 +375,7 @@ The paths below are the defaults: `$XDG_CONFIG_HOME`, `$XDG_STATE_HOME`, `$XDG_C
 | Cache (screenshots, crash files, account lists, each iPhone's app list `apps-<udid>.json`) | `~/.cache/ios-studio/` |
 | Large MCP results saved to a file | `~/.cache/ios-studio/mcp/` |
 | Kept builds for crash symbolication (binary + dSYM per UUID; last 10 per project, 1 GB in total) | `~/.cache/ios-studio/symbols/` |
-| Screenshots, screen recordings, packet captures, metrics CSVs and memgraphs, camera test results (the oldest are deleted past a count and size cap, see `fileio.prune`) | `~/.cache/ios-studio/screens/`, `recordings/`, `captures/`, `metrics/`, `cameratest/` |
+| Screenshots, screen recordings, packet captures, metrics CSVs and memgraphs, camera test results, sysdiagnoses (the oldest are deleted past a count and size cap, see `fileio.prune`) | `~/.cache/ios-studio/screens/`, `recordings/`, `captures/`, `metrics/`, `cameratest/`, `sysdiagnose/` |
 | App executables unpacked from `.ipa` files for the debugger (the newest 2 per project) | `~/.cache/ios-studio/debug-builds/` |
 | The debugger's shadow toolchain (lldb, lldb-dap and liblldb as hard links, reflinks or copies, with the iOS SDK's Swift resource dir; `.stamp` decides reuse; one tree per toolchain, the newest 2 kept; `.build.*`/`.old.*` leftovers removed by the next build) | `~/.cache/ios-studio/lldb-ios/<hash>/` |
 | The editors' lldb-dap launcher: a small `sh` script at a fixed path that runs the shadow's lldb-dap, else the toolchain's own; rewritten only when its text changes (Debug in editor, Settings › Code editor); one file, nothing to prune | `~/.cache/ios-studio/lldb-ios/lldb-dap` |

@@ -178,6 +178,7 @@ Card {
       id: urow
       required property var modelData
       readonly property bool back: Model.updateIsBack(root.st, modelData)
+      readonly property bool repair: Model.updateIsRepair(modelData)
       readonly property bool running: root.svc.applying && root.svc.applyStep === modelData.id
       Layout.fillWidth: true
       bleed: true
@@ -207,8 +208,8 @@ Card {
           ActionButton {
             anchors.verticalCenter: parent.verticalCenter
             compact: true
-            text: urow.back ? "Use tested" : "Update"
-            glyph: urow.back ? Model.Glyph.reinstall : Model.Glyph.download
+            text: urow.back ? "Use tested" : urow.repair ? "Repair" : "Update"
+            glyph: urow.back ? Model.Glyph.reinstall : urow.repair ? Model.Glyph.wrench : Model.Glyph.download
             busy: urow.running
             enabled: !root.locked || urow.running
             onClicked: root.svc.update(urow.modelData.id)

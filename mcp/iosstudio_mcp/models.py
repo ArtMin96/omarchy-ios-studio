@@ -568,10 +568,12 @@ class DeviceDetails(Out):
     connection: str | None = None
     battery_percent: int | None = None
     charging: bool | None = None
+    battery_temperature_c: float | None = None
     storage_free_gb: float | None = None
     storage_total_gb: float | None = None
     developer_mode: bool | None = None
     ddi_mounted: bool | None = Field(None, description="Developer disk image; needed to launch apps and logs")
+    ddi_outdated: bool | None = Field(None, description="ios_device_prepare(update_image=true) has a newer image")
     locked: bool | None = None
     wifi_paired: bool | None = None
     usb_paired: bool | None = None
@@ -582,6 +584,8 @@ class DevicePrepare(Out):
     ready: bool = Field(description="True when Developer Mode is on and the developer disk image is mounted")
     developer_mode: bool | None = None
     ddi_mounted: bool | None = None
+    ddi_build: str | None = Field(None, description="Build of the mounted image, e.g. 27C47")
+    ddi_outdated: bool | None = Field(None, description="A newer image exists; update_image=true installs it")
     mount_job_id: str | None = Field(None, description="The disk image is still mounting (ios_job_status shows it)")
     actions: list[str] = Field(default_factory=list, description="What this call did")
     human_steps: list[str] = Field(default_factory=list, description="Steps only the user can do on the iPhone")
@@ -662,6 +666,22 @@ class LocationResult(Out):
     lat: float | None = None
     lon: float | None = None
     message: str
+
+
+class RouteResult(Out):
+    job_id: str
+    state: str = Field(description="running | done (at the last point) | failed | cancelled")
+    name: str | None = None
+    file: str | None = None
+    points: int = 0
+    meters: int | None = None
+    speed: float | None = None
+    progress: float | None = Field(None, description="0 to 1")
+    seconds_left: int | None = None
+    lat: float | None = None
+    lon: float | None = None
+    error: str | None = None
+    next_steps: list[str] = Field(default_factory=list)
 
 
 # ------------------------------------------------------------------ logs (tools/logs.py)
@@ -785,6 +805,7 @@ class UpdateComponent(Out):
     untested: bool = Field(False, description="target is newer than what this iOS Studio release was tested with")
     applicable: bool = True
     blocked_reason: str | None = None
+    repair_reason: str | None = Field(None, description="Why an 'update' installs the same version again")
     checksum: str | None = Field(None, description="How the download is verified: checksums.txt, SHA256SUMS, "
                                                    "git-commit or pypi")
     restarts: list[str] = Field(default_factory=list, description="e.g. iphone-connection")

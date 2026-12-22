@@ -34,7 +34,7 @@ On a fresh machine, Home shows what Setup will do instead.
 
 ![Setup](screenshots/setup.png)
 
-Everything iOS Studio needs, grouped into System, Toolchain, Apple and iPhone. Each step shows whether it's done, missing or broken, how big it is and how long it takes. Broken steps get a Repair button. When iOS Studio moves to a newer tested version of the iOS build scripts, that row shows an Update button instead: your copy keeps working until you press it, and Update downloads the new version and rebuilds only what changed.
+Everything iOS Studio needs, grouped into System, Toolchain, Apple and iPhone. Each step shows whether it's done, missing or broken, how big it is and how long it takes. Broken steps get a Repair button. When iOS Studio moves to a newer tested version of the iOS build scripts, that row shows an Update button instead: your copy keeps working until you press it, and Update downloads the new version and rebuilds only what changed. An xtool built by an older iOS Studio may show Repair because signing often fails with it; you can keep building and signing until you press it.
 
 - Install everything runs every missing step in order. You type your password once, for the system packages and Swift. Everything else goes into your home folder.
 - You can stop an install. Finished steps stay installed.
@@ -66,13 +66,16 @@ If no phone is paired, the page offers two ways to pair: with a cable (any iPhon
 |---|---|
 | Apps | Lists installed apps, yours first. Open, stop or remove an app, or copy its bundle ID. Click an app for its details: its files and, for your own builds, its saved data. See [App details](#app-details) below. |
 | Screen | Watch the phone's screen, record short videos for bug reports, and take screenshots. Elements lists the buttons and texts of the app on screen and presses them; Audit runs Apple's accessibility audit; Compare checks a screen against a saved screenshot of it. See [Screen](#screen) below. |
+| Appearance | Test your app in dark mode, with large text, more contrast, less motion and so on, and put your own settings back with one press. See [Appearance](#appearance) below. |
 | Files | Import photos and videos from the camera roll, and test camera code with files. See [Files](#files) below. |
-| Location | Makes the phone think it's somewhere else. Pick a city or type coordinates. Restore real location puts it back. |
+| Location | Makes the phone think it's somewhere else. Pick a city, type coordinates, or play a GPX route to test navigation and tracking. Restore real location puts it back. |
 | Network | Test how your app copes with a bad connection: make the whole phone act as if it's on Edge, 3G, LTE, DSL or a lossy network, or running hot, or with a slow GPU. Record an app's traffic over a USB cable and see which servers it talks to. See [Network](#network) below. |
 | Performance | Measures one app over time: CPU, memory, energy, frame rate, network, disk and battery, with a report of anything unusual. See [Measure how my app performs](#measure-how-my-app-performs). |
 | Debug | Pauses one of your own apps to show what every thread is doing, or stops it at breakpoints so you can step through your code. See [Debugging](#debug-my-app-on-the-iphone). |
 | Profiles | The signing profiles on the phone, active and expired. |
-| Info | Name, model, iOS version, UDID, serial number, network addresses, battery and storage. |
+| Info | Name, model, iOS version, UDID, serial number, network addresses, battery (level, temperature, charge cycles), storage and the developer image. Under Maintenance: collect a sysdiagnose and restart the iPhone. |
+
+The developer image is what Apple's developer tools on the iPhone run from. iOS Studio loads it once per restart. When yours is older than the newest one, the iPhone page shows Update developer image. Updating refuses while mirroring, a debugger, a measurement or another session uses the image: stop that first.
 
 The link button at the top pairs another iPhone. The phone reconnects by itself whenever it's reachable.
 
@@ -88,9 +91,25 @@ Press Start live view to watch the phone. The badge next to the title says how i
 
 Record saves a short video of the screen, up to 30 seconds, 1 minute or 5 minutes. The phone shows REC and a timer while it records, and Stop recording ends it early. The video is an MP4 in `~/.cache/ios-studio/recordings/`. Show in folder and Copy path help you attach it to a bug report, and the finished video plays inline when Qt Multimedia is installed. Recordings in Screenshots mode need ffmpeg; if it's missing, the error has a button that installs it from Setup.
 
+Rotate left and Rotate right turn the iPhone a quarter, as if you turned it in your hand, to check landscape layouts. Send clipboard puts the text you copied on this computer on the iPhone's clipboard, and Get clipboard does the reverse. iOS Studio reads either clipboard only when you press a button, and only text. Some apps, such as Notes, need up to a minute to hand over what you copied. These four buttons need iOS 27 or later.
+
 Take screenshot saves a full-resolution still. Save to Pictures and Copy image use the latest frame or screenshot.
 
 The tabs beside the phone switch between this Live view, Elements and Audit, which read the app on the screen (see [Read the screen and check accessibility](#read-the-screen-and-check-accessibility)), and Compare, which checks the screen against a saved baseline (see [Check a screen against a baseline](#check-a-screen-against-a-baseline)).
+
+#### Appearance
+
+Changes the iPhone's display settings, so you can see how your app copes without digging through Settings on the phone: light or dark, text size, Increase Contrast, Reduce Motion, Reduce Transparency, a red/green colour filter, the Liquid Glass opacity, and Show borders, which outlines every view. They affect every app on the phone and need Developer Mode.
+
+Your own settings are remembered before the first change, also if the computer crashes. Each changed setting says what yours was, and Restore puts them all back. The changes stay until you do that, so the tab shows how many there are. The iPhone can't tell what Increase Contrast and Liquid Glass are set to: Restore sets them to off and 100%, so set them again on the phone if yours were different. More in [features/appearance.md](features/appearance.md).
+
+#### Location
+
+Pick a place or type coordinates, and every app on the phone sees that position. To make it move, press Choose GPX file… in the Route card, pick a speed (1× to 10×) and press Play route. The file's recorded times set the pace; without times the phone moves at walking pace. You can change the speed while it plays. At the end the phone stays at the last point. Stop, or closing iOS Studio, brings the real location back.
+
+#### Info
+
+Besides the phone's details, the Info tab has a Maintenance card. Collect… makes the iPhone gather a sysdiagnose, iOS's full diagnostic archive, for problems the logs don't explain. It takes several minutes and is often a few hundred MB. It contains personal data, so share it only with people you trust. Show in folder opens it when it's done, and the newest 3 are kept. Restart… restarts the iPhone after you confirm; you then have to type its passcode. It's refused while an app installs, a debug session runs or the screen is recorded.
 
 #### App details
 
@@ -354,7 +373,7 @@ Attaching pauses the app for a moment. Only apps you built and signed for develo
 
 The iOS SDK and its build copies are large. Open Toolchain and look at Disk usage. Items marked safe, such as old SDK copies, build leftovers, old xtool builds and the Swift download, can be cleaned without breaking anything. Once the SDK is built, you can usually delete the Xcode download too. Each Clean asks first and shows how much it frees.
 
-iOS Studio also deletes its own oldest files as new ones arrive. It keeps the logs of the last 300 builds, and the newest 30 screenshots, 20 screen recordings, 20 packet captures, 10 memory graphs from leak checks and 20 camera test results, fewer if they grow past a size limit. Save anything you want to keep somewhere else.
+iOS Studio also deletes its own oldest files as new ones arrive. It keeps the logs of the last 300 builds, and the newest 30 screenshots, 20 screen recordings, 20 packet captures, 3 sysdiagnoses, 10 memory graphs from leak checks and 20 camera test results, fewer if they grow past a size limit. Save anything you want to keep somewhere else.
 
 ### Settings warnings on a project card
 
@@ -371,6 +390,10 @@ It checks:
 - the bundle id and the version numbers.
 
 The same warnings show in the build panel's Problems list as "Pre-build check". None of them stops a build. See [features/project-check.md](features/project-check.md) for every check.
+
+### If your app suddenly looks different
+
+iOS picks an app's design by the SDK it was built with. Apps built with older versions of iOS Studio recorded the wrong one, so iOS 26 and later showed them with the old tab bars and controls. iOS Studio now corrects that by itself, and an app gets the current iOS design (Liquid Glass) the next time you build and install it. Check your screens after that build, custom bars and backgrounds first. [The SDK version apps record](features/sdk-version.md) explains why, and what is known about keeping the old look.
 
 ### Set the app icon
 
@@ -518,6 +541,7 @@ The highlighted row is outlined on the phone picture when its position is known.
 
 Good to know:
 
+- Run the audit at a large text size too, where text gets cut off: pick one of the Accessibility sizes in the Appearance tab, audit, then press Restore (see [Appearance](#appearance)).
 - Only the screen showing now is read. Open another screen in your app (or press a button that opens it) and read it again.
 - A press is a tap. Typing text and swiping aren't supported.
 - Pressing works on what VoiceOver can reach. If a press does nothing, read the screen again: the screen may have changed since.

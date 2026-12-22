@@ -77,8 +77,9 @@ module imports only `core/` and `backends/`, never another tool module.
   builds the environment, `Runner` streams output with timeouts, cancel and process-group kill.
 - **One registry per daemon.** Each device feature registers its commands; a module that fails to load is
   logged and skipped. Real and demo must register the same command names (a parity test checks it).
-  Things held open for clients (mirror, network condition, packet capture) go through `Resources`, so a
-  crashed client never leaves the phone changed.
+  Things held open for clients (mirror, network condition, packet capture, GPX route, sysdiagnose) go through `Resources`, so a
+  crashed client never leaves the phone changed. Display settings (`appearance`) stay until Restore: the user's own
+  values are written to a file before the first change.
 - **MCP: `@tool(kind=…)`, 25 s, jobs.** Every tool is registered with `@tool(mcp, "Title", kind=...)`
   (`read`, `read_remote`, `write`, `destructive`), returns a typed Pydantic model and fits an output budget
   (12 KB by default). Every call answers within 25 s (`mcp/iosstudio_mcp/core/deadline.py`); longer work becomes a job in the

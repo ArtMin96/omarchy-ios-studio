@@ -26,6 +26,7 @@ from ..setup import channel as ch
 from ..setup import facts
 from ..setup.pins import (
     APPLE_DEV_REPO,
+    APPLE_DEV_TAG,
     DEFAULT_XTOOL_REPO,
     DEFAULT_XTOOL_SHA,
     XCODE_FOR_SWIFT,
@@ -43,6 +44,7 @@ CHECKSUM = {"apple-dev": "git-commit", "xtool": "git-commit", "pymobiledevice3":
 GIT_IDS = ("apple-dev", "xtool")
 _COMMIT = re.compile(r"[0-9a-f]{40}")
 NOT_INSTALLED = "Not installed yet: Setup installs it."
+XTOOL_REPAIR = "Signing often fails with this build."
 SDK_BLOCK = "This version needs the iOS SDK built again from Xcode. Rebuild the SDK in Setup first."
 
 
@@ -220,13 +222,14 @@ class Row:
     notes_url: str | None = None
     latest_at: str | None = None
     blocked: str | None = None
+    repair: str | None = None        # why the installed target has to be installed again (an update to the same version)
     extra: dict = field(default_factory=dict)
 
     @property
     def state(self) -> str:
         if self.installed is None:
             return "unknown"
-        if same(self.id, self.installed, self.target):
+        if same(self.id, self.installed, self.target) and not self.repair:
             return "current" if same(self.id, self.target, self.tested) else "newer-than-tested"
         return "blocked" if self.blocked else "update"
 
@@ -236,8 +239,24 @@ class Row:
                 "target": short(self.id, self.target), "state": self.state,
                 "untested": bool(self.target) and not same(self.id, self.target, self.tested),
                 "notesUrl": self.notes_url, "latestAt": self.latest_at, "applicable": self.blocked is None,
-                "blockedReason": self.blocked, "checksum": {"source": CHECKSUM[self.id]},
+                "blockedReason": self.blocked,
+                "repairReason": self.repair if self.state == "update" else None, "checksum": {"source": CHECKSUM[self.id]},
                 "restarts": ["iphone-connection"] if self.id == "pymobiledevice3" else [], **self.extra}
+
+
+def _current_facts(components: list) -> dict[str, dict]:
+    """The cached upstream facts by id, without those older than the tested pin: a check from before an iOS Studio
+    release that moved the pin. They read as not checked, so nothing offers a step back, until the next check."""
+    fx = {c.get("id"): c for c in components if isinstance(c, dict)}
+    tested = ch.tested_pins()
+    for cid, pin in (("pymobiledevice3", tested.pymd3_version), ("ipsw", tested.ipsw_version),
+                     ("rcodesign", tested.rcodesign_version)):
+        if ch.older((fx.get(cid) or {}).get("latest"), pin):
+            del fx[cid]
+    if ch.older(str((fx.get("apple-dev") or {}).get("tag") or "").lstrip("v"), APPLE_DEV_TAG.lstrip("v")):
+        del fx["apple-dev"]
+        fx.pop("xtool", None)            # the commit that release pins
+    return fx
 
 
 def _pick(channel: str, tested, latest, applied):
@@ -256,7 +275,7 @@ def _sdk_blocks(fact: dict | None) -> bool:
 
 
 def rows(channel: str, cache: dict) -> list[Row]:
-    fx = {c.get("id"): c for c in cache.get("components") or [] if isinstance(c, dict)}
+    fx = _current_facts(cache.get("components") or [])
     tested, applied, cp = ch.tested_pins(), ch.effective_pins("latest"), ch.channel_pins()
     probes = cache.get("probes") or {}
     out: list[Row] = []
@@ -275,7 +294,7 @@ def rows(channel: str, cache: dict) -> list[Row]:
         blocked = SDK_BLOCK
     notes = f.get("notesUrl") if target == latest else f"{APPLE_DEV_REPO}/commit/{target}"
     ad_row = Row("apple-dev", git_head(ad) if ad else None, tested.apple_dev_commit, latest, target,
-                 {"commit": target}, notes, f.get("latestAt"), blocked, {"latestTag": f.get("tag")})
+                 {"commit": target}, notes, f.get("latestAt"), blocked, extra={"latestTag": f.get("tag")})
     out.append(ad_row)
 
     # xtool: no pin of its own; it follows the apple-dev commit's XTOOL_SHA.
@@ -307,8 +326,9 @@ def rows(channel: str, cache: dict) -> list[Row]:
         x_blocked = NOT_INSTALLED
     x_notes = xf.get("notesUrl") if x_target == x_latest else \
         f"{DEFAULT_XTOOL_REPO}/commit/{x_target}" if x_target else None
+    repair = XTOOL_REPAIR if built and facts.installed_xtool_has_old_server() else None
     out.append(Row("xtool", built, x_tested, x_latest, x_target, {"commit": x_target}, x_notes,
-                   xf.get("latestAt"), x_blocked))
+                   xf.get("latestAt"), x_blocked, repair))
 
     # pymobiledevice3: the venv in use, ours or ~/pymobile3-venv. An update always installs ours (it comes first);
     # a ~/pymobile3-venv of omarchy-apple-dev's own stays as it is, so a rollback that removes ours goes back to it.
@@ -344,7 +364,7 @@ def rows(channel: str, cache: dict) -> list[Row]:
 # ------------------------------------------------------------------ notices
 
 def notices(channel: str, cache: dict, rws: list[Row]) -> list[dict]:
-    fx = {c.get("id"): c for c in cache.get("components") or [] if isinstance(c, dict)}
+    fx = _current_facts(cache.get("components") or [])
     out: list[dict] = []
     xcode_fix = fix("Get Xcode", "setup", step="xcode")
     ad = next(r for r in rws if r.id == "apple-dev")

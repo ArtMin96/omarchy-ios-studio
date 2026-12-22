@@ -100,6 +100,11 @@ Item {
   // location
   property var location: null              // {lat, lon} while simulated
   property bool locating: false
+  property var route: null                 // last `locationRoute` event: a GPX route being played, or null
+  property var sysdiagnose: null           // last `sysdiagnose` event, or null
+
+  // Appearance tab: how many of the iPhone's display settings iOS Studio changed (Restore puts them back)
+  property int appearanceChanged: 0
 
   // network tab (DeviceNetworkView): a simulated condition is app-wide state (page header, sidebar)
   property var condition: null             // the active condition {profile, name, groupName, expiresAt, …} or null
@@ -120,6 +125,7 @@ Item {
   function _timeoutFor(cmd) {
     if (cmd === "app.install") return 600000
     if (cmd === "crash.list" || cmd === "apps.list" || cmd === "app.launch" || cmd === "ddi.mount") return 90000
+    if (cmd === "ddi.update") return 250000   // the daemon gives it 240 s: download, sign, load
     if (cmd === "crash.pull" || cmd === "profiles.list" || cmd === "screenshot" || cmd === "app.uninstall") return 60000
     // Walking the screen element by element takes ~10 s on a busy screen; a press re-reads it.
     if (cmd === "ui.tree" || cmd === "ui.audit" || cmd === "ui.press") return 60000
@@ -210,6 +216,8 @@ Item {
       root._failAll({ code: "unreachable", message: "The iPhone service restarted. Try again." })
       root.mirroring = false; root.mirrorActive = ""; root.measuredFps = 0
       root.condition = null                     // the daemon's exit switched it off
+      root.route = null; root.location = null   // … and brought the real location back
+      if (root.sysdiagnose && root.sysdiagnose.running) root.sysdiagnose = null
       if (root.capturing) root.capture = Object.assign({}, root.capture, { running: false })
       if (code === 3) {         // no pymobiledevice3 python (bin/iosstudio-deviced)
         root._needsSetup()
@@ -302,6 +310,7 @@ Item {
       if (data && (!root.current || data.udid === root.current.udid)) {
         root.info = Object.assign({}, root.info, data)
         if (data.location !== undefined) root.location = data.location
+        if (data.appearanceChanged !== undefined) root.appearanceChanged = data.appearanceChanged
         if (data.condition !== undefined) root.condition = data.condition ? Object.assign({ active: true }, data.condition) : null
         _updateCurrent()
       }
@@ -346,8 +355,20 @@ Item {
     case "condition":
       _onCondition(data || {})
       break
+    case "appearance":
+      if (data && _isCurrent(data.udid)) root.appearanceChanged = data.changed || 0
+      break
     case "pcap":
       root.capture = data || { running: false }
+      break
+    case "locationRoute":
+      var hadRoute = !!root.route && root.route.active === true
+      root.route = data
+      if (hadRoute && data && data.error) root.app.toastError(data.error)
+      break
+    case "sysdiagnose":
+      root.sysdiagnose = data
+      if (data && data.phase === "done") root.app.notify("Sysdiagnose saved", Model.formatBytes(data.bytes), Model.Glyph.logs)
       break
     case "pair":
       root.pair = data
@@ -424,6 +445,7 @@ Item {
       root.appIcons = ({}); root.appSizes = ({}); root._appsKey = ""; root._sizesAskedAt = 0; root.appsStale = false
       root._iconQueue = ({})
       root.lastShot = ""; root.framePath = ""; root.location = null
+      root.route = null; root.sysdiagnose = null
     }
     root.current = cur ? Object.assign({}, cur, root.info && root.info.udid === cur.udid ? root.info : {}, {
       name: (root.info && root.info.name) || cur.name,
@@ -791,6 +813,18 @@ Item {
       root.mountingDdi = false
       if (ok) { root.info = Object.assign({}, root.info, { ddiMounted: true }); root.app.toast("Developer tools are ready on your iPhone", "ok") }
       else root.app.toastError(d)
+    })
+  }
+
+  // Replace an older developer image; the daemon refuses while something uses it, and names it.
+  function updateDdi() {
+    if (root.mountingDdi) return
+    root.mountingDdi = true
+    request("ddi.update", {}, function(ok, d) {
+      root.mountingDdi = false
+      if (!ok) { root.app.toastError(d); return }
+      root.info = Object.assign({}, root.info, { ddiMounted: true, ddiBuild: d.build, ddiOutdated: d.outdated })
+      root.app.toast(d.replaced ? "Developer image updated" : "The developer image is up to date", "ok")
     })
   }
 

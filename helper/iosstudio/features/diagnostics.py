@@ -33,6 +33,8 @@ import subprocess
 from pathlib import Path
 from typing import Callable
 
+from iosstudio.features import signin_server
+
 MAX_MESSAGE = 300
 MAX_DETAILS = 8
 MAX_DETAIL_CHARS = 200
@@ -95,6 +97,9 @@ HINTS = {
                     "(ios_run) so it gets registered.",
     "codesign": "Code signing failed: check ios_signing_status, then rebuild with ios_build_start(action='ipa').",
     "unregistered-device": "Connect the iPhone with a USB cable once so xtool can register it, then build again.",
+    "signin-server": "The Apple sign-in helper server is unavailable; the account and its certificates are fine, so don't "
+                     "replace a certificate. Retry in a minute. If it keeps failing, ios_toolchain_check says whether "
+                     "xtool needs a repair (ios_toolchain_install(step='xtool')).",
     "apple": "Apple's servers didn't answer: this is usually temporary, retry in a minute.",
     "developer-mode": "Developer Mode is off on the iPhone: turn it on in Settings › Privacy & Security "
                       "(ios_device_prepare explains the steps).",
@@ -156,6 +161,8 @@ def clip(s: str, n: int = MAX_MESSAGE) -> str:
 
 def classify(text: str) -> tuple[str, str | None]:
     """(category, hint) for a location-less message."""
+    if signin_server.is_down(text):              # first: xtool's message also names a certificate or profile request
+        return "signing", HINTS["signin-server"]
     if NETWORK.search(text):
         if re.search(r"git|clone|fetch|repositor|package", text, re.I):
             return "package", HINTS["network"]
@@ -168,6 +175,9 @@ def classify(text: str) -> tuple[str, str | None]:
 
 def _clean(msg: str) -> str:
     """Drops the parts of a tool message that only cost bytes (command lines, compiler arguments)."""
+    if signin_server.is_down(msg):               # xtool's own text leads with the request it was preparing
+        status = re.search(r"\bHTTP (\d{3})\b", msg)
+        return "The Apple sign-in helper server didn't answer properly" + (f" (HTTP {status.group(1)})" if status else "")
     # xtool prints Apple's errors as Swift values: apiError(code: 9401, reason: Optional("…")) -> "… (9401)"
     msg = re.sub(r'^apiError\(code: (-?\d+), reason: Optional\("(.*)"\)\)$', r"\2 (\1)", msg)
     msg = _api_error(msg)

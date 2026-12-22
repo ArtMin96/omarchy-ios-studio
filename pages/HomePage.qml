@@ -111,7 +111,7 @@ PageFrame {
     var upd = Model.setupUpdateCard(updates)
     if (upd)
       return { level: "info", glyph: Model.Glyph.download, title: upd.title, text: upd.text,
-               cta: "Update", ctaGlyph: Model.Glyph.arrowRight, go: function() { page.app.openSetupStep(page.updates[0].id) } }
+               cta: upd.cta, ctaGlyph: Model.Glyph.arrowRight, go: function() { page.app.openSetupStep(page.updates[0].id) } }
     if (proj.loadedOnce && (proj.items || []).length === 0)
       return { level: "ok", glyph: Model.Glyph.sparkles, title: "Create your first app", text: "Start from a template. It builds and runs on your iPhone in a few minutes.",
                cta: "New app", ctaGlyph: Model.Glyph.plus, go: function() { page.app.nav("projects", { action: "new" }) } }

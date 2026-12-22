@@ -43,9 +43,9 @@ DEVICE = {"udid": UDID, "name": "Alex's iPhone", "productType": "iPhone18,1", "m
 INFO = {**{k: DEVICE[k] for k in ("udid", "name", "productType", "model", "ios", "build", "transport")},
         "hardwareModel": "V53AP", "cpu": "arm64e", "deviceClass": "iPhone", "serial": "", "wifiAddress": "02:00:00:00:00:00",
         "timeZone": "Europe/Lisbon", "address": "fe80::1%wlan0",
-        "battery": {"level": 78, "charging": False, "external": False, "cycleCount": 212, "health": 96},
+        "battery": {"level": 78, "charging": False, "external": False, "cycleCount": 212, "health": 96, "temperature": 29.4},
         "storage": {"total": 256000000000, "free": 118400000000, "used": 137600000000},
-        "developerMode": True, "ddiMounted": True, "locked": False, "passcodeSet": True,
+        "developerMode": True, "ddiMounted": True, "ddiBuild": "27C47", "ddiOutdated": False, "locked": False, "passcodeSet": True,
         "wifiPaired": True, "usbPaired": True, "pymobiledevice3": "demo"}
 
 # name, bundle id, hue, shape, developer, running, size MB

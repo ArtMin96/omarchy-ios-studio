@@ -92,6 +92,26 @@ def test_override_wins_on_any_channel(home):
     assert channel.effective_pins().pymd3_version == "12.0.0"
 
 
+def test_a_newer_tested_pin_beats_an_older_applied_version(home, monkeypatch):
+    monkeypatch.setattr(channel, "PYMD3_VERSION", "11.82.0")
+    monkeypatch.setattr(channel, "IPSW_VERSION", "3.1.743")
+    save_latest(pymobiledevice3={"version": "11.80.1", "sha256": NEW_SHA}, ipsw={"version": "3.1.700", "sha256": NEW_SHA},
+                **{"apple-dev": {"commit": "d" * 40}})
+    p = channel.effective_pins()
+    assert (p.pymd3_version, p.word("pymobiledevice3")) == ("11.82.0", "tested")
+    assert (p.ipsw_version, p.ipsw_sha) == ("3.1.743", pins.IPSW_SHA["x86_64"][1])     # version and checksum together
+    assert p.apple_dev_commit == "d" * 40                                              # commits have no order: kept
+    # an explicit target still installs what it names, older or not
+    assert channel.effective_pins(override={"pymobiledevice3": {"version": "11.80.1"}}).pymd3_version == "11.80.1"
+
+
+@pytest.mark.parametrize("applied", ["11.82.1", "11.100.0", "12.0", "11.82"])
+def test_a_deliberate_newer_latest_stays(home, monkeypatch, applied):
+    monkeypatch.setattr(channel, "PYMD3_VERSION", "11.82.0")
+    save_latest(pymobiledevice3={"version": applied})
+    assert channel.effective_pins().pymd3_version == applied
+
+
 def test_channel_setting_and_recorded_pins(home):
     appdirs.SETTINGS_FILE.parent.mkdir(parents=True)
     appdirs.SETTINGS_FILE.write_text('{"projectRoots": ["~/x"], "toolchainChannel": "bogus"}')

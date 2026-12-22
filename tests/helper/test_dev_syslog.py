@@ -31,16 +31,17 @@ ENTRY_KEYS = {"ts", "process", "pid", "level", "subsystem", "category", "message
 
 
 def raw_record(proc="MyApp", level=0x00, msg="hello", sub="com.x", cat="c", pid=812, sec=1_700_000_000,
-               usec=250_000, image="/usr/lib/libSystem.B.dylib") -> bytes:
+               usec=250_000, image="/usr/lib/libSystem.B.dylib", kind=0x08) -> bytes:
     """A raw os_trace record in pymobiledevice3's _SyslogRecordHeader layout (what SL._HDR unpacks)."""
     filename = f"/private/var/containers/{proc}".encode() + b"\0"
     img = image.encode() + b"\0" if image else b""
     m = msg.encode() + b"\0"
     s, c = (sub.encode() + b"\0", cat.encode() + b"\0") if sub else (b"", b"")
-    hdr = (b"\0" * 9 + struct.pack("<IQ", pid, pid) + b"\0" * 34
+    hdr = (struct.pack("<BII", 2, kind, 129) + struct.pack("<IQ", pid, pid) + b"\0" * 16
+           + struct.pack("<HQQ", len(filename), 7, 0)
            + struct.pack("<III", sec, 0, usec) + b"\0" + bytes([level]) + b"\0" * 6
            + struct.pack("<QQ", 1, 1) + b"\0" * 16
-           + struct.pack("<HHHIIII", len(img), len(m), 0, 0, len(s), len(c), 0))
+           + struct.pack("<HIIIII", len(img), len(m), 0, len(s), len(c), 0))
     assert len(hdr) == SL.HEADER_SIZE
     return hdr + filename + img + m + s + c
 
@@ -285,8 +286,7 @@ def fake_parse_syslog_entry(raw: bytes):
 
 
 def fake_os_trace(parse=fake_parse_syslog_entry):
-    return types.SimpleNamespace(parse_syslog_entry=parse, OS_TRACE_RELAY_MESSAGE_FILTER_ALL=65535,
-                                 OS_TRACE_RELAY_STREAM_FLAGS_DEFAULT=7)
+    return types.SimpleNamespace(parse_syslog_entry=parse, OS_TRACE_RELAY_STREAM_FLAGS_DEFAULT=7)
 
 
 class Decoding(unittest.TestCase):
@@ -306,6 +306,10 @@ class Decoding(unittest.TestCase):
         self.assertEqual(SL.fast_entry(raw, 0)["image"], "")
         bad = raw_record(msg="xx").replace(b"xx\0", b"\xff\xfe\0")
         self.assertEqual(SL.fast_entry(bad, 0)["message"], "��")
+
+    def test_a_message_of_64_kib_keeps_its_text_and_label(self):
+        e = SL.fast_entry(raw_record(msg="m" * 70_000), 0)
+        self.assertEqual((len(e["message"]), e["subsystem"], e["category"]), (SL.SYSLOG_MSG_MAX + 1, "com.x", "c"))
 
     def test_missing_filename_terminator_raises(self):
         with self.assertRaises(ValueError):
@@ -348,6 +352,12 @@ class RawDecoder(unittest.TestCase):
         for i in range(5):
             self.assertEqual(parse(raw_record(msg=f"m{i}"), 0)["message"], f"m{i}")
         self.assertEqual(len(calls), 1)                           # pmd3's parser only for the check
+
+    def test_activities_are_no_log_lines(self):
+        parse = self.decoder()
+        for kind in SL.NOT_LOG:         # an activity's tracepoint type 1 (created) used to read as "info"
+            self.assertIsNone(parse(raw_record(level=0x01, msg="CL: activity", kind=kind), 0))
+        self.assertEqual(parse(raw_record(level=0x01, msg="a real info line"), 0)["level"], "info")
 
     def test_first_record_respects_the_level_cut(self):
         parse = self.decoder()
@@ -425,7 +435,7 @@ class RawRecords(unittest.IsolatedAsyncioTestCase):
         ost = FakeOst(stream_bytes(recs))
         self.assertEqual(await self.collect(ost, 812), recs)
         self.assertTrue(ost.connected)
-        self.assertEqual(ost.service.sent, [{"Request": "StartActivity", "MessageFilter": 65535, "Pid": 812,
+        self.assertEqual(ost.service.sent, [{"Request": "StartActivity", "MessageFilter": 4, "Pid": 812,
                                              "StreamFlags": 7}])
 
     async def test_refused_start(self):

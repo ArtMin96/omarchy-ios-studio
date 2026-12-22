@@ -1,8 +1,9 @@
 """Which versions Setup installs: the update channel's pins, and backups that let an update roll back.
 
 "tested" (the default) is pins.py, the versions this iOS Studio release was tested with. "latest" lays the newest
-upstream versions an update applied and verified (setup state "channelPins") over them. `effective_pins` is the one
-place that resolves them; installers and steps read `ctx.pins`.
+upstream versions an update applied and verified (setup state "channelPins") over them, except one older than a
+tested pin that moved on since. `effective_pins` is the one place that resolves them; installers and steps read
+`ctx.pins`.
 
 An update keeps the previous version until its post-update check passes: `backup(component)` sets it aside
 before the install, then `Backup.discard()` (the update works) or `Backup.restore()` (it failed or was
@@ -125,12 +126,33 @@ def _lay_over(base: Pins, entries: dict) -> Pins:
     return replace(base, **upd)
 
 
+def _release(version: str) -> tuple[int, ...] | None:
+    """"11.82.0" -> (11, 82), so 11.82 and 11.82.0 compare equal; None when it doesn't start with a number."""
+    m = re.match(r"\d+(?:\.\d+)*", version)
+    return tuple(int(n) for n in re.sub(r"(\.0+)+$", "", m.group()).split(".")) if m else None
+
+
+def older(version, than: str) -> bool:
+    """Is release `version` older than `than`? False when either isn't a version."""
+    ours, pin = _release(str(version or "")), _release(than)
+    return ours is not None and pin is not None and ours < pin
+
+
+def _outdated(cid: str, entry, tested: Pins) -> bool:
+    """Did a later iOS Studio release move the tested pin past this applied version? Commits (apple-dev, xtool)
+    have no order, so an applied one stays: on Latest the Updates list offers the newest release either way."""
+    pin = {"pymobiledevice3": tested.pymd3_version, "ipsw": tested.ipsw_version,
+           "rcodesign": tested.rcodesign_version}.get(cid)
+    return bool(pin and isinstance(entry, dict) and older(entry.get("version"), pin))
+
+
 def effective_pins(channel: str | None = None, override: dict | None = None) -> Pins:
-    """The pins to install: tested -> pins.py; latest -> channelPins laid over them; `override` (the same
-    {<id>: {version, sha256|commit}} shape, an update's target) wins. channel None = the saved channel."""
+    """The pins to install: tested -> pins.py; latest -> channelPins laid over them, unless the tested pin is newer;
+    `override` (the same {<id>: {version, sha256|commit}} shape, an update's target) always wins. channel None =
+    the saved channel."""
     pins = tested_pins()
     if (channel or current_channel()) == "latest":
-        pins = _lay_over(pins, channel_pins())
+        pins = _lay_over(pins, {cid: e for cid, e in channel_pins().items() if not _outdated(cid, e, pins)})
     return _lay_over(pins, override or {})
 
 

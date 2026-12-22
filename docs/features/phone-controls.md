@@ -1,0 +1,73 @@
+# Phone controls and GPX routes
+
+Things you would otherwise pick the iPhone up for: move copied text to it and back, turn it, restart it, walk it
+along a route, collect a sysdiagnose, and post or watch Darwin notifications.
+
+| What | In the window | For agents | Needs |
+|---|---|---|---|
+| Clipboard | iPhone › Screen › Live view | `ios_clipboard_get`, `ios_clipboard_set` | iOS 27 |
+| Rotate | iPhone › Screen › Live view | `ios_rotate` | iOS 27 (reading works on every iOS) |
+| GPX route | iPhone › Location | `ios_location_play`, `ios_location_clear` | Developer Mode |
+| Sysdiagnose | iPhone › Info › Maintenance | `ios_sysdiagnose` | Developer Mode |
+| Restart | iPhone › Info › Maintenance | `ios_device_restart` | |
+| Darwin notifications | | `ios_notification_post`, `ios_notification_observe` | |
+
+Commands and events: [deviced-protocol.md](../deviced-protocol.md#phone-controls).
+
+## Clipboard
+
+It works through CoreDevice's pasteboard service. A clipboard can hold a password, so iOS Studio reads it only when
+you press Get clipboard or an agent calls `ios_clipboard_get`. The text goes to this computer's clipboard over a
+pipe; it isn't shown, stored or logged, and errors carry only the type of the failure.
+
+An app can put a promise on the clipboard instead of the text. The daemon first asks for each item's first type
+only, which the iPhone answers at once. Loading the rest can stall the phone's clipboard for about a minute, for
+every app, so only the window does that (it says so after 12 seconds); an agent gets `kind: "slow"`.
+
+Only text and links, up to 1 MB. Pictures and files are reported as `other`.
+
+## Rotate
+
+The iPhone acts as if you turned it: apps that support landscape turn, portrait-only apps don't, and with
+orientation lock on nothing turns (iOS Studio says so). It stays turned until you rotate it back or move the phone.
+Rotate picture, in the Capture card, only turns the picture on this computer.
+
+Rotating, the clipboard and the sysdiagnose use services of the developer image. If the mounted one is too old, the
+error offers Update developer image, which is refused while a route plays or a sysdiagnose runs.
+
+## Restart
+
+The daemon refuses while an app installs, files are copied, or a debug session, recording, packet capture or
+sysdiagnose runs, and names what is in the way. After the restart the iPhone needs its passcode before anything
+can connect; iOS Studio then reconnects by itself. A simulated location ends with the restart.
+
+## GPX routes
+
+The file is read with the standard library's expat parser. A DTD or entities, more than 20 MB or more than 100,000
+points are refused. The daemon moves the phone once a second in route time (seconds since the first point, times
+the speed) and interpolates between points, so sparse files move smoothly and a new speed applies without a jump.
+Pauses over 5 minutes are shortened to 5; without times the pace is 5 km/h.
+
+A route belongs to the client that plays it: closing the window (or the agent's server) brings the real location
+back. A place set with Set location is different: it stays until it's cleared or the device service stops.
+
+pymobiledevice3 has a GPX player too, but it sleeps from point to point, so its speed can't change while it plays.
+
+## Sysdiagnose
+
+iOS collects the archive (several minutes, no progress), then the daemon copies it to
+`~/.cache/ios-studio/sysdiagnose/` and deletes it from the phone. The folder is readable only by you and keeps the
+newest 3 archives. **It contains personal data**: logs, network names, app usage. With a cable the copy is much
+faster.
+
+It ends when you cancel it, close iOS Studio or lose the connection. The iPhone can't be told to stop, so it may go on
+collecting for a few minutes after a cancel.
+
+## Code and tests
+
+- `helper/iosstudio/device/features/controls/`, `location/` (`core.py`: GPX reader and `Player`) and `sysdiagnose/`
+- `helper/iosstudio/features/location_files.py` (the file chooser)
+- `mcp/iosstudio_mcp/tools/controls.py`, `ios_location_play` in `tools/device.py`
+- `components/device/DeviceControlCard.qml`, `DeviceRouteCard.qml`, `DeviceMaintenanceCard.qml`
+- Tests: `tests/helper/test_dev_controls.py`, `test_dev_location_route.py`, `test_dev_sysdiagnose.py`,
+  `test_gpx_route.py`, `tests/cli/test_location_files_cli.py`, `tests/mcp/test_mcp_controls.py`

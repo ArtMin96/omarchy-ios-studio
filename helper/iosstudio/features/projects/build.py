@@ -15,6 +15,7 @@ from iosstudio.core.output import HelperError, fix
 from iosstudio.features import build_settings
 from iosstudio.features.projects import model, modules, store
 from iosstudio.features.projects.runner import BuildRunner, classify_failure
+from iosstudio.features.setup import sdk_version
 
 PRECHECK_BUDGET = 0.8    # seconds; the checks stop early and report what they have
 PRECHECK_MAX = 20
@@ -168,6 +169,8 @@ def do_build(flags: dict, kind: str, interactive: bool = True) -> tuple[int, dic
         runner.announce()
         runner.enter(plan[0], prebuild or "")
         started = time.time()
+        if kind != "install":
+            repair_sdk_version()
         rc = 1
         err: HelperError | None = None
         data: dict | None = None
@@ -267,6 +270,15 @@ def precheck(runner: BuildRunner, p: Path) -> None:
                 d["file"] = os.path.normpath(os.path.join(p, d["file"]))
             runner.add_diag(d)
     except Exception:  # noqa: BLE001  a check must never fail or block a build
+        pass
+
+
+def repair_sdk_version() -> None:
+    """Make the app record the real SDK version, also when no `setup check` ran since the SDK was built or repaired
+    (setup/sdk_version.py; nothing in demo mode). It reads a few small files and never blocks a build."""
+    try:
+        sdk_version.repair()
+    except Exception:  # noqa: BLE001  without it the app only gets the older iOS design
         pass
 
 

@@ -32,7 +32,6 @@ from iosstudio.features.setup import pins
 
 CHANNELS = ("tested", "latest")
 DAY = 86400.0
-APPLE_DEV_TAG = "v0.4.10"  # the release tag of the pinned build scripts (real: the newest release's tag)
 STEP_PAUSE = 0.35       # seconds per pretend stage (IOSSTUDIO_DEMO_DELAY scales it)
 SLICE = 0.05            # cancel is checked at least this often while pausing
 
@@ -135,8 +134,9 @@ def _component(t: Tool, installed: str | None, channel: str) -> dict:
     return {"id": t.id, "name": t.name, "installed": installed, "tested": t.tested, "latest": t.latest,
             "target": target, "state": state, "untested": target != t.tested, "notesUrl": t.notes,
             "latestAt": _iso(time.time() - (2 if t.latest != t.tested else 9) * DAY),
-            "applicable": True, "blockedReason": None, "checksum": {"source": t.source}, "restarts": list(t.restarts),
-            **({"latestTag": APPLE_DEV_TAG} if t.id == "apple-dev" else {})}
+            "applicable": True, "blockedReason": None, "repairReason": None,
+            "checksum": {"source": t.source}, "restarts": list(t.restarts),
+            **({"latestTag": pins.APPLE_DEV_TAG} if t.id == "apple-dev" else {})}
 
 
 def status(s: dict | None = None, channel: str | None = None) -> dict:

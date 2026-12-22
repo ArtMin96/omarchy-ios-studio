@@ -27,10 +27,13 @@ succeeds.
 | Component | Newest version | Verified by |
 |---|---|---|
 | `apple-dev` | newest non-prerelease GitHub release; its tag resolved with `git ls-remote` | the commit (`git rev-parse HEAD` after the fetch) |
-| `xtool` | the `XTOOL_SHA` in that release's `install-toolchain.sh` | the commit (it has no pin of its own) |
+| `xtool` | the `XTOOL_SHA` in that release's `install-toolchain.sh` | the commit (it has no pin of its own); Setup's patches are checked by SHA-256 |
 | `ipsw` | `releases/latest` | `checksums.txt` must list this computer's tarball |
 | `rcodesign` | newest `apple-codesign/*` release of apple-platform-rs | `SHA256SUMS` |
 | `pymobiledevice3` | PyPI JSON | the wheel's sha256 on PyPI; `requires_python` must fit the system Python |
+
+A cached answer older than the tested pin (from before an iOS Studio release moved it; the build scripts are compared by
+release tag, `pins.APPLE_DEV_TAG`) is ignored until the next check, so nothing offers a step back.
 
 A version that can't be verified is never offered. It shows up as a notice instead (`ipsw-unverified` and the
 like). No signatures are checked (cosign isn't stdlib); checksums fetched over HTTPS are what's used.
@@ -68,7 +71,7 @@ Nothing installs without a click. Every update:
    remembered (`setup/channel.py` `backup()`).
 4. Installs with Setup's own installers, pinned to the target.
 5. Checks the result. The tool must report the target version, xtool must not contain the old Apple sign-in
-   code, and no Setup step that was done before the update may be anything else afterwards.
+   code (nor, checked while it's built, only the old sign-in helper server), and no Setup step that was done before the update may be anything else afterwards.
 6. On success, deletes the backups and records the pin. On a failure, a cancel or any error, it puts the
    previous version back, newest first: xtool before the build scripts, and the SDK's build tools rebuilt
    at the old commit when the update had replaced them. Then it deletes the backups.
@@ -111,11 +114,12 @@ once it's installed, and a rollback that removes ours goes back to it.
 | `updates channel --set tested\|latest` | one object: `{channel, reinstall: [ids]}` (installs nothing) |
 
 A component in `components` has `{id, name, installed, tested, latest, target, state, untested, notesUrl,
-latestAt, applicable, blockedReason, checksum: {source}, restarts}`. apple-dev also has `latestTag`. Commits
+latestAt, applicable, blockedReason, repairReason, checksum: {source}, restarts}`. apple-dev also has `latestTag`. Commits
 are shown as 7 characters. `state` is one of these:
 
 - `current`: installed is the target.
-- `update`: installed differs from the target and the target can be installed.
+- `update`: installed differs from the target and the target can be installed, or the target has to be installed again
+  (`repairReason` says why).
 - `newer-than-tested`: on Latest, installed is the target and it's newer than the tested pin. On Tested
   the same install shows as `update`.
 - `blocked`: an SDK rebuild is needed, there's no build for this computer, or it's your own checkout.
@@ -140,6 +144,19 @@ have 9f8352f; iOS Studio is tested with acc1ece." (on Latest with an applied pin
 The Toolchain page's Installed item says "9f8352f · update available" and leaves the button to that Updates row,
 which updates with a backup; the sidebar counts the update once. Setup's own **Update** runs Setup's install of
 the same pin.
+
+## Patches on xtool
+
+Setup adds three upstream fixes to the xtool it builds, on both channels
+([Setup steps › The patches on xtool](../setup-steps.md#the-patches-on-xtool)). An update to a newer xtool commit skips
+the ones that commit already has. If one doesn't fit, the update fails before xtool is compiled and the previous
+version is put back.
+
+An xtool that iOS Studio built before the patches existed has the same commit as the pin, but signing often fails with it.
+`updates status` lists it as an `update` to the same version with a `repairReason`, and its row says **Repair**. Setup's
+xtool row is `broken` with `update: true` and offers the same Repair; building and signing carry on until then. Updating
+the build scripts rebuilds it too. The rebuild uses the same folder, so the old build is replaced only once the new one
+has started, and can't be put back after that.
 
 ## Limits
 

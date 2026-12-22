@@ -156,6 +156,10 @@ TestCase {
     verify(!Model.updateIsBack(st([forward]), forward))
     compare(Model.updateVersions(forward, st([forward])), "3.1.700 → 3.1.743")
     compare(Model.updateVersions(null), "")
+    // the same version again: a repair, with the helper's reason
+    var repair = c("xtool", "update", { installed: "7cc56c3", tested: "7cc56c3", target: "7cc56c3", repairReason: "Signing often fails." })
+    verify(Model.updateIsRepair(repair) && !Model.updateIsRepair(forward) && !Model.updateIsRepair(null))
+    compare(Model.updateVersions(repair, st([repair])), "7cc56c3 · Signing often fails.")
   }
 
   function test_glyphs() {

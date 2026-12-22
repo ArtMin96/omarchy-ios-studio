@@ -61,6 +61,7 @@ class Base(unittest.IsolatedAsyncioTestCase):
             mock.patch.object(T, "resolve_project", self.resolve),
             mock.patch.object(T.helper, "call", self.hcall),
             mock.patch.object(T, "dcall", self.dcall),
+            mock.patch.object(T.A, "dcall", self.dcall),
         ]
         for p in self.patches:
             p.start()
@@ -82,6 +83,8 @@ class Base(unittest.IsolatedAsyncioTestCase):
 
     async def dcall(self, state, cmd, args=None, *, timeout=60.0, udid=None, hints=None):
         self.dcalls.append((cmd, dict(args or {})))
+        if cmd == "appearance.release":
+            return {"released": True, "restored": True}
         if cmd == "screenshot":
             return {"path": str(FIX / "base.png"), "width": 120, "height": 260}
         return {}
@@ -226,7 +229,8 @@ class Matrix(Base):
         return {"set_id": "S1", "set_dir": HOME + "/.local/share/ios-studio/screenshots/MyApp-1/matrix/S1",
                 "manifest_path": HOME + "/.local/share/ios-studio/screenshots/MyApp-1/matrix/S1/manifest.json",
                 "project": PROJECT["path"],
-                "configs": [{"key": c.get("preset") or c.get("name") or c.get("language"), "args": ["-A"], "env": {}}
+                "configs": [{"key": c.get("preset") or c.get("name") or c.get("language"), "args": ["-A"], "env": {},
+                             "appearance": c.get("appearance")}
                             for c in cfgs],
                 "names": [{"name": n, "press": None, "wait": 0} if isinstance(n, str) else
                           {"name": n["name"], "press": n.get("press"), "wait": 0} for n in names]}
@@ -302,6 +306,47 @@ class Matrix(Base):
         self.assertEqual(self.dcalls[-1][0], "app.kill")
         f = self.finish()
         self.assertEqual((f["state"], f["restored"]), ("cancelled", res.app_restored))
+
+    LOOKS = [{"name": "Dark", "style": "dark", "increase_contrast": True},
+             {"name": "Big", "text_size": "accessibilityLarge"}, {"name": "Own"}]
+
+    def appearance_calls(self):
+        return [(c, a.get("values")) for c, a in self.dcalls if c.startswith("appearance.")]
+
+    async def test_configs_change_the_display_settings_and_put_them_back(self):
+        res = await self.start(configs=[T.ConfigIn(**c) for c in self.LOOKS], names=["Home"], wait_seconds=10)
+        self.assertEqual((res.state, res.captured), ("succeeded", 3))
+        self.assertEqual(self.appearance_calls(), [
+            ("appearance.set", {"style": "dark", "increaseContrast": True}),
+            ("appearance.set", {"textSize": "accessibilityLarge"}), ("appearance.set", {}), ("appearance.release", None)])
+        self.assertTrue(all(a["hold"] for c, a in self.dcalls if c == "appearance.set"))
+        self.assertEqual(self.dcalls[-1][0], "app.kill")            # the app goes back last
+        self.assertEqual(res.appearance_restored, "back to what they were")
+        self.assertEqual(self.finish()["appearance"], "back to what they were")
+
+    async def test_the_display_settings_are_put_back_on_cancel_and_failure(self):
+        self.slow = 0.5
+        res = await self.start(configs=[T.ConfigIn(**self.LOOKS[0])], wait_seconds=0.1)
+        await self.state.jobs.cancel(self.state.jobs.get(res.job_id))
+        self.assertEqual(self.appearance_calls()[-1][0], "appearance.release")
+        self.dcalls.clear()
+        self.slow = 0.0
+        with mock.patch.object(T, "launch", mock.AsyncMock(side_effect=RuntimeError("bug"))):
+            res = await self.start(configs=[T.ConfigIn(**self.LOOKS[0])], wait_seconds=10)
+        self.assertEqual((res.state, self.appearance_calls()[-1][0]), ("failed", "appearance.release"))
+
+    async def test_a_refused_display_setting_is_recorded(self):
+        async def refuse(state, cmd, args=None, **kw):
+            if cmd == "appearance.set" and args["values"]:
+                raise ToolError("Your iPhone didn't accept the change to style. [not-supported]")
+            if cmd == "appearance.release":
+                raise ToolError("Can't reach your iPhone. [unreachable]")
+            return {}
+        with mock.patch.object(T.A, "dcall", refuse):
+            res = await self.start(configs=[T.ConfigIn(**c) for c in self.LOOKS], names=["Home"], wait_seconds=10)
+        self.assertEqual((res.captured, res.failed), (1, 2))
+        self.assertIn("Display settings: ", res.shots[0].error)
+        self.assertIn("Restore", res.appearance_restored)
 
     async def test_app_not_installed(self):
         self.patches[-2].stop()

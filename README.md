@@ -13,7 +13,7 @@ iOS Studio is a desktop app for [Omarchy](https://omarchy.org/). It installs the
 | Page | What you do there |
 |---|---|
 | Home | See your next step, what's ready, your iPhone, how many days until apps need re-signing, your apps with Run, and recent builds and crashes. |
-| Setup | Install Swift, xtool, the iOS SDK and the iPhone tools with one button. |
+| Setup | Install Swift, xtool, the iOS SDK and the iPhone tools with one button. It also makes your apps record the real iOS SDK version, so iOS shows them in its current design. |
 | Apple ID | Sign in and see your team, certificates, profiles and the free-account limits. |
 | iPhone | Pair your phone and work with it: see the list below. |
 | Projects | Create an app from a template, build it, run it on your iPhone and re-sign it. New apps come with `AGENTS.md` and `CLAUDE.md`, so coding agents build through iOS Studio instead of looking for Xcode. A failed build lists each problem with its file and line, or with a hint when the problem is outside your code. Watch mode (in the Run button's menu) compiles on every save, so errors show up in Problems a few seconds after you stop typing (optionally running the app after each clean build); the card and the sidebar show how the last compile went. Hot reload (a switch on the project card) puts the Swift code you save into the app already running on your iPhone a couple of seconds later, without a new build and install, which is the closest thing to SwiftUI previews on Linux; a change it can't swap in, such as a new type or stored property, is refused with the reason and a Run again button. Each project card warns about settings mistakes before you build: misspelled `xtool.yml` keys, a missing camera or location permission text in `Info.plist`, a bad icon, entitlements a free Apple ID can't use, an asset catalog that `Package.swift` doesn't list as resources (xtool would leave it out of the app). Format project (in the card's ⋮ menu) shows swift-format's changes as a diff before writing them, using the project's `.swift-format`, and Lint project puts style warnings from swift-format (and SwiftLint, if installed) in Problems with their file and line, apart from the build's own problems and hideable. Debug in editor attaches VS Code's or Zed's debugger to the app on your iPhone: press F5 in the editor, and breakpoints stop the app with its stack and variables, and `p` and `po` print Swift values in the editor's debug console. Set icon… makes the app icon from any picture: it shows how it looks on the Home Screen, then saves a 1024×1024 PNG without transparency and sets `iconPath` in `xtool.yml`. Run tests (in the card's ⋮ menu, next to Check build) runs the project's unit tests on the computer with `swift test`, no iPhone needed: XCTest and Swift Testing tests of logic in a library target that only uses Foundation, each failure with its file and line, also in Problems; the App with unit tests template comes with one. Packages… lists a project's Swift packages and adds one by its Git URL (fetched and linked to the app, then a compile-only Check build), updates them or removes one after showing the change to `Package.swift`. Run presets save launch arguments, environment variables and an app language per project, so Run can open the app in German or with a debug flag; the Run button's menu picks one. Projects that build through their own scripts get build settings: a prebuild command, environment variables, an open-file limit and permission to build a generated `xtool.yml`. |
@@ -23,12 +23,15 @@ iOS Studio is a desktop app for [Omarchy](https://omarchy.org/). It installs the
 
 On the iPhone page you can:
 
-- manage installed apps and fake the phone's location
+- manage installed apps and fake the phone's location, or move it along a GPX route
+- rotate or restart the phone, send copied text to it and back, and collect a sysdiagnose
+- replace an outdated developer image, which Apple's developer tools on the phone run from
 - watch the screen live, take screenshots and record short videos for bug reports
 - save a screenshot as a screen's baseline and compare later ones with it, with the changes highlighted (iPhone › Screen › Compare: baseline, current and diff side by side)
 - read the app on the screen as a list of buttons and texts, press them on the phone, and run Apple's accessibility audit
 - import photos and videos from the camera roll, and feed camera code test images
 - open an app for its details: browse and change its files, look inside what your own apps saved (UserDefaults, SwiftData and Core Data stores), edit a default, and reset an app to its first launch (iPhone › Apps › the app: Defaults, Stores, Reset and Files)
+- switch the phone to dark mode, large text, more contrast or less motion to test your app, and put your own settings back with one press
 - make the phone act as if it's on a slow network, running hot or with a slow GPU, and record an app's traffic over USB
 - measure an app's CPU, memory, energy and frame rate, with a report of anything unusual
 - capture a backtrace or stop at breakpoints in your own apps with LLDB, and print Swift values with `p` and `po` while the app is paused
@@ -141,6 +144,7 @@ together. To work on iOS Studio itself, see [CONTRIBUTING.md](CONTRIBUTING.md).
 - [docs/features/run-presets.md](docs/features/run-presets.md) explains run presets: what each field passes to the app, where they're stored and how agents use them.
 - [docs/features/editor-setup.md](docs/features/editor-setup.md) explains Swift completion in Zed, Neovim and VS Code: what's set up once, what each project gets by itself, and what each file contains.
 - [docs/features/editor-debugging.md](docs/features/editor-debugging.md) explains debugging from VS Code and Zed: the configuration each project gets, what iOS Studio holds open while you debug, Neovim, and the limits.
+- [docs/features/appearance.md](docs/features/appearance.md) explains testing with other display settings: what can be changed, how your own settings are remembered and restored.
 - [docs/features/screenshot-compare.md](docs/features/screenshot-compare.md) explains screenshot baselines and diffs: what counts as a change, what's ignored, where the files go and the agent tools.
 - [docs/features/ui-inspect.md](docs/features/ui-inspect.md) explains reading the screen's elements, pressing them and the accessibility audit: how it works, its limits and the agent tools.
 - [docs/features/packages.md](docs/features/packages.md) explains Swift package dependencies: listing, adding by URL, updating and removing, what is checked, and the agent tools.

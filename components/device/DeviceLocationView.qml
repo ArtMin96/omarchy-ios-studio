@@ -28,6 +28,8 @@ ColumnLayout {
   readonly property real lonV: parse(lonField.text)
   readonly property bool valid: isFinite(latV) && isFinite(lonV) && Math.abs(latV) <= 90 && Math.abs(lonV) <= 180
 
+  readonly property bool moving: !!root.svc.route && root.svc.route.active === true
+
   function apply(label) { if (root.valid) root.svc.setLocation(root.latV, root.lonV, label || "") }
 
   spacing: Theme.pageGap
@@ -37,8 +39,10 @@ ColumnLayout {
     Layout.fillWidth: true
     title: root.svc.location ? (root.svc.location.label || "Custom place") : "Real location"
     subtitle: root.svc.location
-              ? root.svc.location.lat.toFixed(4) + ", " + root.svc.location.lon.toFixed(4) + " — every app on the iPhone sees this until you restore it or restart the phone."
+              ? root.moving ? "Apps see it moving along this route."
+              : root.svc.location.lat.toFixed(4) + ", " + root.svc.location.lon.toFixed(4) + " — every app on the iPhone sees this until you restore it or restart the phone."
               : "Apps see where the iPhone really is. Pick a place to make them think it's somewhere else."
+    subtitleWrap: true
     glyph: Model.Glyph.location
     glyphBadge: true
     glyphColor: root.svc.location ? Commons.Color.accent : Theme.hueDevice
@@ -52,6 +56,8 @@ ColumnLayout {
       }
     ]
   }
+
+  DeviceRouteCard { Layout.fillWidth: true; app: root.app }
 
   Card {
     Layout.fillWidth: true

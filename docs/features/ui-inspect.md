@@ -28,7 +28,7 @@ Developer Mode and an unlocked phone.
   the pid of the app it belongs to. iOS Studio uses that to check that the focus is in the right app
   (the wrong-app guard below) and to match audit issues to elements of the last walk.
 - **Pressing.** A press is the accessibility "Activate" action (`AXAction-2010`), the same as a
-  VoiceOver double tap. pymobiledevice3 11.49's `perform_press` is silently ignored on iOS 27.3, so iOS
+  VoiceOver double tap. iOS 27.3 silently ignores the way pymobiledevice3's `perform_press` sends it, so iOS
   Studio sends the element in the format it uses to read attributes, which the phone accepts.
 
 Element ids (`e1`, `e2`, …) number the elements of the last walk on that iPhone. They go stale when
@@ -106,6 +106,14 @@ elements of other processes (`foreign`). The result then says `complete: false`.
   VoiceOver can reach it. The audit checks the current screen.
 - **Typing text and swipes aren't supported.** A press is the only action. Typing and gestures
   belong to the WebDriverAgent work in #17.
+
+## Audit at large text sizes too
+
+The audit only judges what's on the screen now. At the default text size nothing is cut off, so also run it with a
+large one: pick Accessibility L or bigger under iPhone › Appearance (agents:
+`ios_appearance_set(text_size="accessibilityExtraLarge")`), audit again and look for clipped text. Dark mode and
+Increase Contrast are worth a second contrast check. Restore puts your own settings back. See
+[appearance.md](appearance.md).
 
 ## The wrong-app guard
 
