@@ -45,7 +45,7 @@ class UpdatesApply(unittest.TestCase):
         for name, ver in (("ipsw", "3.1.743"), ("rcodesign", "0.29.0")):
             (self.bin / name).write_text(tool_script(name, ver))
             (self.bin / name).chmod(0o755)
-        self.fake_venv("11.49.0")
+        self.fake_venv("11.82.0")
 
     def fake_venv(self, version: str) -> None:
         """An installed pymobiledevice3 venv as Setup's probes see it (its python answers the version probe)."""
@@ -150,7 +150,7 @@ class UpdatesApply(unittest.TestCase):
         self.assertEqual(d["data"]["applied"], ["pymobiledevice3"])
         out = subprocess.run([self.venv / "bin/python", "-I", "-c", "import pymobiledevice3; print(pymobiledevice3.__version__)"],
                              capture_output=True, text=True, timeout=30)
-        self.assertEqual(out.stdout.strip(), "11.49.0")
+        self.assertEqual(out.stdout.strip(), "11.82.0")
         self.assertEqual(self.settings()["toolchainChannel"], "tested")
         st = self.status()
         self.assertEqual((st["channel"], st["count"]), ("tested", 0))
@@ -165,7 +165,7 @@ class UpdatesApply(unittest.TestCase):
         self.assertEqual(d["error"]["code"], "iphone-busy")
         self.assertIn("debugging, screen mirroring", d["error"]["message"])
         self.assertEqual(d["error"]["fix"]["page"], "device")
-        self.assertTrue((self.venv / "lib/python3.14/site-packages/pymobiledevice3-11.49.0.dist-info").is_dir())
+        self.assertTrue((self.venv / "lib/python3.14/site-packages/pymobiledevice3-11.82.0.dist-info").is_dir())
 
     def test_ipsw_verification_failure_rolls_back_then_a_good_release_installs(self):
         old = (self.bin / "ipsw").read_bytes()

@@ -73,7 +73,9 @@ If no phone is paired, the page offers two ways to pair: with a cable (any iPhon
 | Performance | Measures one app over time: CPU, memory, energy, frame rate, network, disk and battery, with a report of anything unusual. See [Measure how my app performs](#measure-how-my-app-performs). |
 | Debug | Pauses one of your own apps to show what every thread is doing, or stops it at breakpoints so you can step through your code. See [Debugging](#debug-my-app-on-the-iphone). |
 | Profiles | The signing profiles on the phone, active and expired. |
-| Info | Name, model, iOS version, UDID, serial number, network addresses, battery and storage. |
+| Info | Name, model, iOS version, UDID, serial number, network addresses, battery (level, temperature, charge cycles), storage and the developer image. |
+
+The developer image is what Apple's developer tools on the iPhone run from. iOS Studio loads it once per restart. When yours is older than the newest one, the iPhone page shows Update developer image. Updating refuses while mirroring, a debugger, a measurement or another session uses the image: stop that first.
 
 The link button at the top pairs another iPhone. The phone reconnects by itself whenever it's reachable.
 

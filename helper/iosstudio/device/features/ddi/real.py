@@ -1,23 +1,41 @@
-"""ddi.status, ddi.mount, devmode.status, devmode.reveal."""
+"""ddi.status, ddi.mount, ddi.update, devmode.status, devmode.reveal."""
 from __future__ import annotations
 
+import inspect
+
+from iosstudio.core.output import fix
+from iosstudio.device.features.ddi import core
 from iosstudio.device.real.core import err
 
 
 def register(reg):
     @reg.command("ddi.status")
     async def c_ddi_status(d, a):
-        s, rsd = await d.rsd(a)
-        async with s.open_service(d.pmd3.MobileImageMounterService) as m:
-            mounted = bool(await m.is_image_mounted(d.pmd3.image_type_for_device(rsd)))
-        s.info["ddiMounted"] = mounted
-        return {"mounted": mounted}
+        return await d.need_session(a).ddi_state()
 
     @reg.command("ddi.mount")
     async def c_ddi_mount(d, a):
         s, _ = await d.rsd(a)
         await s.ensure_ddi()
-        return {"mounted": True}
+        return await s.ddi_state()
+
+    @reg.command("ddi.update")
+    async def c_ddi_update(d, a):
+        """Replace an older (or unidentified) image with the newest; mounts it when there is none."""
+        s, _ = await d.rsd(a)
+        async with s.ddi_lock:      # a feature that starts now waits, then finds the new image
+            state = await s.ddi_state()
+            if state["mounted"]:
+                if state["outdated"] is False:
+                    return {**state, "replaced": False}
+                users = await core.in_use(d, s.data.get("location"))
+                if users:
+                    raise core.busy(users)
+                if "replace" not in inspect.signature(d.pmd3.auto_mount).parameters:   # before 11.54
+                    raise err("pmd3-api", "The iPhone tools are too old to update the developer image. Update them first.",
+                              fix("Update", "setup", step="pymobiledevice3"))
+                s.reset_dvt()       # the idle shared instruments connection runs on the old image
+            return {**await s.mount_ddi(replace=state["mounted"]), "replaced": state["mounted"]}
 
     @reg.command("devmode.status")
     async def c_devmode_status(d, a):

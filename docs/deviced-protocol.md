@@ -97,7 +97,8 @@ its own filters, whatever its subscription.
 / `syslog.stop` only changes its own subscription; filtering happens in the daemon per client, with
 the same batching and limits per client (100 ms, ≤200 entries per batch, 1000-entry buffer,
 `dropped` counted per client). The phone-side filter is a single `pid` when every subscriber
-filters on exactly that one pid; otherwise the phone sends everything and entries below every
+filters on exactly that one pid; otherwise the phone sends every process's log messages (not the
+activities and signposts of the same relay) and entries below every
 subscriber's `minLevel` are skipped before they're decoded. The event loop only reads the raw
 records off the tunnel and hands them on in batches (256 records or 50 ms); decoding and every
 client's filter run on one worker thread, so a chatty log never delays other requests. When that
@@ -208,9 +209,11 @@ Rules:
 | `not-paired` | No pairing record for Wi-Fi. fix → `{page:"device", action:"pair"}` |
 | `developer-mode-off` | Developer Mode is off. fix → `{page:"device", action:"devmode"}` |
 | `ddi` | The developer disk image couldn't be mounted (needs internet). |
+| `ddi-outdated` | The mounted developer image lacks a service a newer one has. fix → `{page:"device", action:"ddi-update"}` |
+| `service-missing` | The iPhone lacks a service, and no developer image update would add it. |
 | `not-found` | App / crash report / process not found. |
 | `bad-args` | Missing or invalid argument. |
-| `busy` | Another exclusive operation (pairing) is running. |
+| `busy` | Another exclusive operation (pairing) is running, or something uses what this would replace (`ddi.update`). |
 | `pmd3-api` | The installed pymobiledevice3 lacks an API. fix → `{page:"setup", step:"pymobiledevice3"}` |
 | `needs-usb` | The feature only works over a USB cable (packet capture). |
 | `unsafe-over-wifi` | That network condition would cut the Wi-Fi link to this computer; USB only. |
@@ -320,16 +323,18 @@ DeviceInfo:
   "hardwareModel": "V53AP", "ios": "27.2", "build": "24B115", "cpu": "arm64e",
   "deviceClass": "iPhone", "serial": "", "wifiAddress": "aa:bb:…", "timeZone": "Europe/Berlin",
   "transport": "wifi", "address": "fe80::…%wlp2s0",
-  "battery": {"level": 84, "charging": false, "external": false, "cycleCount": 322, "health": 91},
+  "battery": {"level": 84, "charging": false, "external": false, "cycleCount": 322, "health": 91, "temperature": 29.4},
   "storage": {"total": 256000000000, "free": 120000000000, "used": 136000000000},
-  "developerMode": true, "ddiMounted": true, "locked": false, "passcodeSet": true,
-  "wifiPaired": true, "usbPaired": true, "pymobiledevice3": "11.49.0"
+  "developerMode": true, "ddiMounted": true, "ddiBuild": "27C47", "ddiOutdated": false,
+  "locked": false, "passcodeSet": true,
+  "wifiPaired": true, "usbPaired": true, "pymobiledevice3": "11.82.0"
 }
 ```
 
 Feature modules add their own fields: `location` (`{lat, lon}` or `null`), `condition` (see
 [Network conditions](#network-conditions)), `appearanceChanged` (int, see [Appearance](#appearance)), `debugSymbols` (bool: a usable set is there) and `debugSymbolsState` (the `state` below, see [Debugging](#debugging-debug-used-by-iphone--debug-and-the-debug-helper-group)).
-Any field may be `null` when unknown (e.g. `battery` if the diagnostics service failed).
+Any field may be `null` when unknown (e.g. `battery` if the diagnostics service failed, or its `temperature`, in °C,
+when the iPhone doesn't report one).
 
 ### Apps and processes
 
@@ -540,7 +545,7 @@ UIAccessibilityTraits names (`button`, `selected`, `notEnabled`, `header`, `togg
 and fails with `stale-element` when there was no walk or the app's pid changed. By label it walks
 first (8 s at most) and matches the label or identifier, case-insensitively: `exact` (the default)
 or `contains`. It sends the Activate action (`AXAction-2010`) with the element in the archive format
-of an attribute read (pymobiledevice3 11.49's `perform_press` is ignored on iOS 27.3), waits 0.8 s and
+of an attribute read (iOS 27.3 ignores the one pymobiledevice3's `perform_press` sends), waits 0.8 s and
 walks again, all within about 20 s. `changes` compares the two walks: elements with the same
 identifier, then the same label and role, whose label or value changed go in
 `changedValues: [{label, from, to}]` (named by the identifier when the label itself changed); the
@@ -697,7 +702,7 @@ Appearance (also the `appearance` event, sent after every change):
   then, the daemon (or the next one) does it after reconnecting.
 - While a client holds it, `appearance.set` from others answers `busy`; `appearance.reset` works.
 - `device.info` has `appearanceChanged`, the number of settings remembered.
-- Errors: `appearance-unavailable` (fix → reconnect), `not-supported`, `busy`, `bad-args`.
+- Errors: `ddi-outdated`, `service-missing`, `appearance-unavailable` (no setting could be read), `not-supported`, `busy`, `bad-args`.
 
 ### Packet capture
 
@@ -767,10 +772,16 @@ documentation address ranges.
 
 | cmd | args | reply data |
 |---|---|---|
-| `ddi.status` | `{udid?}` | `{mounted}` |
-| `ddi.mount` | `{udid?}` | `{mounted: true}` (downloads the personalized image; needs internet) |
+| `ddi.status` | `{udid?}` | `{mounted, build, latest, outdated}` (`build`: `""` when the iPhone doesn't say; `latest`: the build a mount installs; `outdated`: `null` when that can't be told) |
+| `ddi.mount` | `{udid?}` | the same, `mounted: true` (downloads the personalized image; needs internet). A mounted image stays, even an outdated one |
+| `ddi.update` | `{udid?}` | the same plus `replaced`. Replaces an outdated or unidentified image, mounts one when there is none |
 | `devmode.status` | `{udid?}` | `{enabled}` |
 | `devmode.reveal` | `{udid?}` | `{}` (makes the Developer Mode switch appear in Settings; USB lockdown only) |
+
+Replacing the image cuts off whatever runs on it, so only `ddi.update` does it, and it answers `busy`, naming them,
+while the mirror, a recording, a debugger, a symbol download, performance monitoring, a network condition, a
+simulated location or an app's console is active. The old image goes only after the new one is downloaded. `ddiMounted`,
+`ddiBuild` and `ddiOutdated` go out as `deviceInfo`.
 
 ### Profiles
 

@@ -19,6 +19,7 @@ Card {
   readonly property string st: svc.connState
   readonly property bool online: svc.connected
   readonly property bool hasBattery: online && !!batt && batt.level !== null && batt.level !== undefined
+  readonly property bool ddiOld: info.ddiMounted === true && info.ddiOutdated === true && info.developerMode !== false
   readonly property bool narrow: width > 0 && width < Style.space(620)
 
   signal openScreen()
@@ -107,7 +108,7 @@ Card {
       RowLayout {
         Layout.fillWidth: true
         spacing: Theme.buttonGap
-        visible: root.online && (root.info.developerMode === false || root.info.ddiMounted === false)
+        visible: root.online && (root.info.developerMode === false || root.info.ddiMounted === false || root.ddiOld)
         AppText {
           Layout.fillWidth: true
           Layout.preferredWidth: 0
@@ -115,6 +116,7 @@ Card {
           size: "small"; tone: "dim"
           text: root.info.developerMode === false
                 ? "Developer Mode is needed to run your own apps."
+                : root.ddiOld ? "A newer developer image is available, and some features need it. Stop mirroring and debugging before you update."
                 : "The screen view, location and app launching need the developer tools loaded on the iPhone (about 20 MB, once per restart)."
         }
         ActionButton {
@@ -127,6 +129,12 @@ Card {
           text: "Load developer tools"; glyph: Model.Glyph.download; kind: "primary"; compact: true
           busy: root.svc.mountingDdi
           onClicked: root.svc.mountDdi()
+        }
+        ActionButton {
+          visible: root.ddiOld
+          text: "Update developer image"; glyph: Model.Glyph.download; compact: true
+          busy: root.svc.mountingDdi
+          onClicked: root.svc.updateDdi()
         }
       }
 

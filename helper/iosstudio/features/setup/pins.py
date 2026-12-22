@@ -35,7 +35,7 @@ PYTHON312_AUR_COMMIT = "f7df439e17ebed7f3f853b2e7825a7958ee54c66"   # python312 
 AUR_COMMITS = {"swift-bin": SWIFT_AUR_COMMIT, "uxplay": UXPLAY_AUR_COMMIT, "python312": PYTHON312_AUR_COMMIT}
 AUR_SNAPSHOT = "https://aur.archlinux.org/cgit/aur.git/snapshot/aur-{ref}.tar.gz"
 
-PYMD3_VERSION = "11.49.0"
+PYMD3_VERSION = "11.82.0"
 
 RCODESIGN_VERSION = "0.29.0"
 RCODESIGN_SHA = {

@@ -90,6 +90,7 @@ PageFrame {
     else if (p.action === "devmode" || p.action === "developer-mode") Qt.callLater(page.openDevMode)
     else if (p.action === "reconnect") svc.reconnect()
     else if (p.action === "ddi") svc.mountDdi()
+    else if (p.action === "ddi-update") svc.updateDdi()
     else if (p.action === "screenshot") { page.tab = "screen"; svc.screenshot() }
     else if (p.action === "compare") { page.tab = "screen"; screenTab.withItem(function(v) { v.pane = "compare" }) }
     else if (p.action === "mirror") { page.tab = "screen"; if (svc.connected && !svc.mirroring) svc.startMirror() }
