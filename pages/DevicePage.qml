@@ -38,7 +38,7 @@ PageFrame {
   }
 
   title: "iPhone"
-  subtitle: showDevice ? "Apps, screen, files, network, performance, debugging and details of your iPhone." : "Pair your iPhone once and iOS Studio keeps it connected."
+  subtitle: showDevice ? "Apps, screen, appearance, files, network, performance, debugging and details of your iPhone." : "Pair your iPhone once and iOS Studio keeps it connected."
 
   // A simulated condition changes the whole phone: say so next to the title on every tab.
   status: StatusPill {
@@ -61,6 +61,8 @@ PageFrame {
   readonly property var tabs: [
     { key: "apps", label: "Apps", glyph: Model.Glyph.apps, count: svc.apps.length || undefined },
     { key: "screen", label: "Screen", glyph: Model.Glyph.camera },
+    { key: "appearance", label: "Appearance", glyph: Model.Glyph.contrast, count: svc.appearanceChanged || undefined,
+      level: svc.appearanceChanged ? "warn" : "" },
     { key: "files", label: "Files", glyph: Model.Glyph.folder },
     { key: "location", label: "Location", glyph: Model.Glyph.location },
     { key: "network", label: "Network", glyph: Model.Glyph.network, level: svc.conditionActive || svc.capturing ? "warn" : "",
@@ -293,7 +295,7 @@ PageFrame {
   function wantProfiles() { if (typeof page.svc.wantProfiles === "function") page.svc.wantProfiles() }
 
   // A tab that takes a moment to build shows a spinner, after a short delay so a quick one doesn't flash.
-  readonly property var tabLoaders: ({ apps: appDetailTab, screen: screenTab, files: filesTab, location: locationTab, network: networkTab,
+  readonly property var tabLoaders: ({ apps: appDetailTab, screen: screenTab, appearance: appearanceTab, files: filesTab, location: locationTab, network: networkTab,
                                        performance: performanceTab, debug: debugTab, profiles: profilesTab, info: infoTab })
   readonly property bool tabLoading: {
     var l = page.tabLoaders[page.tab]
@@ -334,6 +336,13 @@ PageFrame {
       target: screenTab.item
       function onDevModeHelp() { page.openDevMode() }
     }
+  }
+  TabLoader {
+    id: appearanceTab
+    app: page.app
+    file: "DeviceAppearanceView.qml"
+    shown: page.showDevice && page.tab === "appearance" && page.svc.connected
+    onScreen: shown && page.pageShown
   }
   TabLoader {
     id: filesTab

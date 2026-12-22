@@ -23,7 +23,7 @@ from iosstudio_mcp import prompts, resources
 from iosstudio_mcp.core.registry import KINDS
 from iosstudio_mcp.state import AppState
 
-LIST_CEILING = 110 * 1024
+LIST_CEILING = 113 * 1024
 DESCRIPTION_MAX = 400
 # Parameters named *_id that are not job ids (a job id is always `job_id`).
 OTHER_IDS = {"bundle_id", "prompt_id", "session_id", "element_id"}

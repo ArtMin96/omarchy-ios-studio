@@ -31,6 +31,7 @@ On the iPhone page you can:
 - read the app on the screen as a list of buttons and texts, press them on the phone, and run Apple's accessibility audit
 - import photos and videos from the camera roll, and feed camera code test images
 - open an app for its details: browse and change its files, look inside what your own apps saved (UserDefaults, SwiftData and Core Data stores), edit a default, and reset an app to its first launch (iPhone › Apps › the app: Defaults, Stores, Reset and Files)
+- switch the phone to dark mode, large text, more contrast or less motion to test your app, and put your own settings back with one press
 - make the phone act as if it's on a slow network, running hot or with a slow GPU, and record an app's traffic over USB
 - measure an app's CPU, memory, energy and frame rate, with a report of anything unusual
 - capture a backtrace or stop at breakpoints in your own apps with LLDB, and print Swift values with `p` and `po` while the app is paused
@@ -143,6 +144,7 @@ together. To work on iOS Studio itself, see [CONTRIBUTING.md](CONTRIBUTING.md).
 - [docs/features/run-presets.md](docs/features/run-presets.md) explains run presets: what each field passes to the app, where they're stored and how agents use them.
 - [docs/features/editor-setup.md](docs/features/editor-setup.md) explains Swift completion in Zed, Neovim and VS Code: what's set up once, what each project gets by itself, and what each file contains.
 - [docs/features/editor-debugging.md](docs/features/editor-debugging.md) explains debugging from VS Code and Zed: the configuration each project gets, what iOS Studio holds open while you debug, Neovim, and the limits.
+- [docs/features/appearance.md](docs/features/appearance.md) explains testing with other display settings: what can be changed, how your own settings are remembered and restored.
 - [docs/features/screenshot-compare.md](docs/features/screenshot-compare.md) explains screenshot baselines and diffs: what counts as a change, what's ignored, where the files go and the agent tools.
 - [docs/features/ui-inspect.md](docs/features/ui-inspect.md) explains reading the screen's elements, pressing them and the accessibility audit: how it works, its limits and the agent tools.
 - [docs/features/packages.md](docs/features/packages.md) explains Swift package dependencies: listing, adding by URL, updating and removing, what is checked, and the agent tools.

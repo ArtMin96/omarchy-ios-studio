@@ -66,6 +66,7 @@ If no phone is paired, the page offers two ways to pair: with a cable (any iPhon
 |---|---|
 | Apps | Lists installed apps, yours first. Open, stop or remove an app, or copy its bundle ID. Click an app for its details: its files and, for your own builds, its saved data. See [App details](#app-details) below. |
 | Screen | Watch the phone's screen, record short videos for bug reports, and take screenshots. Elements lists the buttons and texts of the app on screen and presses them; Audit runs Apple's accessibility audit; Compare checks a screen against a saved screenshot of it. See [Screen](#screen) below. |
+| Appearance | Test your app in dark mode, with large text, more contrast, less motion and so on, and put your own settings back with one press. See [Appearance](#appearance) below. |
 | Files | Import photos and videos from the camera roll, and test camera code with files. See [Files](#files) below. |
 | Location | Makes the phone think it's somewhere else. Pick a city, type coordinates, or play a GPX route to test navigation and tracking. Restore real location puts it back. |
 | Network | Test how your app copes with a bad connection: make the whole phone act as if it's on Edge, 3G, LTE, DSL or a lossy network, or running hot, or with a slow GPU. Record an app's traffic over a USB cable and see which servers it talks to. See [Network](#network) below. |
@@ -95,6 +96,12 @@ Rotate left and Rotate right turn the iPhone a quarter, as if you turned it in y
 Take screenshot saves a full-resolution still. Save to Pictures and Copy image use the latest frame or screenshot.
 
 The tabs beside the phone switch between this Live view, Elements and Audit, which read the app on the screen (see [Read the screen and check accessibility](#read-the-screen-and-check-accessibility)), and Compare, which checks the screen against a saved baseline (see [Check a screen against a baseline](#check-a-screen-against-a-baseline)).
+
+#### Appearance
+
+Changes the iPhone's display settings, so you can see how your app copes without digging through Settings on the phone: light or dark, text size, Increase Contrast, Reduce Motion, Reduce Transparency, a red/green colour filter, the Liquid Glass opacity, and Show borders, which outlines every view. They affect every app on the phone and need Developer Mode.
+
+Your own settings are remembered before the first change, also if the computer crashes. Each changed setting says what yours was, and Restore puts them all back. The changes stay until you do that, so the tab shows how many there are. The iPhone can't tell what Increase Contrast and Liquid Glass are set to: Restore sets them to off and 100%, so set them again on the phone if yours were different. More in [features/appearance.md](features/appearance.md).
 
 #### Location
 
@@ -534,6 +541,7 @@ The highlighted row is outlined on the phone picture when its position is known.
 
 Good to know:
 
+- Run the audit at a large text size too, where text gets cut off: pick one of the Accessibility sizes in the Appearance tab, audit, then press Restore (see [Appearance](#appearance)).
 - Only the screen showing now is read. Open another screen in your app (or press a button that opens it) and read it again.
 - A press is a tap. Typing text and swiping aren't supported.
 - Pressing works on what VoiceOver can reach. If a press does nothing, read the screen again: the screen may have changed since.

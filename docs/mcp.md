@@ -117,7 +117,7 @@ Then ask the agent something like *"Check that iOS development is ready"* or *"B
 
 ## Tools
 
-The server has 121 tools, all prefixed `ios_`. Start with `ios_status`. It reports what's ready and, for each problem, which tool fixes it.
+The server has 123 tools, all prefixed `ios_`. Start with `ios_status`. It reports what's ready and, for each problem, which tool fixes it.
 
 | Area | Tools |
 |---|---|
@@ -140,6 +140,7 @@ The server has 121 tools, all prefixed `ios_`. Start with `ios_status`. It repor
 | Visual checks | `ios_screenshot_compare`, `ios_screenshot_baselines`, `ios_screenshot_baseline_delete`, `ios_screenshot_matrix` |
 | Editor | `ios_editor_setup` (Swift completion in Zed, Neovim or VS Code) |
 | Logs and crashes | `ios_app_run_and_capture`, `ios_logs_start`, `ios_logs_read`, `ios_logs_stop`, `ios_crash_list`, `ios_crash_get`, `ios_app_console_read` |
+| Display settings | `ios_appearance_get`, `ios_appearance_set` |
 | Network | `ios_network_conditions`, `ios_network_condition_set`, `ios_network_condition_clear`, `ios_pcap_capture` |
 | Performance | `ios_metrics_start`, `ios_metrics_summary`, `ios_metrics_series`, `ios_metrics_events`, `ios_metrics_stop`, `ios_launch_profile`, `ios_memory_leaks` |
 | Files and camera tests | `ios_media_list`, `ios_media_pull`, `ios_files_list`, `ios_files_pull`, `ios_files_push`, `ios_files_delete`, `ios_camera_test` |
@@ -182,6 +183,7 @@ A few tools need more explanation:
 - `ios_sysdiagnose` collects iOS's full diagnostic archive as a job (several minutes, hundreds of MB) and returns only its path. The archive contains personal data, so the agent should ask first.
 - `ios_notification_observe(names, seconds=15)` watches Darwin notifications by name. To catch one the agent triggers itself, it starts with `wait_seconds=0`, triggers it, then calls again with `job_id`.
 - `ios_device_prepare` can't turn on Developer Mode for you. It tells you what to tap on the phone. It mounts the developer disk image itself; the first mount downloads it from Apple and can take longer than a call, so it keeps going in the background (`mount_job_id`) and the next `ios_device_prepare` call waits for that same mount instead of starting another. It keeps an older image that is already mounted and says so (`ddi_outdated`); `update_image=true` replaces it, and is refused while something uses it.
+- `ios_appearance_set` changes the whole phone's display settings (light/dark, text size, contrast, motion, transparency, borders, colour filter, Liquid Glass) until `restore=true`, which puts the user's own back; `ios_appearance_get` shows them and what differs. iOS can't report contrast and Liquid Glass, so restore sets those to off and 1.0 and says so. Combine with `ios_screenshot` and `ios_a11y_audit`; `ios_screenshot_matrix` configs take `style`, `text_size` and `increase_contrast` and put them back by themselves. See [features/appearance.md](features/appearance.md).
 - `ios_network_condition_set` makes the whole phone act as if it's on a slow network (Edge, 3G, LTE, DSL, packet loss, slow DNS), running hot, or with a throttled GPU. Like the destructive tools it returns a dry run first, which says what changes and, over Wi-Fi, that it also slows the agent's own link to the phone; the agent asks you before it repeats the call with `confirm=true`. The condition switches off after `minutes` (default 5, at most 30), on `ios_network_condition_clear`, or when the MCP server stops. The two profiles that cut the network off are refused over Wi-Fi. `ios_network_conditions` lists the profiles and the active one in about 6 KB.
 - `ios_pcap_capture` records the phone's traffic for up to 120 seconds, for one app (`bundle_id`) or the whole phone, and needs a USB cable. It returns packets and bytes per process, the top 10 remote hosts and ports, and protocol and service counts, read from the packet headers only. The full recording is a pcapng file whose path is in `file`. The call waits up to 25 seconds; a longer capture returns `state: "running"` and a `job_id`, and calling the tool again with `job_id` waits for the result (`ios_job_cancel` ends it early and keeps the packets so far). The capture stops if the MCP server exits.
 - `ios_media_list` lists the camera roll (dates, sizes, no images) in pages, and `ios_media_pull` copies photos and videos to a folder in your home folder, optionally as JPEG. The camera roll is never changed.
@@ -248,7 +250,7 @@ Phone calls go through `await dcall(state, "cmd", {...})`. A device error become
 
 ### tools/list size
 
-Every client loads the whole `tools/list` when it connects, so it is kept small (under 113 KB for 121 tools; `tests/mcp/test_mcp_slim.py` checks it). `slim_schemas()` in `core/registry.py` folds every description onto one line, drops `title` keywords, `default: null` and the `null` of optional parameters from input schemas, and publishes no `outputSchema`: function calling hands a model only the name, description and input schema, so output schemas cost every client bytes and told the model nothing. Field names say what a result holds, and `next_steps` and `note` say what to do with it.
+Every client loads the whole `tools/list` when it connects, so it is kept small (under 116 KB for 123 tools; `tests/mcp/test_mcp_slim.py` checks it). `slim_schemas()` in `core/registry.py` folds every description onto one line, drops `title` keywords, `default: null` and the `null` of optional parameters from input schemas, and publishes no `outputSchema`: function calling hands a model only the name, description and input schema, so output schemas cost every client bytes and told the model nothing. Field names say what a result holds, and `next_steps` and `note` say what to do with it.
 
 - A tool's description is at most 400 characters: what it does, when to use it, and whether it is a job, a dry run or needs the human. Details go to this page or [`mcp/iosstudio_mcp/guide.md`](../mcp/iosstudio_mcp/guide.md) (the `iosstudio://guide` resource).
 - Parameter descriptions are short phrases. A parameter several tools take is defined once in `core/params.py`.

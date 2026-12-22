@@ -92,7 +92,7 @@ helper/
       link.py                USB and Wi-Fi transport; network.py, models.py   shared helpers
       real/                  the real daemon: daemon.py (session, tunnel, dispatch, --serve/--once), core.py (what features import)
       demo/                  the made-up iPhone: daemon.py (DemoBackend), core.py (its shared state)
-      features/<name>/       real.py + demo.py (+ core.py and helpers): appdata, apps (index.py = AppIndex, lookup.py,
+      features/<name>/       real.py + demo.py (+ core.py and helpers): appdata, appearance, apps (index.py = AppIndex, lookup.py,
                              install.py), cameratest, conditions, console, controls, crashes, ddi, debug, files, hotreload, location,
                              metrics (stats.py), mirror, pairing, pcap, profiles, screen, sysdiagnose, syslog, ui
 mcp/
@@ -101,7 +101,7 @@ mcp/
     core/                  registry.py (@tool, slim_schemas), jobs.py (JobManager), job_status.py, deadline.py (25 s),
                            budget.py, params.py, errors.py
     backends/              device.py, projects.py, builds.py, console.py, crashes.py
-    tools/                 one module per area (121 tools), listed in tools/__init__.py MODULES
+    tools/                 one module per area (123 tools), listed in tools/__init__.py MODULES
   pyproject.toml         its dependencies (installed into a private venv on first run)
   requirements.lock      the exact, hash-pinned dependencies bin/iosstudio-mcp installs
   evaluation.xml, EVALUATION.md   demo-mode evaluation questions and results
@@ -363,6 +363,7 @@ The paths below are the defaults: `$XDG_CONFIG_HOME`, `$XDG_STATE_HOME`, `$XDG_C
 |---|---|
 | Settings | `~/.config/ios-studio/settings.json` |
 | State (build history, renewals, device, setup progress; projects.json has each project's build settings and run presets; editor-auto.json what editor setup wrote into each project) | `~/.local/state/ios-studio/` |
+| The user's own display settings of an iPhone while iOS Studio has changed them (one file per iPhone, deleted on Restore) | `~/.local/state/ios-studio/appearance/` |
 | Latest lint result per project (format and lint) | `~/.local/state/ios-studio/lint/` |
 | Full diffs of format dry runs that didn't fit (the newest 10 are kept) | `~/.cache/ios-studio/format/` |
 | Swift packages: manifest descriptions, product lists and SwiftPM scratch folders (the newest 100 of each), full `Package.swift` diffs that didn't fit (the newest 10) | `~/.cache/ios-studio/packages/` |

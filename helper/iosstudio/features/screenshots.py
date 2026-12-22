@@ -25,6 +25,7 @@ Actions (JSON on stdout, one object; see docs/features/screenshot-compare.md):
   matrix-plan --project P --configs JSON --names JSON [--bundle B]          used by ios_screenshot_matrix
   matrix-save --project P --set ID --config KEY --name SLUG (--shot PNG | --error MSG)
   matrix-finish --project P --set ID --state done|cancelled|failed [--error MSG] [--restored TEXT]
+                 [--appearance TEXT]
 """
 from __future__ import annotations
 
@@ -755,10 +756,32 @@ def _project_presets(project: str) -> list[dict]:
     return run_presets.stored(load_state()["meta"].get(project))
 
 
+APPEARANCE = {"style": "style", "textSize": "text size", "increaseContrast": "contrast"}   # what a config can set
+
+
+def _appearance(item: Any) -> dict:
+    """A config's `appearance`: the iPhone's display settings for that launch, set through the device daemon."""
+    from iosstudio.device.features.appearance.core import clean
+    raw = item.get("appearance") if isinstance(item, dict) else None
+    if not raw:
+        return {}
+    if not isinstance(raw, dict) or set(raw) - set(APPEARANCE):
+        raise HelperError("usage", f"A config's appearance can set {', '.join(APPEARANCE)}.")
+    return clean(raw)
+
+
+def _config_name(item: dict, look: dict) -> str | None:
+    """A config without a name is called after what it varies, e.g. de-dark-accessibilityLarge-contrast."""
+    parts = [item.get("language"), look.get("style"), look.get("textSize"),
+             "contrast" if look.get("increaseContrast") else None]
+    return "-".join(p for p in parts if isinstance(p, str) and p)[:40] or None
+
+
 def plan_configs(project: str, raw: Any) -> list[dict]:
-    """Matrix configs -> [{key, label, preset, language, region, args, env}]. Each item is a preset name
-    ("German" or {"preset": "German"}) or an inline config {name, language, region, args, env, uiTestMode};
-    no configs means one launch with the app's defaults."""
+    """Matrix configs -> [{key, label, preset, language, region, args, env, appearance}]. Each item is a preset name
+    ("German" or {"preset": "German"}) or an inline config {name, language, region, args, env, uiTestMode}, either
+    with an optional appearance {style, textSize, increaseContrast}; no configs means one launch with the app's
+    defaults."""
     from iosstudio.features import run_presets
     items = raw if isinstance(raw, list) else [] if raw is None else [raw]
     if len(items) > MAX_CONFIGS:
@@ -766,13 +789,14 @@ def plan_configs(project: str, raw: Any) -> list[dict]:
     presets = None
     out, keys = [], set()
     for n, item in enumerate(items or [{"name": "default"}], 1):
+        look = _appearance(item)
         if isinstance(item, str) or (isinstance(item, dict) and item.get("preset")):
             want = item if isinstance(item, str) else str(item["preset"])
             presets = presets if presets is not None else _project_presets(project)
             p = run_presets.find(presets, want)
             label, preset = p["name"], p["name"]
         elif isinstance(item, dict):
-            p = run_presets.normalize({**item, "name": item.get("name") or item.get("language") or f"config-{n}"})
+            p = run_presets.normalize({**item, "name": item.get("name") or _config_name(item, look) or f"config-{n}"})
             p = run_presets.validate(p)
             label, preset = p["name"], None
         else:
@@ -784,7 +808,7 @@ def plan_configs(project: str, raw: Any) -> list[dict]:
             key, i = f"{base}-{i}", i + 1
         keys.add(key.casefold())
         out.append({"key": key, "label": label, "preset": preset, "language": p["language"], "region": p["region"],
-                    **run_presets.resolve(p)})
+                    **run_presets.resolve(p), "appearance": look})
     return out
 
 
@@ -857,9 +881,11 @@ def matrix_save(d: Path, set_id: Any, config: Any, name: Any, shot: Path | None,
 MATRIX_STATES = ("done", "cancelled", "failed")
 
 
-def matrix_finish(d: Path, set_id: Any, state: Any, error: Any = None, restored: Any = None) -> dict:
+def matrix_finish(d: Path, set_id: Any, state: Any, error: Any = None, restored: Any = None,
+                  appearance: Any = None) -> dict:
     """Record how a matrix ended in its manifest: state (done | cancelled | failed), error, app_restored,
-    finished (Unix time), and counts, so a reader of manifest.json can tell an incomplete set."""
+    appearance_restored (when configs changed the iPhone's display settings), finished (Unix time), and counts, so a
+    reader of manifest.json can tell an incomplete set."""
     if state not in MATRIX_STATES:
         raise HelperError("usage", "--state must be done, cancelled or failed.")
     sid = slug(set_id, "set id")
@@ -872,11 +898,12 @@ def matrix_finish(d: Path, set_id: Any, state: Any, error: Any = None, restored:
     expected = len(manifest.get("configs") or []) * len(manifest.get("names") or [])
     manifest.update(state=state, error=str(error)[:500] if isinstance(error, str) and error else None,
                     app_restored=str(restored)[:300] if isinstance(restored, str) and restored else None,
+                    appearance_restored=str(appearance)[:300] if isinstance(appearance, str) and appearance else None,
                     finished=time.time(), expected=expected, captured=captured, failed=len(shots) - captured,
                     complete=state == "done" and captured == expected)
     fileio.save_json(mpath, manifest)
     return {"set_id": sid, "manifest_path": str(mpath), **{k: manifest[k] for k in (
-        "state", "error", "app_restored", "finished", "expected", "captured", "failed", "complete")}}
+        "state", "error", "app_restored", "appearance_restored", "finished", "expected", "captured", "failed", "complete")}}
 
 
 # ================================================================ demo
@@ -993,7 +1020,8 @@ def cmd_matrix_save(flags: dict) -> int:
 
 def cmd_matrix_finish(flags: dict) -> int:
     _project, d = project_dir(flags)
-    return output.ok(matrix_finish(d, flags.get("set"), flags.get("state"), flags.get("error"), flags.get("restored")))
+    return output.ok(matrix_finish(d, flags.get("set"), flags.get("state"), flags.get("error"), flags.get("restored"),
+                                   flags.get("appearance")))
 
 
 GROUPS = {"screenshots": {"list": cmd_list, "save": cmd_save, "compare": cmd_compare, "delete": cmd_delete,

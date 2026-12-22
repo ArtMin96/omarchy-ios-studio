@@ -118,7 +118,7 @@ ignores its cancel is left behind after 15 s (logged), and the process exits at 
 
 **Held resources.** Features that keep something running on the phone for a client hold it as a
 reference-counted resource: the mirror (`mirror`), a recording (`record`), the network condition
-(`condition`), a packet capture (`pcap`), a GPX route (`location.route`), a sysdiagnose (`sysdiagnose`), a debugger port forward (`debug:<bundleId>`), a debug
+(`condition`), a temporary change of the display settings (`appearance`), a packet capture (`pcap`), a GPX route (`location.route`), a sysdiagnose (`sysdiagnose`), a debugger port forward (`debug:<bundleId>`), a debug
 symbols download (`debug.symbols`) and each metrics session. A resource is released when the last
 client holding it stops it or disconnects, after an optional timeout, when the active device
 changes, at shutdown, and for tunnel-bound resources (scope `tunnel`) when the tunnel drops.
@@ -265,6 +265,7 @@ the tunnel is up.
 | `installProgress` | `{path, percent, status, message?}` | during `app.install`; `status` ∈ `uploading` (percent 0), `installing` (percent 0 once the upload is done), `done` (100); `message` once the installer has been silent for 20 s (see [Installing apps](#installing-apps-appinstall)); the app's Run bar, the app data sheets, the hot reload bar and the MCP install jobs show it instead of the percent |
 | `appSizes` | `{udid, sizes: {bundleId: bytes}}` | ~9 s after `apps.list {sizes: true}` (sizes are slow to compute) |
 | `condition` | Condition + `reason` (see [Network conditions](#network-conditions)) | a condition was set or switched off |
+| `appearance` | Appearance (see [Appearance](#appearance)) | the iPhone's display settings were changed or put back |
 | `pcap` | Capture (see [Packet capture](#packet-capture)) | about once a second while capturing, and when it stops |
 | `locationRoute` | Route (see [Location](#location)) | about once a second while a GPX route plays, and when it ends or its speed changes |
 | `sysdiagnose` | Sysdiagnose (see [Sysdiagnose](#sysdiagnose)) | at the start, while it copies (at most 4 a second) and when it ends |
@@ -334,7 +335,7 @@ DeviceInfo:
 ```
 
 Feature modules add their own fields: `location` (`{lat, lon, label?}` or `null`), `condition` (see
-[Network conditions](#network-conditions)) `debugSymbols` (bool: a usable set is there) and `debugSymbolsState` (the `state` below, see [Debugging](#debugging-debug-used-by-iphone--debug-and-the-debug-helper-group)).
+[Network conditions](#network-conditions)), `appearanceChanged` (int, see [Appearance](#appearance)), `debugSymbols` (bool: a usable set is there) and `debugSymbolsState` (the `state` below, see [Debugging](#debugging-debug-used-by-iphone--debug-and-the-debug-helper-group)).
 Any field may be `null` when unknown (e.g. `battery` if the diagnostics service failed, or its `temperature`, in °C,
 when the iPhone doesn't report one).
 
@@ -730,6 +731,46 @@ Event `condition`: the Condition plus `reason` ∈ `set`, `cleared`, `timeout`, 
 `tunnel-lost`, `shutdown`. When it ends, `active` is false and the other fields still name the
 condition that was on. A new client's snapshot includes `condition {…, reason: "set"}` while one is
 on.
+
+### Appearance
+
+The iPhone's display settings (CoreDevice's `com.apple.coredevice.configuration` service, in the developer disk images
+made for iOS 27 and newer). See [features/appearance.md](features/appearance.md) for the rules.
+
+| cmd | args | reply data |
+|---|---|---|
+| `appearance.get` | `{udid?}` | Appearance |
+| `appearance.set` | `{values: {<setting>: value…}, hold?: bool, udid?}` | Appearance + `unconfirmed: [setting…]` (the phone took the change but still reports another value) |
+| `appearance.release` | `{udid?}` | `{released: bool, restored: bool}`: ends this client's hold; `restored: false` = the phone couldn't be reached, and the daemon puts the settings back once it can be |
+| `appearance.reset` | `{udid?}` | Appearance + `restored: [setting…]`, `assumed: [{key, value}]` (settings the phone can't report, set to iOS's default), `failed: [setting…]` |
+
+Settings and values: `style` `light`/`dark`; `textSize` `extraSmall`, `small`, `medium`, `large`, `extraLarge`,
+`extraExtraLarge`, `extraExtraExtraLarge`, `accessibilityMedium`, `accessibilityLarge`, `accessibilityExtraLarge`,
+`accessibilityExtraExtraLarge`, `accessibilityExtraExtraExtraLarge`; `increaseContrast`, `reduceMotion`,
+`reduceTransparency`, `showBorders` bool; `colorFilter` `off`/`Protanopia`; `liquidGlass` 0 to 1.
+
+Appearance (also the `appearance` event, sent after every change):
+
+```json
+{"udid": "…", "changed": 2, "heldBy": null,
+ "settings": [
+  {"key": "style", "value": "dark", "readable": true, "available": true, "changed": true, "original": "light"},
+  {"key": "increaseContrast", "value": true, "readable": false, "available": true, "changed": true, "original": null}]}
+```
+
+- `readable: false` (`increaseContrast`, `liquidGlass`): the phone has no way to ask. `value` is what iOS Studio set
+  last, `null` before that and after a reset; `original` is always `null`.
+- `available: false`: this iPhone's iOS refused to answer for the setting.
+- The user's own values are written to `~/.local/state/ios-studio/appearance/<udid>.json` before the phone is
+  changed, and stay until `appearance.reset` (or until the phone has them again).
+- `hold: true` makes the change temporary: the client holds the resource `appearance` (scope `session`, 30 minutes,
+  restarted by each set). A later `appearance.set` with `hold` replaces the held values: settings it leaves out go
+  back, and `values: {}` is allowed. The hold ends on `appearance.release`, when the client disconnects, at the
+  timeout, on a device switch or at shutdown, and puts back the values from before it. If the phone can't be reached
+  then, the daemon (or the next one) does it after reconnecting.
+- While a client holds it, `appearance.set` from others answers `busy`; `appearance.reset` works.
+- `device.info` has `appearanceChanged`, the number of settings remembered.
+- Errors: `ddi-outdated`, `service-missing`, `appearance-unavailable` (no setting could be read), `not-supported`, `busy`, `bad-args`.
 
 ### Packet capture
 

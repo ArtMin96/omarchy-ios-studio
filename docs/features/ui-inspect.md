@@ -107,6 +107,14 @@ elements of other processes (`foreign`). The result then says `complete: false`.
 - **Typing text and swipes aren't supported.** A press is the only action. Typing and gestures
   belong to the WebDriverAgent work in #17.
 
+## Audit at large text sizes too
+
+The audit only judges what's on the screen now. At the default text size nothing is cut off, so also run it with a
+large one: pick Accessibility L or bigger under iPhone › Appearance (agents:
+`ios_appearance_set(text_size="accessibilityExtraLarge")`), audit again and look for clipped text. Dark mode and
+Increase Contrast are worth a second contrast check. Restore puts your own settings back. See
+[appearance.md](appearance.md).
+
 ## The wrong-app guard
 
 A press taps the real phone, in whatever app is in front. So:
