@@ -19,6 +19,7 @@ import types
 import unittest
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 from support import devtest
 
@@ -151,7 +152,7 @@ class Recorder:
         self.calls: list[str] = []
 
 
-def wifi_pmd3(rec: Recorder, hosts=("fe80::1%en0",), skipped=()):
+def wifi_pmd3(rec: Recorder, hosts=("fe80::1%en0",), skipped=(), old=False):
     """pymobiledevice3's Wi-Fi pieces: Bonjour lookup -> services -> TCP tunnel -> dial plane -> RSD."""
     log_name = "fake.pmd3.tunnel_service"
 
@@ -175,11 +176,16 @@ def wifi_pmd3(rec: Recorder, hosts=("fe80::1%en0",), skipped=()):
         async def close(self):
             rec.calls.append(f"close {self.hostname}")
 
-    async def get_services(bonjour_timeout, udid):
+    async def get_services_old(bonjour_timeout, udid):       # before 11.57: every address it answers on
         rec.calls.append(f"bonjour {udid} {bonjour_timeout}")
         for s in skipped:
             logging.getLogger(log_name).debug("Skipping remote pairing service %s", s)
         return [Service(h) for h in hosts]
+
+    async def get_services_new(bonjour_timeout, udid, first_address_only=False):
+        services = await get_services_old(bonjour_timeout, udid)
+        return services[:1] if first_address_only else services
+    get_services = get_services_old if old else get_services_new
 
     class Dial:
         def __init__(self, tun, addr):
@@ -212,6 +218,16 @@ def wifi_pmd3(rec: Recorder, hosts=("fe80::1%en0",), skipped=()):
                                  RemoteServiceDiscoveryService=Rsd)
 
 
+class Environment(unittest.TestCase):
+    def test_no_symbol_server_reaches_pymobiledevice3(self):
+        with mock.patch.dict(os.environ, {"PYCRASHREPORT_SERVER": "https://symbols.example"}):
+            with mock.patch.object(link.importlib.metadata, "version",
+                                   side_effect=link.importlib.metadata.PackageNotFoundError):
+                with self.assertRaises(link.ApiError):
+                    link.load_pmd3()
+            self.assertNotIn("PYCRASHREPORT_SERVER", os.environ)      # cleared before anything is imported
+
+
 class Transport(unittest.IsolatedAsyncioTestCase):
     async def test_wifi_connects_publishes_and_closes(self):
         rec = Recorder()
@@ -226,9 +242,15 @@ class Transport(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(pmd3.userspace_tunnel._active_tunnel)
         self.assertFalse(pmd3.userspace_tunnel.USERSPACE_ACTIVE)
         self.assertEqual(rec.calls, [
-            f"bonjour {UDID} {link.BONJOUR_TIMEOUT_S}", "close 192.168.1.9",   # extra answers closed first
+            f"bonjour {UDID} {link.BONJOUR_TIMEOUT_S}",          # the first address that answers, no others
             "tunnel fe80::1%en0", "peer fd00::2", "rsd fd00::2:58783", "rsd connect",
             "rsd close", "dial closed", "tunnel closed", "close fe80::1%en0"])
+
+    async def test_wifi_closes_the_extra_addresses_an_older_pymobiledevice3_opens(self):
+        rec = Recorder()
+        async with link.wifi_rsd(wifi_pmd3(rec, hosts=("fe80::1%en0", "192.168.1.9"), old=True), UDID) as (_, where):
+            self.assertEqual(where["address"], "fe80::1%en0")
+        self.assertEqual(rec.calls[1:3], ["close 192.168.1.9", "tunnel fe80::1%en0"])
 
     async def test_wifi_leaves_an_already_published_tunnel(self):
         rec = Recorder()

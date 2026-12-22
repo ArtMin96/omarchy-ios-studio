@@ -27,9 +27,9 @@ CLIP_BYTES = 5000          # of the clipboard's text in one result
 EVENTS_SHOWN = 100
 PRIVATE = ("It holds personal data (logs, network names, locations, app usage): tell the user, and don't send it "
            "anywhere without their OK.")
-UPDATE_NEXT = "Rotating and the clipboard need iOS 27 or later (ios_device_info shows the version)."
 HINTS = {
-    "unsupported": UPDATE_NEXT + " On iOS 27, call ios_device_reconnect and retry once.",
+    "ddi-outdated": "Ask the user, then call ios_device_prepare(update_image=true) and retry.",
+    "service-missing": "Rotating and the clipboard need iOS 27 or later (ios_device_info shows the version).",
     "clipboard-timeout": "Retry once. If it stalls again, ask the user to copy the text from another app.",
     "iphone-busy": "Stop what it names (or ask the user to), then retry.",
     "disk-full": "Ask the user to free some space on this computer.",

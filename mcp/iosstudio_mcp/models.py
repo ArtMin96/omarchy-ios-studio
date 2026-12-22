@@ -568,10 +568,12 @@ class DeviceDetails(Out):
     connection: str | None = None
     battery_percent: int | None = None
     charging: bool | None = None
+    battery_temperature_c: float | None = None
     storage_free_gb: float | None = None
     storage_total_gb: float | None = None
     developer_mode: bool | None = None
     ddi_mounted: bool | None = Field(None, description="Developer disk image; needed to launch apps and logs")
+    ddi_outdated: bool | None = Field(None, description="ios_device_prepare(update_image=true) has a newer image")
     locked: bool | None = None
     wifi_paired: bool | None = None
     usb_paired: bool | None = None
@@ -582,6 +584,8 @@ class DevicePrepare(Out):
     ready: bool = Field(description="True when Developer Mode is on and the developer disk image is mounted")
     developer_mode: bool | None = None
     ddi_mounted: bool | None = None
+    ddi_build: str | None = Field(None, description="Build of the mounted image, e.g. 27C47")
+    ddi_outdated: bool | None = Field(None, description="A newer image exists; update_image=true installs it")
     mount_job_id: str | None = Field(None, description="The disk image is still mounting (ios_job_status shows it)")
     actions: list[str] = Field(default_factory=list, description="What this call did")
     human_steps: list[str] = Field(default_factory=list, description="Steps only the user can do on the iPhone")

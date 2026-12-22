@@ -11,7 +11,6 @@ import asyncio
 import contextlib
 from pathlib import Path
 
-from pymobiledevice3.exceptions import DeviceFeatureNotSupportedError, InvalidServiceError
 from pymobiledevice3.remote.core_device.diagnostics_service import DiagnosticsServiceService
 from pymobiledevice3.services.afc import AfcException
 
@@ -22,6 +21,7 @@ from iosstudio.device.features.sysdiagnose import core
 from iosstudio.device.real.core import dlog, emit, err, reclassify, safe_name
 
 FOLDER = appdirs.CACHE_DIR / "sysdiagnose"
+SERVICE = "com.apple.coredevice.diagnosticsservice"
 ON_PHONE = "/DiagnosticLogs/sysdiagnose/"
 COLLECT_S = 20 * 60
 COPY_S = 60 * 60
@@ -54,13 +54,10 @@ async def archive_size(afc, remote: str) -> int:
 
 
 async def collect(d, s, folder: Path, job: core.Job) -> dict:
-    await s.ensure_ddi()
+    await s.require_ddi_service(SERVICE, "collecting a sysdiagnose")
     try:
         async with s.open_service(DiagnosticsServiceService) as svc:
             made = await asyncio.wait_for(svc.capture_sysdiagnose(False), COLLECT_S)
-    except (InvalidServiceError, DeviceFeatureNotSupportedError) as exc:
-        raise err("unsupported", "This iPhone can't collect a sysdiagnose for iOS Studio. Reconnect it and try "
-                  "again.", None, repr(exc)) from exc
     except (asyncio.TimeoutError, TimeoutError):
         raise err("sysdiagnose-timeout", "Your iPhone didn't finish the sysdiagnose in time. Keep it awake and "
                   "unlocked, and try again.") from None

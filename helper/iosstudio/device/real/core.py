@@ -208,6 +208,30 @@ def battery_view(b: dict | None) -> dict | None:
     }
 
 
+def ddi_build(images: list[dict]) -> str:
+    """Build id of the developer image among CopyDevices' mounted images ("" when the phone doesn't say)."""
+    for image in images:
+        if image.get("MountPath") == "/System/Developer":
+            return str((image.get("PersonalizedImageVersionInfo") or {}).get("ProductBuildVersion") or "")
+    return ""
+
+
+def ddi_older(build: str, latest: str, known: list[str] | None = None) -> bool | None:
+    """Is developer image `build` older than `latest`? None when that can't be told. `known`: pymobiledevice3's
+    DDI_BUILDS, oldest first; other builds compare by release train (27A… < 27B… < 28A…), because a seed
+    (27A5228h) and a release (27A300) of one train don't order by number."""
+    if not build or not latest:
+        return None
+    if build == latest:
+        return False
+    if known and build in known and latest in known:
+        return known.index(build) < known.index(latest)
+    a, b = (re.match(r"(\d+)([A-Z])", x) for x in (build, latest))
+    if not a or not b or a.groups() == b.groups():
+        return None
+    return (int(a[1]), a[2]) < (int(b[1]), b[2])
+
+
 class MtimeFile:
     """A small file read again only when its mtime or size changed (settings, last-device)."""
 

@@ -12,6 +12,7 @@ from support import devtest
 
 devtest.isolate()
 
+from iosstudio.device.features.ddi import core as ddi  # noqa: E402
 from support.device_pair import DevicePair, shape, until  # noqa: E402
 
 GPX = ('<gpx><trk><name>Walk</name><trkseg>'
@@ -64,6 +65,7 @@ class Location(DevicePair, unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.sent[-1], (1.0, 3.0))
         self.assertTrue(self.d.resources.held(ROUTE))              # it stays at the last point
         self.assertEqual((await self.d.registry.welcome(self.d))[-1][0], "locationRoute")
+        self.assertEqual(await ddi.in_use(self.d, self.s.data.get("location")), ["the simulated location"])
         st = await self.d.dispatch("location.stop", {})
         self.assertEqual((st["state"], st["reason"], st["active"]), ("stopped", "stopped", False))
         self.assertEqual(self.sent[-1], None)

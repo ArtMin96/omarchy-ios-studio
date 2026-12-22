@@ -17,6 +17,7 @@ from support import devtest
 
 devtest.isolate()
 
+from iosstudio.device.features.ddi import core as ddi  # noqa: E402
 from support.device_pair import UDID, DevicePair, shape, until  # noqa: E402
 
 NAME = "sysdiagnose_2026.12.22_10-00-00+0100_iPhone-OS_iPhone_24B115.tar.gz"
@@ -156,6 +157,16 @@ class Sysdiagnose(DevicePair, unittest.IsolatedAsyncioTestCase):
         await self.d.resources.release_all("tunnel", ("tunnel",))
         self.assertEqual(self.status()["reason"], "tunnel-lost")
 
+    async def test_the_developer_image(self):
+        await self.d.dispatch("sysdiagnose.start", {})
+        self.assertEqual(await ddi.in_use(self.d, None), ["the sysdiagnose"])      # ddi.update waits for it
+        await self.d.dispatch("sysdiagnose.cancel", {})
+        self.assertEqual(await ddi.in_use(self.d, None), [])
+        self.old_image(helps=True)
+        await self.d.dispatch("sysdiagnose.start", {})
+        await until(lambda: not self.status()["running"])
+        self.assertEqual((self.status()["phase"], self.status()["error"]["code"]), ("failed", "ddi-outdated"))
+
     async def test_failures(self):
         async def outcome(error=None):
             self.broken = error
@@ -166,8 +177,6 @@ class Sysdiagnose(DevicePair, unittest.IsolatedAsyncioTestCase):
             self.assertEqual([p for p in self.folder.iterdir()], [])
             return self.status()["phase"], self.status()["error"]["code"]
         self.assertEqual(await outcome(ValueError("no")), ("failed", "failed"))
-        missing = self.real.InvalidServiceError.__new__(self.real.InvalidServiceError)   # its arguments vary
-        self.assertEqual(await outcome(missing), ("failed", "unsupported"))
         self.assertEqual(await outcome(ConnectionResetError()), ("failed", "unreachable"))
         self.afc.short = True
         self.assertEqual(await outcome(), ("failed", "failed"))

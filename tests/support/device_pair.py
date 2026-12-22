@@ -67,7 +67,9 @@ class DevicePair:
 
     def connect(self):
         s = self.session_class(self.d, UDID)
-        s.rsd = types.SimpleNamespace(udid=UDID, all_values={})
+        services = {f"com.apple.coredevice.{n}": {"Port": "1"}
+                    for n in ("pasteboardservice", "devicecontrol", "diagnosticsservice")}
+        s.rsd = types.SimpleNamespace(udid=UDID, all_values={}, peer_info={"Services": services})
         s.where = {"transport": "wifi"}
         s.info["ios"] = "27.2"
         s.connected.set()
@@ -78,6 +80,15 @@ class DevicePair:
         s.ensure_ddi = ensure_ddi
         self.d.session = s
         return s
+
+    def old_image(self, *, helps: bool) -> None:
+        """The mounted developer image has no services; `helps`: a newer one has them."""
+        async def nothing(*_a):
+            return {"build": "27A5228h", "latest": "27C47", "outdated": helps}
+        s = self.d.session
+        s.rsd.peer_info["Services"].clear()
+        s.ddi_state = s._refresh_services = nothing
+        self.d.pmd3.ddi_services = None
 
     def patch_real(self, cmd: str, **names) -> None:
         """Replace names in the real module that registered `cmd`."""

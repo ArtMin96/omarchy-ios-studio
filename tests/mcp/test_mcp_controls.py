@@ -67,7 +67,7 @@ class Clipboard(ToolCase):
         d = await self.data(C, "ios_clipboard_set", text=SECRET)
         self.assertNotIn(SECRET, str(d))
         self.assertEqual(self.daemon.sent("clipboard.set"), [{"text": SECRET}])
-        self.daemon.replies["clipboard.set"] = (0, err("unsupported", "The iPhone's clipboard needs iOS 27 or later."))
+        self.daemon.replies["clipboard.set"] = (0, err("service-missing", "Your iPhone doesn't support using its clipboard from here on iOS 26.4."))
         self.assertIn("ios_device_info", await self.error(C, "ios_clipboard_set", text="x"))
 
 

@@ -59,7 +59,10 @@ from ..models import (
 )
 from ..state import AppState, get_state
 
-MOUNT_TIMEOUT = 300   # ddi.mount downloads the image from Apple: a job (kind 'ddi-mount') that later calls join
+MOUNT_TIMEOUT = 300   # ddi.mount / ddi.update download the image: a job (kind = the command) that later calls join
+
+DDI_HINTS = {"busy": "End what the message names (ios_debug_session_end, ios_metrics_stop, ios_location_clear, "
+                     "ios_network_condition_clear; mirroring in the iOS Studio window), then retry."}
 
 log = logging.getLogger("iosstudio.device")
 
@@ -197,9 +200,11 @@ def register(mcp: MCPServer) -> None:
                              transport=d.get("transport"),
                              connection=conn.get("state") if conn.get("udid") == d.get("udid") else None,
                              battery_percent=bat.get("level"), charging=bat.get("charging"),
+                             battery_temperature_c=bat.get("temperature"),
                              storage_free_gb=_gb(sto.get("free")), storage_total_gb=_gb(sto.get("total")),
                              developer_mode=d.get("developerMode"), ddi_mounted=d.get("ddiMounted"),
-                             locked=d.get("locked"), wifi_paired=d.get("wifiPaired"), usb_paired=d.get("usbPaired"),
+                             ddi_outdated=d.get("ddiOutdated"), locked=d.get("locked"),
+                             wifi_paired=d.get("wifiPaired"), usb_paired=d.get("usbPaired"),
                              next_steps=nxt)
 
     @tool(mcp, "Select iPhone", kind="write", idempotent=True)
@@ -235,6 +240,8 @@ def register(mcp: MCPServer) -> None:
                                                  "report)")] = True,
         reveal_developer_mode: Annotated[bool, Field(description="Show the Developer Mode switch in Settings "
                                                                  "(USB only)")] = True,
+        update_image: Annotated[bool, Field(description="Replace an older mounted image with the newest (after "
+                                                        "ddi-outdated); refused while something uses it")] = False,
     ) -> DevicePrepare:
         """Check and fix what launches, logs and location need: Developer Mode on and the developer disk image
         (DDI) mounted. Mounts the DDI (a slow mount keeps going: call again); Developer Mode is turned on by
@@ -253,15 +260,20 @@ def register(mcp: MCPServer) -> None:
             human += ["On the iPhone: Settings > Privacy & Security > Developer Mode, turn it on.",
                       "The iPhone restarts; after it boots, unlock it and tap Turn On, then enter the passcode.",
                       "Then call ios_device_prepare again."]
-        ddi = None
+        ddi, image = None, {}
         if dm is not False:
-            ddi = (await dcall(state, "ddi.status", udid=udid, timeout=30) or {}).get("mounted")
-            if ddi is False and mount:
+            image = await dcall(state, "ddi.status", udid=udid, timeout=30) or {}
+            ddi = image.get("mounted")
+            update = bool(ddi) and update_image and image.get("outdated") is not False
+            if update or (ddi is False and mount):
+                cmd = "ddi.update" if update else "ddi.mount"
+
                 async def do_mount(job: Job) -> dict:
                     job.report(None, "downloading and mounting the developer disk image")
-                    return await dcall(state, "ddi.mount", udid=udid, timeout=MOUNT_TIMEOUT) or {}
-                job = shared_job(state, "ddi-mount", udid or "", do_mount, title="Mount the developer disk image",
-                                 reuse_seconds=60)
+                    return await dcall(state, cmd, udid=udid, timeout=MOUNT_TIMEOUT, hints=DDI_HINTS) or {}
+                job = shared_job(state, cmd.replace(".", "-"), udid or "", do_mount,
+                                 title="Update the developer disk image" if update else "Mount the developer disk image",
+                                 reuse_seconds=0 if update else 60)
                 await settle(state, ctx, job)
                 if not job.finished:
                     ddi, job_id = None, job.id
@@ -269,14 +281,20 @@ def register(mcp: MCPServer) -> None:
                     nxt.append("The mount keeps going: call ios_device_prepare again in a minute; it reports "
                                "ddi_mounted=true once it's done.")
                 else:
-                    ddi = bool(job_result(job).get("mounted"))
-                    actions.append("Mounted the developer disk image." if ddi else "Tried to mount the disk image.")
+                    image = job_result(job)
+                    ddi = bool(image.get("mounted"))
+                    actions.append("Replaced the developer disk image with the newest." if image.get("replaced") else
+                                   "Mounted the developer disk image." if ddi else "Tried to mount the disk image.")
             elif ddi is False:
                 nxt.append("Call again with mount=true to mount the developer disk image (needs internet).")
+            elif image.get("outdated"):
+                nxt.append("The developer disk image is an older one; it works, but newer features need "
+                           "update_image=true (end mirroring, debugging and metrics first).")
         ready = dm is True and ddi is True
         if ready:
             nxt.append("Ready: ios_app_launch, ios_app_run_and_capture and ios_logs_start will work.")
-        return DevicePrepare(ready=ready, developer_mode=dm, ddi_mounted=ddi, mount_job_id=job_id, actions=actions,
+        return DevicePrepare(ready=ready, developer_mode=dm, ddi_mounted=ddi, ddi_build=image.get("build") or None,
+                             ddi_outdated=image.get("outdated"), mount_job_id=job_id, actions=actions,
                              human_steps=human, next_steps=nxt)
 
     # -------------------------------------------------------------- apps

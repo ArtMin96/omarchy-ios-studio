@@ -1,7 +1,7 @@
 """Transport to the iPhone for iosstudio-deviced: USB (usbmux) and Wi-Fi, both without root.
 
-Adapted from omarchy-apple-dev and earlier helper scripts (verified with pymobiledevice3 11.49.0 on
-iOS 27.2). Wi-Fi: the phone advertises _remotepairing._tcp over Bonjour; the answer is matched to
+Adapted from omarchy-apple-dev and earlier helper scripts (both paths checked on a phone with iOS 27.2;
+the tested pymobiledevice3 is TESTED_PYMOBILEDEVICE3 below). Wi-Fi: the phone advertises _remotepairing._tcp over Bonjour; the answer is matched to
 our RemotePairing record (~/.local/share/pymobiledevice3/remote_<udid>.plist) and pair-verified,
 then a userspace TCP/IP stack (PyTCP) carries the tunnel, so there's no TUN device and no root.
 USB: the CoreDeviceProxy lockdown service over usbmuxd on the same userspace stack.
@@ -15,17 +15,20 @@ import asyncio
 import contextlib
 import hashlib
 import importlib.metadata
+import inspect
 import logging
 import os
 import plistlib
 from datetime import UTC, datetime
 from pathlib import Path
 
-TESTED_PYMOBILEDEVICE3 = "11.49.0"
+TESTED_PYMOBILEDEVICE3 = "11.82.0"
 BONJOUR_TIMEOUT_S = 10
 RSD_TIMEOUT_S = 30
 LOCKDOWN_DIR = Path("/var/lib/lockdown")
 REMOTE_DIR = Path.home() / ".local/share/pymobiledevice3"
+# pycrashreport (a pymobiledevice3 dependency) sends a report's addresses to the symbol server named here.
+SYMBOL_SERVER_ENV = "PYCRASHREPORT_SERVER"
 
 
 class UnreachableError(Exception):
@@ -42,6 +45,7 @@ class ApiError(Exception):
 
 def load_pmd3() -> argparse.Namespace:
     """Every pymobiledevice3 name the daemon uses (raises ApiError with details)."""
+    os.environ.pop(SYMBOL_SERVER_ENV, None)   # iOS Studio names frames on this computer: nothing leaves it
     try:
         version = importlib.metadata.version("pymobiledevice3")
     except importlib.metadata.PackageNotFoundError as exc:
@@ -67,12 +71,17 @@ def load_pmd3() -> argparse.Namespace:
         from pymobiledevice3.services.dvt.instruments.screenshot import Screenshot
         from pymobiledevice3.services.installation_proxy import InstallationProxyService
         from pymobiledevice3.services.misagent import MisagentService
+        from pymobiledevice3.services.mobile_image_mounter import LATEST_DDI_BUILD_ID as ddi_latest
         from pymobiledevice3.services.mobile_image_mounter import (
             MobileImageMounterService,
             auto_mount,
             image_type_for_device,
         )
         from pymobiledevice3.services.os_trace import OsTraceService
+        try:
+            from pymobiledevice3.remote import ddi_services
+        except ImportError:       # before 11.53
+            ddi_services = None
         try:
             from pymobiledevice3.common import get_home_folder
             remote_dir = Path(get_home_folder())
@@ -126,6 +135,8 @@ def load_pmd3() -> argparse.Namespace:
         MobileImageMounterService=MobileImageMounterService,
         auto_mount=auto_mount,
         image_type_for_device=image_type_for_device,
+        ddi_latest=ddi_latest,        # the build auto_mount installs
+        ddi_services=ddi_services,    # which build has which service (None: this version doesn't say)
         OsTraceService=OsTraceService,
         remote_dir=remote_dir,
     )
@@ -275,8 +286,10 @@ async def wifi_rsd(pmd3, udid: str):
     tunnel_logger.addHandler(skipped)
     tunnel_logger.setLevel(logging.DEBUG)
     try:
-        services = await pmd3.tunnel_service.get_remote_pairing_tunnel_services(
-            bonjour_timeout=BONJOUR_TIMEOUT_S, udid=udid)
+        find = pmd3.tunnel_service.get_remote_pairing_tunnel_services
+        # pymobiledevice3 before 11.57 connects to every address; the extra ones are closed below.
+        first = {"first_address_only": True} if "first_address_only" in inspect.signature(find).parameters else {}
+        services = await find(bonjour_timeout=BONJOUR_TIMEOUT_S, udid=udid, **first)
     finally:
         tunnel_logger.removeHandler(skipped)
         tunnel_logger.setLevel(level)
@@ -320,6 +333,23 @@ async def usb_rsd(pmd3, udid: str):
     tunnel = pmd3.UserspaceRsdTunnel(serial=udid, autopair=False, remotepairing_fallback=False)
     async with tunnel as rsd:
         yield rsd, {"transport": "usb", "address": "usb", "interface": ""}
+
+
+def offers(rsd, service: str) -> bool:
+    """Is the service in the list the phone sent when `rsd` connected (or was refreshed)?"""
+    return service in ((getattr(rsd, "peer_info", None) or {}).get("Services") or {})
+
+
+async def refresh_services(pmd3, rsd) -> None:
+    """Read the phone's service list again, over the same tunnel. A connection only has the list from when it
+    opened, so the services of a developer image mounted since (or their new ports) are missing from it."""
+    fresh = pmd3.RemoteServiceDiscoveryService(rsd.service.address, open_connection=rsd.open_connection)
+    await asyncio.wait_for(fresh.connect(), RSD_TIMEOUT_S)
+    try:
+        rsd.peer_info = fresh.peer_info
+    finally:
+        with contextlib.suppress(Exception):
+            await fresh.close()
 
 
 def rsd_for(pmd3, transport: str, udid: str):

@@ -177,6 +177,9 @@ def fake_pmd3(tmp: Path):
         async def is_image_mounted(self, kind):
             return kind == "Developer"
 
+        async def copy_devices(self):
+            return [{"MountPath": "/Developer", "DiskImageType": "Developer"}]
+
     class MisagentService(Svc):
         async def copy_all(self):
             return []
@@ -196,7 +199,7 @@ def fake_pmd3(tmp: Path):
         version="fake", usbmux=Usbmux, remote_dir=str(tmp),
         exceptions=types.SimpleNamespace(ConnectionFailedToUsbmuxdError=OSError),
         iter_remote_pair_records_by_identifier=lambda: iter(()),
-        image_type_for_device=lambda rsd: "Developer",
+        image_type_for_device=lambda rsd: "Developer", ddi_latest="27C47", ddi_services=None,
         MobileImageMounterService=MobileImageMounterService, MisagentService=MisagentService,
         CrashReportsManager=CrashReportsManager)
 
@@ -231,7 +234,8 @@ class RealDaemon(unittest.IsolatedAsyncioTestCase):
     async def test_feature_commands_through_open_service(self):
         self.connect()
         Svc.opened = []
-        self.assertEqual(await self.d.dispatch("ddi.status", {}), {"mounted": True})
+        self.assertEqual(await self.d.dispatch("ddi.status", {}),
+                         {"mounted": True, "build": "", "latest": "27C47", "outdated": None})
         self.assertEqual(await self.d.dispatch("profiles.list", {}), [])
         crashes = await self.d.dispatch("crash.list", {"flush": True})
         self.assertEqual([c["process"] for c in crashes], ["Habits"])

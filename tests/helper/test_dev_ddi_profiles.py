@@ -23,11 +23,13 @@ devtest.isolate()
 from iosstudio.core.output import HelperError  # noqa: E402
 
 UDID = "00008150-DDI"
+CURRENT = {"mounted": True, "build": "27C47", "latest": "27C47", "outdated": False}
 
 
 class Phone:
     def __init__(self):
         self.mounted = False
+        self.build = "27C47"           # of the mounted image; "" = the phone doesn't say
         self.mount_error: BaseException | None = None
         self.calls: list = []
         self.profiles: list = []
@@ -41,11 +43,16 @@ class Phone:
                 phone.calls.append(("is_image_mounted", kind))
                 return phone.mounted
 
-        async def auto_mount(rsd):
-            phone.calls.append("auto_mount")
+            async def copy_devices(self):
+                return [{"DiskImageType": "Cryptex", "MountPath": "/private/other"},
+                        {"MountPath": "/System/Developer",
+                         "PersonalizedImageVersionInfo": {"ProductBuildVersion": phone.build}}]
+
+        async def auto_mount(rsd, replace=False):
+            phone.calls.append("replace" if replace else "auto_mount")
             if phone.mount_error:
                 raise phone.mount_error
-            phone.mounted = True
+            phone.mounted, phone.build = True, "27C47"
 
         class AmfiService:
             def __init__(self, lockdown):
@@ -71,6 +78,7 @@ class Phone:
         return types.SimpleNamespace(
             version="fake", iter_remote_pair_records_by_identifier=lambda: iter(()),
             image_type_for_device=lambda rsd: "Personalized", auto_mount=auto_mount,
+            ddi_latest="27C47", ddi_services=None,
             MobileImageMounterService=MobileImageMounterService, AmfiService=AmfiService,
             create_using_usbmux=create_using_usbmux, MisagentService=MisagentService)
 
@@ -131,18 +139,20 @@ class RealDdi(RealHarness, unittest.IsolatedAsyncioTestCase):
 
     async def test_status_asks_for_the_devices_image_type(self):
         s = self.connect()
-        self.assertEqual(await self.d.dispatch("ddi.status", {}), {"mounted": False})
+        self.assertEqual(await self.d.dispatch("ddi.status", {}),
+                         {"mounted": False, "build": "", "latest": "27C47", "outdated": None})
         self.assertEqual(self.phone.calls, [("is_image_mounted", "Personalized")])
         self.assertIs(s.info["ddiMounted"], False)
         self.phone.mounted = True
-        self.assertEqual(await self.d.dispatch("ddi.status", {}), {"mounted": True})
+        self.assertEqual(await self.d.dispatch("ddi.status", {}), CURRENT)
         self.assertIs(s.info["ddiMounted"], True)
 
     async def test_mount(self):
         s = self.connect()
-        self.assertEqual(await self.d.dispatch("ddi.mount", {}), {"mounted": True})
+        self.assertEqual(await self.d.dispatch("ddi.mount", {}), CURRENT)
         self.assertIn("auto_mount", self.phone.calls)
-        self.assertIn(("deviceInfo", {"udid": UDID, "ddiMounted": True}), self.events)
+        self.assertIn(("deviceInfo", {"udid": UDID, "ddiMounted": True, "ddiBuild": "27C47", "ddiOutdated": False}),
+                      self.events)
         self.assertTrue(s.info["ddiMounted"])
         # already mounted: no second mount
         self.phone.calls.clear()
@@ -226,8 +236,8 @@ class DemoSide(DemoHarness, unittest.IsolatedAsyncioTestCase):
         await self.setup_demo()
 
     async def test_demo_answers(self):
-        self.assertEqual(await self.b.dispatch("ddi.status", {}), {"mounted": True})
-        self.assertEqual(await self.b.dispatch("ddi.mount", {}), {"mounted": True})
+        self.assertEqual(await self.b.dispatch("ddi.status", {}), CURRENT)
+        self.assertEqual(await self.b.dispatch("ddi.mount", {}), CURRENT)
         self.assertEqual(await self.b.dispatch("devmode.status", {}), {"enabled": True})
         self.assertEqual(await self.b.dispatch("devmode.reveal", {}), {})
         profiles = await self.b.dispatch("profiles.list", {})
@@ -244,7 +254,7 @@ class Parity(RealHarness, DemoHarness, unittest.IsolatedAsyncioTestCase):
         self.phone.profiles = [blob(profile_plist("a", 3))]
 
     async def test_ddi_devmode_same_replies(self):
-        for cmd in ("ddi.status", "ddi.mount", "devmode.status", "devmode.reveal"):
+        for cmd in ("ddi.status", "ddi.mount", "ddi.update", "devmode.status", "devmode.reveal"):
             self.assertEqual(await self.d.dispatch(cmd, {}), await self.b.dispatch(cmd, {}), cmd)
 
     async def test_profile_keys(self):

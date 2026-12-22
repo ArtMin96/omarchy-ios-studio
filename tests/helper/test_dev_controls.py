@@ -83,7 +83,6 @@ class Controls(DevicePair, unittest.IsolatedAsyncioTestCase):
                         SpringBoardServicesService=SpringBoard, NotificationProxyService=Proxy,
                         POLICY_PROMISE_SECONDARY="quick", POLICY_ALL_RESOLVED="full", CALL_S=0.05, SLOW_CLIP_S=0.05,
                         GOING_DOWN_S=0)
-        self.real = self.d.registry.lookup("clipboard.get").__globals__
         self.s = self.connect()
 
     # -- clipboard
@@ -142,16 +141,11 @@ class Controls(DevicePair, unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(SECRET, out.getvalue() + repr(self.events))
 
     async def test_missing_service(self):
-        async def make(rsd):
-            cls = self.real["InvalidServiceError"]
-            raise cls.__new__(cls)          # its arguments differ between the real class and the stub
-        self.patch_real("clipboard.get", PasteboardService=make, OrientationService=make)
-        e = await self.fails("unsupported", self.d, "clipboard.get")
-        self.assertIn("Reconnect", e.message)
-        self.s.info["ios"] = "26.4"
-        for cmd in ("clipboard.get", "orientation.rotate"):
-            e = await self.fails("unsupported", self.d, cmd)
-            self.assertIn("iOS 27", e.message)
+        for helps, code in ((True, "ddi-outdated"), (False, "service-missing")):
+            self.old_image(helps=helps)
+            for cmd in ("clipboard.get", "clipboard.set", "orientation.rotate"):
+                await self.fails(code, self.d, cmd, {"text": "x"} if cmd == "clipboard.set" else {})
+        self.assertEqual((self.phone.copied, self.phone.turned), ([], []))
 
     # -- rotate
     async def test_rotate(self):

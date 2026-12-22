@@ -32,6 +32,9 @@ The iPhone acts as if you turned it: apps that support landscape turn, portrait-
 orientation lock on nothing turns (iOS Studio says so). It stays turned until you rotate it back or move the phone.
 Rotate picture, in the Capture card, only turns the picture on this computer.
 
+Rotating, the clipboard and the sysdiagnose use services of the developer image. If the mounted one is too old, the
+error offers Update developer image, which is refused while a route plays or a sysdiagnose runs.
+
 ## Restart
 
 The daemon refuses while an app installs, files are copied, or a debug session, recording, packet capture or

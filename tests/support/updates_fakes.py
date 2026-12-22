@@ -92,7 +92,7 @@ class Upstream:
     rcodesign: str = "0.30.0"
     pymd3: str = "99.1.0"
     pymd3_wheel_sha: bool = True
-    pymd3_versions: tuple = ("11.49.0",)  # older versions the simple index also has (Tested)
+    pymd3_versions: tuple = ("11.82.0",)  # older versions the simple index also has (Tested)
     swift: str = "6.5.0-1"
     xtool_upstream: str = "1.25.0"
 

@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import asyncio
 
-from pymobiledevice3.exceptions import DeviceFeatureNotSupportedError, InvalidServiceError
 from pymobiledevice3.remote.core_device.orientation_service import OrientationService
 from pymobiledevice3.remote.core_device.pasteboard_service import (
     POLICY_ALL_RESOLVED,
@@ -18,34 +17,23 @@ from pymobiledevice3.remote.core_device.pasteboard_service import (
 from pymobiledevice3.services.notification_proxy import NotificationProxyService
 from pymobiledevice3.services.springboard import SpringBoardServicesService
 
-from iosstudio.core.output import fix
 from iosstudio.device.features.controls import core as C
 from iosstudio.device.real.core import classify, dlog, err, is_connection_error, reclassify
 
+CLIPBOARD = "com.apple.coredevice.pasteboardservice"
+ROTATE = "com.apple.coredevice.devicecontrol"
 CALL_S = 15           # one quick request
 SLOW_CLIP_S = 80      # a full clipboard read: some apps' copies take the iPhone about 64 s
 GOING_DOWN_S = 12     # the iPhone stays reachable for a few seconds after it accepts a restart
 
 
-def unsupported(s, what: str, exc: BaseException):
-    """The iPhone doesn't list the service: iOS is too old, or the developer tools were only loaded after this
-    connection was made (the list comes with the connection)."""
-    major = str(s.info.get("ios") or "").split(".")[0]
-    if major.isdigit() and int(major) >= 27:
-        return err("unsupported", f"{what} isn't available on this connection. Reconnect your iPhone and try again.",
-                   fix("Reconnect iPhone", "device", action="reconnect"), type(exc).__name__)
-    return err("unsupported", f"{what} needs iOS 27 or later.", None, type(exc).__name__)
-
-
 async def on_pasteboard(s, call, limit: float):
     """`await call(service)`. A stalled clipboard is this feature's own error, not a dropped connection, and no
     error carries anything the service sent back."""
-    await s.ensure_ddi()
+    await s.require_ddi_service(CLIPBOARD, "using its clipboard from here")
     try:
         async with s.open_service(PasteboardService) as board:
             return await asyncio.wait_for(call(board), limit)
-    except (InvalidServiceError, DeviceFeatureNotSupportedError) as exc:
-        raise unsupported(s, "The iPhone's clipboard", exc) from None
     except (asyncio.TimeoutError, TimeoutError):
         raise err("clipboard-timeout", "Your iPhone's clipboard didn't answer in time. Some apps' copies take it a "
                   "minute; try again, or copy the text from another app.") from None
@@ -102,12 +90,9 @@ def register(reg):
     async def c_rotate(d, a):
         way = C.direction(a)
         s = d.need_session(a)
-        await s.ensure_ddi()
-        try:
-            async with s.open_service(OrientationService) as svc:
-                r = await asyncio.wait_for(svc.rotate(way), CALL_S)
-        except (InvalidServiceError, DeviceFeatureNotSupportedError) as exc:
-            raise unsupported(s, "Rotating the iPhone", exc) from None
+        await s.require_ddi_service(ROTATE, "being rotated from here")
+        async with s.open_service(OrientationService) as svc:
+            r = await asyncio.wait_for(svc.rotate(way), CALL_S)
         locked = r.get("currentDeviceOrientationLocked")
         return {"orientation": str(r.get("currentDeviceOrientation") or "unknown"),
                 "locked": None if locked is None else bool(locked)}
