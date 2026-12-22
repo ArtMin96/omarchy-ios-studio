@@ -101,6 +101,9 @@ Item {
   property var location: null              // {lat, lon} while simulated
   property bool locating: false
 
+  // Appearance tab: how many of the iPhone's display settings iOS Studio changed (Restore puts them back)
+  property int appearanceChanged: 0
+
   // network tab (DeviceNetworkView): a simulated condition is app-wide state (page header, sidebar)
   property var condition: null             // the active condition {profile, name, groupName, expiresAt, …} or null
   readonly property bool conditionActive: !!condition && condition.active === true
@@ -302,6 +305,7 @@ Item {
       if (data && (!root.current || data.udid === root.current.udid)) {
         root.info = Object.assign({}, root.info, data)
         if (data.location !== undefined) root.location = data.location
+        if (data.appearanceChanged !== undefined) root.appearanceChanged = data.appearanceChanged
         if (data.condition !== undefined) root.condition = data.condition ? Object.assign({ active: true }, data.condition) : null
         _updateCurrent()
       }
@@ -345,6 +349,9 @@ Item {
       break
     case "condition":
       _onCondition(data || {})
+      break
+    case "appearance":
+      if (data && _isCurrent(data.udid)) root.appearanceChanged = data.changed || 0
       break
     case "pcap":
       root.capture = data || { running: false }

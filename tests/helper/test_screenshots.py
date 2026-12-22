@@ -345,6 +345,21 @@ class Storage(unittest.TestCase):
         self.assertEqual(S.plan_configs(str(self.proj), None)[0]["key"], "default")
         self.assertEqual(S.plan_names(None)[0]["name"], "launch")
 
+    def test_matrix_configs_with_an_appearance(self):
+        cfgs = S.plan_configs(str(self.proj), [
+            {"language": "de", "appearance": {"style": "dark", "textSize": "accessibilityLarge", "increaseContrast": True}},
+            {"appearance": {"style": "dark"}}, {"name": "Plain", "appearance": {}}, {}])
+        self.assertEqual([c["key"] for c in cfgs], ["de-dark-accessibilityLarge-contrast", "dark", "Plain", "config-4"])
+        self.assertEqual(cfgs[0]["appearance"], {"style": "dark", "textSize": "accessibilityLarge",
+                                                 "increaseContrast": True})
+        self.assertEqual([c["appearance"] for c in cfgs[2:]], [{}, {}])
+        for bad in ({"style": "blue"}, {"reduceMotion": True}, "dark"):
+            with self.assertRaises(output.HelperError):
+                S.plan_configs(str(self.proj), [{"appearance": bad}])
+        plan = S.plan_matrix(str(self.proj), self.d, None, None)
+        fin = S.matrix_finish(self.d, plan["set_id"], "done", None, None, "back to what they were")
+        self.assertEqual(fin["appearance_restored"], "back to what they were")
+
     def test_matrix_sets_are_pruned(self):
         with mock.patch.object(S, "KEEP_SETS", 4):
             for i in range(7):

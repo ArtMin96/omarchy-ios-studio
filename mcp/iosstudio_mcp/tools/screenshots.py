@@ -5,7 +5,8 @@ as a screen's baseline or compares it with the saved one: diff %, verdict, the c
 status bar is masked. Image bytes only with include_image=true (the diff image, small).
 
 ios_screenshot_matrix launches the app once per launch config (run presets or inline language/region/args/env) and
-captures each named screen, saving one image per config x name into a set folder with a manifest. It's a job of
+captures each named screen, saving one image per config x name into a set folder with a manifest. Inline configs can
+also set the iPhone's light/dark appearance, text size and contrast; the daemon puts those back afterwards. It's a job of
 this server (core/jobs.py, kind 'matrix'): the first call starts it and waits up to wait_seconds; call again with
 job_id to wait more or page the shots; ios_job_cancel stops it. Partial results stay on disk; at the end the app is put back the way it was
 (relaunched plainly if it was running before, else stopped).
@@ -30,6 +31,7 @@ from mcp.types import CallToolResult, ImageContent
 from pydantic import BaseModel, Field
 
 from .. import helper
+from ..backends import appearance as A
 from ..backends.device import apps, dcall, launch, match_app
 from ..backends.projects import resolve_project
 from ..core import budget as B
@@ -118,10 +120,15 @@ class ConfigIn(BaseModel):
     args: list[str] = Field(default_factory=list)
     env: dict[str, str] = Field(default_factory=dict)
     ui_test_mode: bool = False
+    style: A.Style | None = Field(None, description="iPhone appearance for this launch")
+    text_size: A.TextSize | None = Field(None, description="iPhone text size for this launch")
+    increase_contrast: bool | None = None
 
     def to_helper(self) -> dict:
+        look = {"style": self.style, "textSize": self.text_size, "increaseContrast": self.increase_contrast}
         return {"name": self.name, "language": self.language, "region": self.region, "args": list(self.args),
-                "env": dict(self.env), "uiTestMode": self.ui_test_mode}
+                "env": dict(self.env), "uiTestMode": self.ui_test_mode,
+                "appearance": {k: v for k, v in look.items() if v is not None}}
 
 
 class NameIn(BaseModel):
@@ -158,6 +165,8 @@ class MatrixStatus(B.Budgeted, Out):
     next_offset: int | None = None
     app_restored: str | None = Field(None, description="What was done with the app at the end: relaunched, "
                                                         "stopped, or why not")
+    appearance_restored: str | None = Field(None, description="The iPhone's display settings at the end, when configs "
+                                                               "changed them")
     error: str | None = None
     next_steps: list[str] = Field(default_factory=list)
 
@@ -242,6 +251,7 @@ class Matrix:
     current: str | None = None
     shots: list[dict] = field(default_factory=list)
     restored: str | None = None
+    appearance: str | None = None      # how the display settings ended; None = never changed
     manifest_done: bool = False
 
     @property
@@ -290,9 +300,19 @@ async def _restore(state: AppState, m: Matrix, was_running: bool | None, app_id:
         m.restored = f"couldn't be restored: {B.clip_error(str(exc))}"
 
 
+async def _restore_appearance(state: AppState, m: Matrix) -> None:
+    try:
+        back = await A.release(state, m.udid)
+        m.appearance = "back to what they were" if back else \
+            "not back yet: the iPhone couldn't be reached; iOS Studio puts them back as soon as it can"
+    except Exception as exc:  # noqa: BLE001
+        m.appearance = f"couldn't be put back: {B.clip_error(str(exc))} ({A.RESTORE_HINT})"
+
+
 async def _run(state: AppState, job: Job) -> dict:
     m = _m(job)
     names = m.plan["names"]
+    varies = any(c.get("appearance") for c in m.plan["configs"])
     app_id, was_running = None, None
     end_state, error = "failed", None
     try:
@@ -305,6 +325,14 @@ async def _run(state: AppState, job: Job) -> dict:
         for cfg in m.plan["configs"]:
             key = cfg["key"]
             _at(job, f"{key} (launching)")
+            try:
+                if varies:      # {} = this config runs with the iPhone's own settings
+                    m.appearance = "changed"
+                    await A.hold(state, cfg.get("appearance") or {}, m.udid)
+            except ToolError as exc:
+                for n in names:
+                    await _record(job, key, n["name"], error=f"Display settings: {B.clip_error(str(exc))}")
+                continue
             try:
                 await launch(state, m.udid, app_id, cfg.get("args") or None, cfg.get("env") or None)
             except ToolError as exc:
@@ -340,6 +368,8 @@ async def _run(state: AppState, job: Job) -> dict:
         raise ToolError(error) from None
     finally:
         m.current = None
+        if m.appearance:
+            await asyncio.shield(_restore_appearance(state, m))
         await asyncio.shield(_restore(state, m, was_running, app_id))
         await asyncio.shield(_finish(job, end_state, error))
 
@@ -351,6 +381,8 @@ async def _finish(job: Job, end_state: str, error: str | None) -> None:
     m.manifest_done = True
     flags = {"project": m.plan.get("project"), "set": m.plan.get("set_id"), "state": end_state,
              "error": error, "restored": m.restored}
+    if m.appearance:
+        flags["appearance"] = m.appearance
     try:
         await helper.call("screenshots", "matrix-finish", flags, timeout=HELPER_TIMEOUT)
     except Exception as exc:  # noqa: BLE001  the shots are on disk either way
@@ -374,6 +406,7 @@ def matrix_status(job: Job, offset: int = 0, limit: int = SHOTS_PAGE, max_bytes:
         bundle_id=mx.bundle, configs=[c["key"] for c in mx.plan["configs"]], names=[n["name"] for n in mx.plan["names"]],
         total=mx.total, captured=len(ok), failed=len(mx.shots) - len(ok), current=mx.current,
         elapsed_seconds=job.elapsed, set_dir=_t(mx.plan.get("set_dir")), app_restored=mx.restored,
+        appearance_restored=mx.appearance if job.finished else None,
         error=B.clip_error(str(err)) if err else None, full_output_path=_t(mx.plan.get("manifest_path")))
     if not job.finished:
         m.next_steps = [f"Running ({len(mx.shots)}/{mx.total}). " + still_running(job)]
@@ -531,10 +564,10 @@ def register(mcp: MCPServer) -> None:
         udid: Udid = None,
         max_bytes: MaxBytes = None,
     ) -> MatrixStatus:
-        """Screenshots of several screens over launch configs (presets and/or inline language/region/args),
-        e.g. every screen in each language. Per config the installed app is relaunched (unsaved state is lost)
-        and each name captured in order; press=<label> navigates first. PNGs + manifest.json; ≤ 12 configs x 12
-        names. A job: state='running' + job_id, call again with job_id (offset pages shots)."""
+        """Screenshots of several screens over launch configs: presets and/or inline language, args, and the
+        iPhone's style, text_size, increase_contrast (put back after). Per config the installed app is relaunched
+        (unsaved state is lost) and each name captured in order; press=<label> navigates first. PNGs +
+        manifest.json; ≤ 12 configs x 12 names. A job: state='running' + job_id, call again with job_id."""
         state = get_state(ctx)
         if job_id:
             job = state.jobs.get(job_id, "matrix")
