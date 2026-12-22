@@ -75,7 +75,9 @@ and every installer, row and `toolchain info` `pinned` value reads the result fr
   was tested with. This is the behaviour without the updates feature.
 - **latest**: the setup state's `"channelPins"` (`{<id>: {version, sha256|commit, at}}`, written by an update
   only after its post-update check passed) laid over the tested pins. An entry that can't be verified (a binary
-  without a SHA-256, an apple-dev commit that isn't a full SHA) is ignored.
+  without a SHA-256, an apple-dev commit that isn't a full SHA) is ignored. So is a version older than the tested
+  pin: an iOS Studio release that moved past it wins, and a newer one you chose stays. An apple-dev commit has no
+  order, so an applied one stays until Updates installs another.
 - **override** (same shape, an update's target) wins on either channel.
 
 The rows say which pin they compare against: "At the tested version …", "(latest: 11.50.0)", or for an older
