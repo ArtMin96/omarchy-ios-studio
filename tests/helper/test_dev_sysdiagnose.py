@@ -29,13 +29,22 @@ class Afc:
 
     def __init__(self):
         self.data = b"z" * (3 << 20)
+        self.swallow = ""           # the call that loses a cancel and returns normally
+        self.waiting = False
         self.not_yet = 1            # stat() calls that don't find it
         self.stuck = False
         self.short = False
         self.pos = 0
         self.removed: list = []
 
+    async def lose_cancel(self, call):
+        if self.swallow == call:
+            self.swallow, self.waiting = "", True
+            with contextlib.suppress(asyncio.CancelledError):
+                await asyncio.Event().wait()
+
     async def stat(self, path):
+        await self.lose_cancel("stat")
         if self.not_yet:
             self.not_yet -= 1
             raise self.missing(1, "no such file")
@@ -47,6 +56,7 @@ class Afc:
         return 1
 
     async def fread(self, h, n):
+        await self.lose_cancel("fread")
         if self.stuck and self.pos:
             await asyncio.Event().wait()
         end = len(self.data) - (10 if self.short else 0)
@@ -67,12 +77,14 @@ class Sysdiagnose(DevicePair, unittest.IsolatedAsyncioTestCase):
         self.afc = afc = Afc()
         self.collecting = asyncio.Event()
         self.providers: list = []
+        self.captures = 0
         self.broken: BaseException | None = None
         test = self
 
         class Diagnostics(devtest.Svc):
             async def capture_sysdiagnose(self, dry):
                 assert dry is False
+                test.captures += 1
                 if test.broken:
                     raise test.broken
                 await test.collecting.wait()
@@ -148,6 +160,21 @@ class Sysdiagnose(DevicePair, unittest.IsolatedAsyncioTestCase):
         self.assertEqual((list(self.folder.iterdir()), self.afc.removed), ([], []))
         self.afc.stuck = False
         self.assertTrue((await self.d.dispatch("sysdiagnose.start", {}))["running"])     # and it can start again
+
+    async def test_a_lost_cancel_still_ends_it(self):
+        # Python 3.11's wait_for returns normally when the cancel comes just as its call is done
+        async def opened(*_a):
+            await self.afc.lose_cancel("open")
+        self.collecting.set()
+        self.afc.not_yet = 0
+        for call, captures in (("open", 0), ("stat", 1), ("fread", 2)):
+            with self.subTest(call), mock.patch.object(self.s, "require_ddi_service", opened):
+                self.afc.swallow, self.afc.waiting = call, False
+                await self.d.dispatch("sysdiagnose.start", {})
+                await until(lambda: self.afc.waiting)
+                st = await self.d.dispatch("sysdiagnose.cancel", {})
+                self.assertEqual((st["phase"], st["running"]), ("cancelled", False))
+                self.assertEqual((self.captures, list(self.folder.iterdir()), self.afc.removed), (captures, [], []))
 
     async def test_the_client_or_the_connection_going_away_ends_it(self):
         await self.d.dispatch("sysdiagnose.start", {})

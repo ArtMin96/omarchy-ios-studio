@@ -48,15 +48,26 @@ class Job:
         self.announce = announce
         self.let_go: Callable[[], None] = lambda: None      # called before the last status when it ends by itself
         self.task: asyncio.Task | None = None
+        self.stopping = False
         self.st = {"running": True, "phase": "collecting", "startedAt": time.time(), "startedBy": by, "bytes": 0,
                    "total": None}
 
     def status(self) -> dict:
         return {**self.st, "seconds": round((self.st.get("endedAt") or time.time()) - self.st["startedAt"], 1)}
 
-    def phase(self, name: str, /, **more) -> None:
+    def _show(self, name: str, /, **more) -> None:
         self.st.update(phase=name, **more)
         self.announce(self.status())
+
+    def check(self) -> None:
+        """End the job here if stop() was called: Python 3.11's wait_for drops a cancel that comes just as its call
+        is done, and the job would go on for minutes."""
+        if self.stopping:
+            raise asyncio.CancelledError
+
+    def phase(self, name: str, /, **more) -> None:
+        self.check()
+        self._show(name, **more)
 
     def progress(self, done: int) -> None:
         self.phase("copying", bytes=done)
@@ -64,7 +75,7 @@ class Job:
     def finish(self, phase: str, /, **more) -> None:
         """The last status; later calls (a cancel that comes after the end) change nothing."""
         if self.st["running"]:
-            self.phase(phase, running=False, endedAt=time.time(), **more)
+            self._show(phase, running=False, endedAt=time.time(), **more)
 
     async def run(self, work: Callable[[], Awaitable[dict]], folder: Path, to_error: Callable[[BaseException], dict]) -> None:
         try:
@@ -81,6 +92,7 @@ class Job:
             self.finish("failed", error=to_error(exc))
 
     async def stop(self, reason: str) -> None:
+        self.stopping = True
         if self.task is not None and not self.task.done():
             self.task.cancel()
             await asyncio.wait({self.task}, timeout=8)

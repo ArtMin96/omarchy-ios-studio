@@ -211,6 +211,7 @@ class Player:
         self.reason = ""
         self.replacing = False            # another place or route takes over: don't show the real one between
         self.task: asyncio.Task | None = None
+        self.stopping = False             # stop() was called; a cancel alone can get lost (see run)
 
     def _advance(self) -> None:
         now = time.monotonic()
@@ -236,8 +237,10 @@ class Player:
 
     async def run(self, apply: Callable[[float, float], Awaitable[None]]) -> None:
         self.last = time.monotonic()
-        while True:
+        while not self.stopping:
             await apply(*self.route.at(self.t))
+            if self.stopping:      # Python 3.11's wait_for drops a cancel that comes just as its call is done
+                return
             if self.t >= self.route.duration:
                 self.state = "finished"
                 self.announce(self.status())
@@ -248,6 +251,7 @@ class Player:
 
     async def stop(self, reason: str) -> None:
         """End it (state "stopped", or "failed" when it has an error) and wait for the last apply() to end."""
+        self.stopping = True
         t, self.task = self.task, None
         if t is not None and not t.done():
             t.cancel()

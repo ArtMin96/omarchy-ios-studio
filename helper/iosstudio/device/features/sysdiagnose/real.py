@@ -57,6 +57,7 @@ async def collect(d, s, folder: Path, job: core.Job) -> dict:
     await s.require_ddi_service(SERVICE, "collecting a sysdiagnose")
     try:
         async with s.open_service(DiagnosticsServiceService) as svc:
+            job.check()
             made = await asyncio.wait_for(svc.capture_sysdiagnose(False), COLLECT_S)
     except (asyncio.TimeoutError, TimeoutError):
         raise err("sysdiagnose-timeout", "Your iPhone didn't finish the sysdiagnose in time. Keep it awake and "

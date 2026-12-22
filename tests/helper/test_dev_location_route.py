@@ -4,7 +4,9 @@
 """
 from __future__ import annotations
 
+import asyncio
 import sys
+import time
 import unittest
 from unittest import mock
 
@@ -91,6 +93,30 @@ class Location(DevicePair, unittest.IsolatedAsyncioTestCase):
         n = len(self.sent)
         await until(lambda: True)
         self.assertEqual(len(self.sent), n)
+
+    async def test_a_lost_cancel_doesnt_keep_the_route_going(self):
+        # Python 3.11's wait_for returns normally when the cancel comes just as its call is done
+        waiting = False
+
+        async def put(_self, _s, lat, lon):
+            nonlocal waiting
+            self.sent.append((lat, lon))
+            if len(self.sent) == 2:
+                waiting = True
+                try:
+                    await asyncio.Event().wait()
+                except asyncio.CancelledError:
+                    pass
+        phone = sys.modules["iosstudio.device.features.location.real"].RealPhone
+        with mock.patch.object(phone, "put", put):
+            await self.play(self.d)
+            await until(lambda: waiting)
+            start = time.monotonic()
+            await self.d.dispatch("location.stop", {})
+            self.assertLess(time.monotonic() - start, 1)
+            await asyncio.sleep(0.05)                              # ten ticks
+        self.assertEqual((len(self.sent), self.sent[-1]), (3, None))
+        self.assertEqual(self.last("locationRoute")["state"], "stopped")
 
     async def test_another_place_or_route_takes_over_without_a_jump(self):
         await self.play(self.d)
