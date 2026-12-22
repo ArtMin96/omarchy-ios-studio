@@ -384,6 +384,10 @@ It checks:
 
 The same warnings show in the build panel's Problems list as "Pre-build check". None of them stops a build. See [features/project-check.md](features/project-check.md) for every check.
 
+### If your app suddenly looks different
+
+iOS picks an app's design by the SDK it was built with. Apps built with older versions of iOS Studio recorded the wrong one, so iOS 26 and later showed them with the old tab bars and controls. iOS Studio now corrects that by itself, and an app gets the current iOS design (Liquid Glass) the next time you build and install it. Check your screens after that build, custom bars and backgrounds first. [The SDK version apps record](features/sdk-version.md) explains why, and what is known about keeping the old look.
+
 ### Set the app icon
 
 An iPhone app needs one icon: a square 1024×1024 PNG without transparency. Without one the app shows a blank icon, and transparent parts show as black.

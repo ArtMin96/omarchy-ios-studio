@@ -65,6 +65,15 @@ downloaded fresh next to an older xtool build). A follow-up whose dependency sti
 - **The SDK itself** only when `XTOOL_SDK_VERSION` (the stamp) changed: from the spare copy if one has the new
   stamp, otherwise it needs the Xcode download (logged, not run).
 
+## The SDK's linker script
+
+xtool 1.x makes every app record its deployment target as its SDK version, and iOS 26 and later then show it in the old
+design. `sdk_version.repair()` corrects the bundle's `toolset/bin/ld64.lld` script (a small edit, no download, no root).
+It runs in `setup check` (the only thing that command writes), at the start of `setup install` and after each installed step, since an SDK
+build or repair writes xtool's own script again. The `sdk` row stays `done`. It is `broken` with time "seconds" only when the
+script couldn't be written, and its detail says so when the script is one iOS Studio doesn't know.
+See [features/sdk-version.md](features/sdk-version.md).
+
 ## Pins and the update channel
 
 The versions Setup installs resolve in one place, `setup/channel.py` `effective_pins(channel=None, override=None)`,

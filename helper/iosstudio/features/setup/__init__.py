@@ -5,6 +5,7 @@ facts      read-only probes, gathered in parallel steps      each step's state, 
 xip        Xcode .xip checks and the Downloads watch       downloads  HTTPS + SHA-256, AUR recipes
 sources    omarchy-apple-dev and the xtool build          installers one function per step, `setup install`
 toolchain  `toolchain info|disk|clean|remove-all`         commands   GROUPS and the thin handlers
+sdk_version  the SDK version apps record: repairs the SDK bundle's linker script
 channel    the update channel's pins (effective_pins) and an update's backups (backup -> restore/discard)
 
 GROUPS and toolchain_root are loaded on first use (PEP 562), so a module that needs only channel or facts (the
