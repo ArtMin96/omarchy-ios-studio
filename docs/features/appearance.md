@@ -45,8 +45,9 @@ isn't shown.
 **Temporary changes.** The screenshot matrix holds its changes: when it ends, is cancelled or fails, when the agent's
 session ends, or after 30 minutes without a change, the settings go back to what they were before it (which can be
 something you picked in the Appearance tab). While it runs, other changes are refused, but Restore works. If the
-iPhone can't be reached at that moment, the settings go back as soon as it's connected again, also after a restart of
-the iPhone service.
+iPhone can't be reached at that moment, the settings go back as soon as it's connected again, also after another iPhone
+was selected in between or the iPhone service was restarted. An iPhone that was restarted needs the developer image
+again; if this computer has to download it first, the settings go back after that.
 
 ## For agents
 
@@ -67,7 +68,7 @@ A typical check: `ios_appearance_set(text_size="accessibilityExtraLarge")`, then
 | `appearance-unavailable` | The iPhone answered for no setting. Unlock it and try again. |
 | `not-supported` | This iPhone's iOS refused that setting. |
 | `busy` | A screenshot matrix is changing the settings. |
-| `developer-mode-off`, `ddi`, `locked`, `unreachable` | As everywhere (see [deviced-protocol.md](../deviced-protocol.md#common-error-codes)). |
+| `developer-mode-off`, `ddi`, `ddi-downloading`, `ddi-download`, `locked`, `unreachable` | As everywhere (see [deviced-protocol.md](../deviced-protocol.md#common-error-codes)). |
 
 ## Demo mode
 

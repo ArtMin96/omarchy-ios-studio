@@ -109,8 +109,13 @@ the files and the list.
 
 With an Apple ID sign-in, Apple wants headers that only Apple's own software can make (`X-Apple-I-MD`,
 `X-Apple-I-MD-M`). xtool gets them from an "omnisette" server run by a third party: `ani.sidestore.io`, from the
-SideStore project, unless `XTL_OMNISETTE_URL` is set in iOS Studio's environment (every helper process passes it on to
-xtool). xtool contacts it whenever it signs in, reads the account lists or signs an app. From xtool's code
+SideStore project, unless `XTL_OMNISETTE_URL` is set in iOS Studio's environment or a project's build settings. The
+helper passes it on to xtool only if it is an `https://` address, or `http://` on this computer (`localhost`,
+`127.x.x.x`, `[::1]`), because the identifier below would otherwise travel unencrypted; with any other address,
+signing in, the account lists and signed builds stop with `insecure-server` (`check_signin_server()` in
+`core/subproc.py`).
+
+xtool contacts the server whenever it signs in, reads the account lists or signs an app. From xtool's code
 (`OmnisetteADIProvider.swift`), the server receives:
 
 - a random identifier xtool made for this computer,

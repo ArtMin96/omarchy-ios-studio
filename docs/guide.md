@@ -75,7 +75,7 @@ If no phone is paired, the page offers two ways to pair: with a cable (any iPhon
 | Profiles | The signing profiles on the phone, active and expired. |
 | Info | Name, model, iOS version, UDID, serial number, network addresses, battery (level, temperature, charge cycles), storage and the developer image. Under Maintenance: collect a sysdiagnose and restart the iPhone. |
 
-The developer image is what Apple's developer tools on the iPhone run from. iOS Studio loads it once per restart. When yours is older than the newest one, the iPhone page shows Update developer image. Updating refuses while mirroring, a debugger, a measurement or another session uses the image: stop that first.
+The developer image is what Apple's developer tools on the iPhone run from. iOS Studio loads it once per restart. The first time, and after an update of the iPhone tools, it downloads the image (about 20 MB); the iPhone page shows the progress, and everything that doesn't need the image keeps working. When yours is older than the newest one, the iPhone page shows Update developer image. Updating refuses while mirroring, a debugger, a measurement or another session uses the image: stop that first.
 
 The link button at the top pairs another iPhone. The phone reconnects by itself whenever it's reachable.
 
@@ -91,7 +91,7 @@ Press Start live view to watch the phone. The badge next to the title says how i
 
 Record saves a short video of the screen, up to 30 seconds, 1 minute or 5 minutes. The phone shows REC and a timer while it records, and Stop recording ends it early. The video is an MP4 in `~/.cache/ios-studio/recordings/`. Show in folder and Copy path help you attach it to a bug report, and the finished video plays inline when Qt Multimedia is installed. Recordings in Screenshots mode need ffmpeg; if it's missing, the error has a button that installs it from Setup.
 
-Rotate left and Rotate right turn the iPhone a quarter, as if you turned it in your hand, to check landscape layouts. Send clipboard puts the text you copied on this computer on the iPhone's clipboard, and Get clipboard does the reverse. iOS Studio reads either clipboard only when you press a button, and only text. Some apps, such as Notes, need up to a minute to hand over what you copied. These four buttons need iOS 27 or later.
+Rotate left and Rotate right turn the iPhone a quarter, as if you turned it in your hand, to check landscape layouts. Send clipboard puts the text you copied on this computer on the iPhone's clipboard, and Get clipboard does the reverse. iOS Studio reads either clipboard only when you press a button, and only text. What you get from the iPhone is kept out of Omarchy's clipboard history, because it may be a password. Some apps, such as Notes, need up to a minute to hand over what you copied. These four buttons need iOS 27 or later.
 
 Take screenshot saves a full-resolution still. Save to Pictures and Copy image use the latest frame or screenshot.
 

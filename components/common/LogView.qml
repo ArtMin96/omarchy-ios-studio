@@ -120,7 +120,7 @@ Rectangle {
     Process {
       id: cp
       property string payload: ""
-      command: ["wl-copy"]
+      command: Model.clipboardArgv(["wl-copy"])
       onStarted: { cp.write(cp.payload); cp.payload = ""; cp.stdinEnabled = false }
       onExited: cp.destroy()
     }

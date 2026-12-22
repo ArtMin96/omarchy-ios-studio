@@ -2,8 +2,9 @@
 
 CoreDevice's diagnostics service collects the archive and answers when it is ready. The copy then goes over
 AFC, through usbmux when the iPhone is on a cable (much faster than the tunnel). The archive is deleted from
-the iPhone once it is here. The iPhone can't be told to stop collecting: after a cancel it may work on for a
-few minutes and keeps that archive itself. Protocol: docs/deviced-protocol.md#sysdiagnose.
+the iPhone once all of it is here, which only the size in that answer can tell: without one it stays there.
+The iPhone can't be told to stop collecting: after a cancel it may work on for a few minutes and keeps that
+archive itself. Protocol: docs/deviced-protocol.md#sysdiagnose.
 """
 from __future__ import annotations
 
@@ -25,7 +26,7 @@ SERVICE = "com.apple.coredevice.diagnosticsservice"
 ON_PHONE = "/DiagnosticLogs/sysdiagnose/"
 COLLECT_S = 20 * 60
 COPY_S = 60 * 60
-SHOW_UP_TRIES, SHOW_UP_S = 5, 2.0     # the archive can take a moment to appear after the answer
+SHOW_UP_TRIES, SHOW_UP_S = 15, 2.0    # the archive can take a moment to be all there after the answer
 
 
 @contextlib.asynccontextmanager
@@ -42,15 +43,26 @@ async def crash_afc(d, s):
         yield manager.afc
 
 
-async def archive_size(afc, remote: str) -> int:
+async def archive_size(afc, remote: str, announced: int) -> int:
+    """Its size once that is `announced`, or stays the same when nothing was announced (0)."""
+    size = 0
     for left in range(SHOW_UP_TRIES - 1, -1, -1):
+        before = size
         try:
-            return int((await afc.stat(remote)).get("st_size") or 0)
+            size = int((await afc.stat(remote)).get("st_size") or 0)
         except AfcException:
             if not left:
                 raise
-        await asyncio.sleep(SHOW_UP_S)
-    raise AssertionError
+        if size and size == (announced or before):
+            return size
+        if left:
+            await asyncio.sleep(SHOW_UP_S)
+    raise incomplete(f"{size} of {announced or 'unknown'} bytes on the iPhone")
+
+
+def incomplete(detail: str):
+    return err("sysdiagnose-incomplete", "The sysdiagnose didn't arrive complete, so it was left on your iPhone. Try "
+               "again.", None, detail)
 
 
 async def collect(d, s, folder: Path, job: core.Job) -> dict:
@@ -66,9 +78,12 @@ async def collect(d, s, folder: Path, job: core.Job) -> dict:
     if not name.startswith("sysdiagnose"):
         name = f"sysdiagnose_{name}"          # what pruning looks for
     remote = ON_PHONE + made.preferred_filename
+    # fileTransfer.expectedLength, the archive's length. pymobiledevice3 passes it on unchecked (0 too); without
+    # one its call has failed by now.
+    announced = made.file_size if isinstance(made.file_size, int) and made.file_size > 0 else 0
     local = folder / name
     async with crash_afc(d, s) as afc:
-        size = await archive_size(afc, remote)
+        size = await archive_size(afc, remote, announced)
         core.check_space(folder, size)
         job.phase("copying", total=size)
         prog = files.Progress(lambda _name, p: job.progress(p["bytes"]), "sysdiagnose", "sysdiagnose", size, 1)
@@ -76,10 +91,11 @@ async def collect(d, s, folder: Path, job: core.Job) -> dict:
         got = local.stat().st_size
         if got != size:
             local.unlink(missing_ok=True)
-            raise err("failed", "The sysdiagnose didn't arrive complete. Try again.", None, f"{got} of {size} bytes")
+            raise incomplete(f"{got} of {size} bytes copied")
         removed = False
-        with contextlib.suppress(Exception):
-            removed = bool(await asyncio.wait_for(afc.rm_single(remote, force=True), 20))
+        if announced:
+            with contextlib.suppress(Exception):
+                removed = bool(await asyncio.wait_for(afc.rm_single(remote, force=True), 20))
     return {"path": str(local), "name": name, "removedFromPhone": removed}
 
 

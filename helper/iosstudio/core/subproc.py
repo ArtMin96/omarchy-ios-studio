@@ -14,7 +14,7 @@ import sys
 import time
 from collections import deque
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Mapping
 
 from iosstudio.core import appdirs, output
 from iosstudio.core.output import HelperError, fix
@@ -40,6 +40,28 @@ def which(name: str) -> str | None:
 
 # ---------------------------------------------------------------- environment
 
+SIGNIN_SERVER = "XTL_OMNISETTE_URL"      # the sign-in helper server xtool uses instead of its default
+_SAFE_SERVER = re.compile(r"https://[\w\[][^\s\\]*"
+                          r"|http://(localhost|127(\.\d{1,3}){3}|\[::1\])(:\d{1,5})?(/[^\s\\]*)?", re.I)
+
+
+def check_signin_server(env: Mapping[str, str], fix: dict | None = None) -> None:
+    """Before xtool talks to Apple: raise if `env` names a sign-in helper server it would reach unencrypted (xtool
+    sends it what identifies this computer). http is fine for a server on this computer."""
+    url = env.get(SIGNIN_SERVER)
+    if url and not _SAFE_SERVER.fullmatch(url):
+        raise HelperError("insecure-server", f"The sign-in helper server set in {SIGNIN_SERVER} isn't an https:// address, "
+                          "so data that identifies this computer would be sent unencrypted. Set an https:// address, or "
+                          "remove the variable to use the default server.", fix)
+
+
+def without_insecure_server(env: dict) -> dict:
+    """`env`, minus a server address that check_signin_server() refuses."""
+    if not _SAFE_SERVER.fullmatch(env.get(SIGNIN_SERVER, "")):
+        env.pop(SIGNIN_SERVER, None)
+    return env
+
+
 def tool_env(kind: str = "plain", extra: dict | None = None) -> dict:
     """os.environ prepared for a tool, plus `extra`. The kinds differ only where the tools need it:
 
@@ -51,6 +73,8 @@ def tool_env(kind: str = "plain", extra: dict | None = None) -> dict:
            sets it); TERM=dumb, NO_COLOR=1.
     setup  installs: /usr/bin first (swift-bin's swift, never a mise/asdf shim), then ~/.local/bin;
            XDG_CONFIG_HOME defaulted; NO_COLOR=1; LANG defaulted to C.UTF-8.
+
+    Every kind leaves out a sign-in helper server without https (check_signin_server).
     """
     env = os.environ.copy()
     local = str(appdirs.LOCAL_BIN)
@@ -83,7 +107,7 @@ def tool_env(kind: str = "plain", extra: dict | None = None) -> dict:
         raise ValueError(f"unknown tool_env kind {kind!r}")
     if extra:
         env.update(extra)
-    return env
+    return without_insecure_server(env)
 
 
 def pdeathsig_term() -> None:  # pragma: no cover - runs in the child

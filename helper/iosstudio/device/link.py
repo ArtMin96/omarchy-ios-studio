@@ -25,10 +25,13 @@ from pathlib import Path
 TESTED_PYMOBILEDEVICE3 = "11.82.0"
 BONJOUR_TIMEOUT_S = 10
 RSD_TIMEOUT_S = 30
+SIGNING_TIMEOUT_S = (10, 30)   # connect, read: Apple's signing server (bound_signing)
 LOCKDOWN_DIR = Path("/var/lib/lockdown")
 REMOTE_DIR = Path.home() / ".local/share/pymobiledevice3"
 # pycrashreport (a pymobiledevice3 dependency) sends a report's addresses to the symbol server named here.
 SYMBOL_SERVER_ENV = "PYCRASHREPORT_SERVER"
+
+log = logging.getLogger(__name__)
 
 
 class UnreachableError(Exception):
@@ -138,8 +141,55 @@ def load_pmd3() -> argparse.Namespace:
         ddi_latest=ddi_latest,        # the build auto_mount installs
         ddi_services=ddi_services,    # which build has which service (None: this version doesn't say)
         OsTraceService=OsTraceService,
+        ddi_source=ddi_source(),      # what auto_mount downloads (None: this version does it differently)
         remote_dir=remote_dir,
     )
+
+
+def ddi_source() -> argparse.Namespace | None:
+    """What real/ddi_download.py needs to fill auto_mount's image cache. None when a name moved: auto_mount then
+    downloads by itself, as it does for anyone else. Also bounds Apple's signing request (bound_signing)."""
+    try:
+        from pymobiledevice3.restore import tss
+        bound_signing(tss)
+    except (ImportError, AttributeError) as exc:
+        log.warning("Apple's signing request keeps its own time limits: %r", exc)
+    try:
+        from developer_disk_image import repo
+        from pymobiledevice3.common import get_home_folder
+        from pymobiledevice3.services import cryptexd
+        from pymobiledevice3.services import mobile_image_mounter as mounter
+        source = argparse.Namespace(
+            uses_cryptex=mounter.uses_cryptex_image, personalized=mounter.uses_personalized_image,
+            fetch={"cryptex": cryptexd.fetch_cryptex_ddi, "personalized": mounter.fetch_personalized_ddi},
+            url_format=repo.DEVELOPER_DISK_IMAGE_REPO_RAW_URL_FORMAT, ref=mounter.DDI_REPOSITORY_REF,
+            build=mounter.LATEST_DDI_BUILD_ID, home=get_home_folder)
+        source.url_format.format(ref="", path="")
+        ok = all({"get_home_folder", "DeveloperDiskImageRepository"} <= set(f.__code__.co_names)
+                 for f in source.fetch.values())
+    except (ImportError, AttributeError, LookupError) as exc:
+        log.warning("the developer image's download isn't separate with this pymobiledevice3: %r", exc)
+        return None
+    return source if ok else None
+
+
+def bound_signing(tss) -> None:
+    """Apple's signing request (TSS) runs in a thread, but without a time limit, and a cancelled mount waits for
+    that thread on the event loop, which freezes the daemon. Give it a limit and don't wait."""
+    if hasattr(tss, "_iosstudio_bounded"):
+        return
+    names = vars(tss.requests)
+
+    def post(*args, **kwargs):
+        return names["post"](*args, **{"timeout": SIGNING_TIMEOUT_S, **kwargs})
+
+    class Executor(tss.ThreadPoolExecutor):
+        def __exit__(self, *exc):
+            self.shutdown(wait=False)
+            return False
+    tss.requests = argparse.Namespace(**{**names, "post": post})
+    tss.ThreadPoolExecutor = Executor
+    tss._iosstudio_bounded = True
 
 
 # ---------------------------------------------------------------- discovery (cheap, no tunnel)

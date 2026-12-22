@@ -15,7 +15,7 @@ import "../lib/Model.js" as Model
 //            refreshCrashes(), beginCrashVisit(), isNew(item), isOwn(item)
 //   Builds:  builds, refreshBuilds(), loadBuildLog(entry, cb), parseDiagnostics(text), rebuild(entry),
 //            buildKindLabel(kind, entry?) ("Compile on save" / "Run on save" for watch-mode entries)
-//   Files:   copyText(text), copyFile(path), writeFile(path, text, cb), downloadsDir
+//   Files:   copyText(text), copyPrivateText(text, cb), copyFile(path), writeFile(path, text, cb), downloadsDir
 Item {
   id: root
   required property var app
@@ -462,7 +462,7 @@ Item {
       property string payload: ""
       property var cb: null
       onStarted: { if (pp.payload !== "") pp.write(pp.payload); pp.payload = ""; pp.stdinEnabled = false }
-      onExited: function(code) { if (pp.cb) { try { pp.cb(code === 0) } catch (e) {} } pp.destroy() }
+      onExited: function(code) { if (pp.cb) { try { pp.cb(code === 0, code) } catch (e) {} } pp.destroy() }
     }
   }
 
@@ -475,8 +475,12 @@ Item {
   }
 
   // Large texts go over stdin (argv is limited to 128 KB per argument).
-  function copyText(text, cb) { _pipe(["wl-copy"], text, cb) }
-  function copyFile(path, cb) { _pipe(["sh", "-c", 'wl-copy < "$1"', "sh", path], "", cb) }
+  function copyText(text, cb) { _pipe(Model.clipboardArgv(["wl-copy"]), text, cb) }
+  // Text that may be a password: clipboard histories are told to skip it. cb(ok, marked)
+  function copyPrivateText(text, cb) {
+    _pipe(Model.clipboardArgv(["sh", "-c", Model.COPY_PRIVATE]), text, function(ok, code) { cb(ok || code === Model.COPIED_UNMARKED, ok) })
+  }
+  function copyFile(path, cb) { _pipe(Model.clipboardArgv(["sh", "-c", 'wl-copy < "$1"', "sh", path]), "", cb) }
   function writeFile(path, text, cb) {
     _pipe(["sh", "-c", 'mkdir -p "$(dirname "$1")" && cat > "$1"', "sh", path], text, cb)
   }

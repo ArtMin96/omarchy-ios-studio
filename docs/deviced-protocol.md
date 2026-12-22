@@ -47,7 +47,8 @@ session, so a client attaching to a daemon that is already connected sees the cu
 idle grace period (`IOSSTUDIO_DEVICED_IDLE` seconds, default 120), closing the tunnel, the syslog
 stream, the mirror and the DVT channels, and removing the socket. Quitting the GUI therefore never
 stops the daemon while the MCP server is connected, and vice versa; reopening the GUI within the
-grace period reattaches to the open tunnel instantly. SIGTERM/SIGINT/SIGHUP shut it down cleanly.
+grace period reattaches to the open tunnel instantly. While the developer image downloads, the idle
+exit waits for it. SIGTERM/SIGINT/SIGHUP shut it down cleanly.
 The bridge exits when the daemon goes away (the GUI's Stream then restarts it, which starts a new
 daemon).
 
@@ -208,7 +209,9 @@ Rules:
 | `not-trusted` | "Trust This Computer" wasn't accepted / pairing record invalid. fix → pair |
 | `not-paired` | No pairing record for Wi-Fi. fix → `{page:"device", action:"pair"}` |
 | `developer-mode-off` | Developer Mode is off. fix → `{page:"device", action:"devmode"}` |
-| `ddi` | The developer disk image couldn't be mounted (needs internet). |
+| `ddi` | The developer disk image couldn't be mounted (Apple's signing server needs internet). |
+| `ddi-downloading` | This command needs the developer image, which is still being downloaded; the message has the percentage. The download goes on: try again when it's done. fix → `{page:"device"}` |
+| `ddi-download` | The developer image couldn't be downloaded: offline, GitHub unreachable or limiting, no data for 30 s, or a file that isn't the expected one. Never about the iPhone. fix → `{page:"device", action:"ddi"}` (or `"ddi-update"`) |
 | `ddi-outdated` | The mounted developer image lacks a service a newer one has. fix → `{page:"device", action:"ddi-update"}` |
 | `service-missing` | The iPhone lacks a service, and no developer image update would add it. |
 | `not-found` | App / crash report / process not found. |
@@ -264,6 +267,7 @@ the tunnel is up.
 | `appIcons` | `{udid, icons: {bundleId: path}}` | icons fetched in the background after `apps.list`, batched (at most every 250 ms or 10 icons) |
 | `installProgress` | `{path, percent, status, message?}` | during `app.install`; `status` ∈ `uploading` (percent 0), `installing` (percent 0 once the upload is done), `done` (100); `message` once the installer has been silent for 20 s (see [Installing apps](#installing-apps-appinstall)); the app's Run bar, the app data sheets, the hot reload bar and the MCP install jobs show it instead of the percent |
 | `appSizes` | `{udid, sizes: {bundleId: bytes}}` | ~9 s after `apps.list {sizes: true}` (sizes are slow to compute) |
+| `ddiProgress` | `{phase, bytes?, total?, udid?, error?}` | the developer image is downloaded or installed (see [Developer Mode and DDI](#developer-mode-and-ddi)) |
 | `condition` | Condition + `reason` (see [Network conditions](#network-conditions)) | a condition was set or switched off |
 | `appearance` | Appearance (see [Appearance](#appearance)) | the iPhone's display settings were changed or put back |
 | `pcap` | Capture (see [Packet capture](#packet-capture)) | about once a second while capturing, and when it stops |
@@ -612,7 +616,8 @@ daemon keeps the connection open while a location is set, whichever client set i
 **Routes.** `location.play` moves the simulated position along a GPX file once a second, interpolating
 between its points. Unlike a place, a route belongs to the client that plays it (resource `location.route`,
 scope `tunnel`): it ends, and the real location comes back, on `location.stop`, `location.clear` or when that
-client disconnects. At the last point it stays there (`state: "finished"`, still `active`).
+client disconnects. A `location.set` or `location.play` that fails or is cancelled halfway leaves no place behind:
+the real location comes back, or the route that was playing goes on. At the last point it stays there (`state: "finished"`, still `active`).
 
 Route: `{active, state, file, name, points, metres, duration, timed, speed, elapsed, progress, lat, lon,
 startedAt, startedBy, reason?, error?}`. `state` is `playing`, `finished`, `stopped` or `failed`; `reason` is
@@ -664,9 +669,12 @@ Sysdiagnose: `{running, phase, startedAt, startedBy, seconds, bytes, total, ende
 removedFromPhone?, reason?, error?}`. `phase` goes `collecting` (minutes, no progress), `copying`, then `done`,
 `failed` or `cancelled` (`reason`: `cancelled`, `client-gone`, `tunnel-lost`, `shutdown`). The archive is copied over
 the cable when there is one, else through the tunnel, to `~/.cache/ios-studio/sysdiagnose/` (mode 0700, the newest 3
-and at most 5 GB), and then deleted from the iPhone. It contains personal data. It belongs to the client that
-started it (resource `sysdiagnose`, scope `tunnel`). After a cancel the iPhone may go on collecting for a few
-minutes and keep that archive itself. Errors: `disk-full`, `sysdiagnose-timeout` (20 minutes), `ddi-outdated`, `service-missing`.
+and at most 5 GB), and then deleted from the iPhone (`removedFromPhone`), but only if the file there and the copy both
+have the size the iPhone announced; without an announced size the original stays. It contains personal data. It belongs
+to the client that started it (resource `sysdiagnose`, scope `tunnel`). After a cancel the iPhone may go on collecting
+for a few minutes and keep that archive itself. Errors: `disk-full`, `sysdiagnose-timeout` (20 minutes),
+`sysdiagnose-incomplete` (another size than announced for 30 seconds, or a short copy), `ddi-outdated`,
+`service-missing`.
 
 ### Network conditions
 
@@ -741,7 +749,7 @@ made for iOS 27 and newer). See [features/appearance.md](features/appearance.md)
 |---|---|---|
 | `appearance.get` | `{udid?}` | Appearance |
 | `appearance.set` | `{values: {<setting>: value…}, hold?: bool, udid?}` | Appearance + `unconfirmed: [setting…]` (the phone took the change but still reports another value) |
-| `appearance.release` | `{udid?}` | `{released: bool, restored: bool}`: ends this client's hold; `restored: false` = the phone couldn't be reached, and the daemon puts the settings back once it can be |
+| `appearance.release` | `{udid?}` | `{released: bool, restored: bool}`: ends this client's hold; `restored: false` = not now (the phone couldn't be reached, or needs the developer image again), and the daemon puts the settings back once it can |
 | `appearance.reset` | `{udid?}` | Appearance + `restored: [setting…]`, `assumed: [{key, value}]` (settings the phone can't report, set to iOS's default), `failed: [setting…]` |
 
 Settings and values: `style` `light`/`dark`; `textSize` `extraSmall`, `small`, `medium`, `large`, `extraLarge`,
@@ -769,6 +777,8 @@ Appearance (also the `appearance` event, sent after every change):
   timeout, on a device switch or at shutdown, and puts back the values from before it. If the phone can't be reached
   then, the daemon (or the next one) does it after reconnecting.
 - While a client holds it, `appearance.set` from others answers `busy`; `appearance.reset` works.
+- Every read or change of a setting opens a connection to the phone. `appearance.get` reads them all; in the other
+  replies, the settings a command isn't about may be up to 15 seconds old.
 - `device.info` has `appearanceChanged`, the number of settings remembered.
 - Errors: `ddi-outdated`, `service-missing`, `appearance-unavailable` (no setting could be read), `not-supported`, `busy`, `bad-args`.
 
@@ -841,15 +851,45 @@ documentation address ranges.
 | cmd | args | reply data |
 |---|---|---|
 | `ddi.status` | `{udid?}` | `{mounted, build, latest, outdated}` (`build`: `""` when the iPhone doesn't say; `latest`: the build a mount installs; `outdated`: `null` when that can't be told) |
-| `ddi.mount` | `{udid?}` | the same, `mounted: true` (downloads the personalized image; needs internet). A mounted image stays, even an outdated one |
+| `ddi.mount` | `{udid?}` | the same, `mounted: true` (downloads the image first when this computer doesn't have it; needs internet). A mounted image stays, even an outdated one |
 | `ddi.update` | `{udid?}` | the same plus `replaced`. Replaces an outdated or unidentified image, mounts one when there is none |
 | `devmode.status` | `{udid?}` | `{enabled}` |
 | `devmode.reveal` | `{udid?}` | `{}` (makes the Developer Mode switch appear in Settings; USB lockdown only) |
 
 Replacing the image cuts off whatever runs on it, so only `ddi.update` does it, and it answers `busy`, naming them,
 while the mirror, a recording, a debugger, a symbol download, performance monitoring, a network condition, a
-simulated location or an app's console is active. The old image goes only after the new one is downloaded. `ddiMounted`,
-`ddiBuild` and `ddiOutdated` go out as `deviceInfo`.
+simulated location or an app's console is active. It checks before the download and again after it. The old image goes
+only after the new one is downloaded. `ddiMounted`, `ddiBuild` and `ddiOutdated` go out as `deviceInfo`.
+
+**The download** (`real/ddi_download.py`, about 20 MB from GitHub into pymobiledevice3's cache in
+`~/.local/share/pymobiledevice3`) is separate from the work on the iPhone. It runs in a thread, once per daemon: later
+requests join it, and it goes on when the client that started it leaves. It ends after 30 s without data, not after a
+total time; mounting has 240 s of its own. `ddi.mount` and `ddi.update` wait for the download. Every other command that
+needs the image waits until the download is 8 s old, then answers `ddi-downloading`.
+
+`ddiProgress` tells all clients about it:
+
+| `phase` | with | |
+|---|---|---|
+| `downloading` | `bytes`, `total` (0: not known yet) | at most 4 a second, only while data arrives |
+| `downloaded` | | the image is in the cache |
+| `installing` | `udid` | Apple signs the image and the iPhone loads it |
+| `installed` | `udid` | |
+| `failed` | `error`, and `udid` when it was the installation | |
+| `cancelled` | `udid?` | the daemon stops, or another iPhone was selected |
+
+A client that connects during `downloading` or `installing` gets the last event with its welcome. `ddi.mount` and
+`ddi.update` have no fixed total time, so a client extends its limit with each event.
+
+GitHub limits the speed of each connection, so the image comes in four ranges at once and the small files over a fifth
+connection. With a server that has no ranges, the image comes in one piece.
+
+Downloads use HTTPS only, with certificate checks, also after a redirect, and fetch only the fixed file names of the
+build pymobiledevice3 names. The files go into a private folder beside the cache (`.ios-studio-ddi-<pid>-…`, 0700), each
+with a size limit. The build id has to match, and each file on the disk has to match its SHA-384 in the image's BuildManifest. Only
+then does the folder replace the cached one, in one rename. A failed download changes nothing, and what a killed daemon
+left behind is removed when the next download starts. If a new pymobiledevice3 keeps its cache differently, the daemon
+logs that and lets `auto_mount` download by itself.
 
 ### Profiles
 
@@ -1613,12 +1653,13 @@ one around: `no-device`); the demo daemon answers any command. Bad JSON argument
 | file | role |
 |---|---|
 | `protocol.py` | wire format: framing, message builders, `DeviceError`, `error_json` |
-| `backend.py` | `Backend`: the contract the broker calls (`welcome`, `dispatch`, `error_json`, `syslog_*`, `client_gone`, `shutdown`) with the shared parts: dispatch (`async def` handlers awaited, plain ones run in a worker thread), feature registry, hooks, `TaskSet` of background tasks cancelled at shutdown, `settle(cmd)` (the real daemon waits for its first discovery pass there), `handle()` for `--once` |
+| `backend.py` | `Backend`: the contract the broker calls (`welcome`, `dispatch`, `error_json`, `syslog_*`, `client_gone`, `busy`, `shutdown`) with the shared parts: dispatch (`async def` handlers awaited, plain ones run in a worker thread), feature registry, hooks, `TaskSet` of background tasks cancelled at shutdown, `settle(cmd)` (the real daemon waits for its first discovery pass there), `handle()` for `--once` |
 | `kit.py` | `FeatureRegistry` + `load_features()`, `Resources` (per-client holds), `CursorRing` |
 | `broker.py` | the socket server: clients, subscriptions, the shared syslog stream, per-client resources, idle exit, the stdio bridge |
 | `client.py` | the stdlib client (`DeviceClient`), runtime-dir rules; also loaded by file path by the MCP server |
 | `link.py`, `models.py`, `network.py` | pymobiledevice3 names and tunnels, marketing names, network conditions/pcap helpers |
 | `real/daemon.py` | the real iPhone: `Daemon(Backend)` (discovery, `Session`, core commands, classify errors and drop a dead tunnel), `BrokenBackend(Backend)` (pymobiledevice3 unusable or another daemon owns the phone: `daemon.ping` answers, everything else returns the one error) |
+| `real/ddi_download.py` | the developer image's download into pymobiledevice3's cache |
 | `real/core.py` | what real feature modules share: `emit`, `err`, `classify`, `reclassify`, cache paths, `PortForward` |
 | `demo/daemon.py` | `DemoBackend(Backend)`: the made-up iPhone, same commands (a test checks real and demo register the same set; demo adds `demo.transport`) |
 | `demo/core.py` | the made-up iPhone's shared state (apps, pids, `event()`) for demo feature modules |

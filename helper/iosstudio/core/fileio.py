@@ -61,7 +61,7 @@ def path_key(path: Path | str) -> str:
 def load_json(path: Path, default: Any = None) -> Any:
     try:
         return json.loads(path.read_text())
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):      # RecursionError: thousands of nested brackets
         return default
 
 

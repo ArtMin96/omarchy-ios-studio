@@ -20,6 +20,8 @@ Card {
   readonly property bool online: svc.connected
   readonly property bool hasBattery: online && !!batt && batt.level !== null && batt.level !== undefined
   readonly property bool ddiOld: info.ddiMounted === true && info.ddiOutdated === true && info.developerMode !== false
+  readonly property string ddiText: !visible || info.developerMode === false ? "" : Model.ddiProgressText(svc.ddiProgress, svc.mountingDdi)
+  readonly property bool ddiFailed: ddiText !== "" && svc.ddiProgress.phase === "failed"
   readonly property bool narrow: width > 0 && width < Style.space(620)
 
   signal openScreen()
@@ -109,15 +111,34 @@ Card {
         Layout.fillWidth: true
         spacing: Theme.buttonGap
         visible: root.online && (root.info.developerMode === false || root.info.ddiMounted === false || root.ddiOld)
-        AppText {
+        // The note, or the progress in its place. The note keeps its room meanwhile, so nothing below moves.
+        Item {
+          id: noteArea
+          property real room: 0          // the note's height beside the usual button ("Try again" is narrower)
           Layout.fillWidth: true
           Layout.preferredWidth: 0
-          wrapMode: Text.Wrap
-          size: "small"; tone: "dim"
-          text: root.info.developerMode === false
-                ? "Developer Mode is needed to run your own apps."
-                : root.ddiOld ? "A newer developer image is available, and some features need it. Stop mirroring and debugging before you update."
-                : "The screen view, location and app launching need the developer tools loaded on the iPhone (about 20 MB, once per restart)."
+          implicitHeight: Math.max(root.ddiFailed ? room : note.implicitHeight, progress.implicitHeight)
+          AppText {
+            id: note
+            width: parent.width
+            anchors.verticalCenter: parent.verticalCenter
+            visible: root.ddiText === ""
+            onImplicitHeightChanged: if (!root.ddiFailed) noteArea.room = implicitHeight
+            wrapMode: Text.Wrap
+            size: "small"; tone: "dim"
+            text: root.info.developerMode === false
+                  ? "Developer Mode is needed to run your own apps."
+                  : root.ddiOld ? "A newer developer image is available, and some features need it. Stop mirroring and debugging before you update."
+                  : "The screen view, location and app launching need the developer tools loaded on the iPhone (about 20 MB, once per restart)."
+          }
+          AppText {
+            id: progress
+            width: parent.width
+            anchors.verticalCenter: parent.verticalCenter
+            wrapMode: Text.Wrap
+            size: "small"; tone: "dim"
+            text: root.ddiText
+          }
         }
         ActionButton {
           visible: root.info.developerMode === false
@@ -126,14 +147,16 @@ Card {
         }
         ActionButton {
           visible: root.info.developerMode !== false && root.info.ddiMounted === false
-          text: "Load developer tools"; glyph: Model.Glyph.download; kind: "primary"; compact: true
-          busy: root.svc.mountingDdi
+          text: root.ddiFailed ? "Try again" : "Load developer tools"
+          glyph: root.ddiFailed ? Model.Glyph.refresh : Model.Glyph.download; kind: "primary"; compact: true
+          busy: root.svc.ddiBusy
           onClicked: root.svc.mountDdi()
         }
         ActionButton {
           visible: root.ddiOld
-          text: "Update developer image"; glyph: Model.Glyph.download; compact: true
-          busy: root.svc.mountingDdi
+          text: root.ddiFailed ? "Try again" : "Update developer image"
+          glyph: root.ddiFailed ? Model.Glyph.refresh : Model.Glyph.download; compact: true
+          busy: root.svc.ddiBusy
           onClicked: root.svc.updateDdi()
         }
       }

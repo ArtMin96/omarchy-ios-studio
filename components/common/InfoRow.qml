@@ -65,7 +65,7 @@ Item {
       compact: true
       opacity: rowHover.hovered || activeFocus ? 1 : 0
       Behavior on opacity { NumberAnimation { duration: Theme.durHover } }
-      onClicked: { Util.execArgv(["wl-copy", "--", root.value]); root.copied(root.value) }
+      onClicked: { Util.execArgv(Model.clipboardArgv(["wl-copy", "--", root.value])); root.copied(root.value) }
     }
     Item { Layout.fillWidth: true }
     Row { id: trail; spacing: Theme.gapXs; visible: implicitWidth > 0 }

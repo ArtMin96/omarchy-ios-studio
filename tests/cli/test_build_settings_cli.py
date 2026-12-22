@@ -65,6 +65,13 @@ class BuildPath(unittest.TestCase):
         self.assertIn("Build settings", done["error"]["message"])
         self.assertEqual(done["error"]["fix"]["action"], "build-settings")
 
+    def test_a_signed_build_refuses_an_unencrypted_signin_server(self):
+        self.settings({"env": {"XTL_OMNISETTE_URL": "http://ani.example.org"}, "allowGenerated": True})
+        rc, ev = self.helper("build", "ipa", "--path", str(self.proj))
+        self.assertEqual((ev[-1]["ok"], ev[-1]["error"]["code"]), (False, "insecure-server"))
+        self.assertEqual(ev[-1]["error"]["fix"]["action"], "build-settings")
+        self.assertTrue(self.build()[0]["ok"])          # compiling talks to no server
+
     def test_dry_run_saves_nothing(self):
         d = self.settings({"prebuild": "./generate.sh", "allowGenerated": True}, dry=True)
         self.assertFalse(d["saved"])

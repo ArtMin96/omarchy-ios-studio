@@ -28,8 +28,12 @@ from iosstudio.core.output import HelperError
 KEY = "appearance"
 HOLD_S = 1800              # a temporary change ends by itself after this long without another appearance.set
 SETTLE = (0.2, 0.4, 0.8)   # waits between looks at whether the iPhone took a change
+FRESH_S = 15               # how long a read of every setting stands in for the ones a command doesn't change
 FORGET_S = 30              # a value that is the user's own again is forgotten once iOS had time to report changes
 RETRY_S = (0, 5, 20, 60)   # put-back attempts after one that couldn't reach the iPhone
+# While the developer image isn't on this computer the put-back waits for it, however long that takes: its download is
+# running, or it failed (no internet). It ends with the session, and the file then brings it back.
+IMAGE_WAIT_S = {"ddi-downloading": 20, "ddi-download": 300}
 
 STYLES = ("light", "dark")
 TEXT_SIZES = ("extraSmall", "small", "medium", "large", "extraLarge", "extraExtraLarge", "extraExtraExtraLarge",
@@ -100,6 +104,31 @@ def same(key: str, a: Any, b: Any) -> bool:
     return a == b
 
 
+def _unit(v: Any) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v <= 1
+
+
+def _name(v: Any) -> bool:
+    return isinstance(v, str) and 0 < len(v) <= 100
+
+
+def storable(key: str, v: Any) -> bool:
+    """Is `v` a value of `key` that can be written to the iPhone? For the file, which may be damaged. A text size or
+    filter this version doesn't know is fine: the iPhone's own values are remembered as they were read."""
+    if key == "colorFilter":
+        if not isinstance(v, dict) or not isinstance(v.get("enabled"), bool):
+            return False
+        kind, intensity = v.get("type"), v.get("intensity")
+        return (_name(kind) or kind is None and not v["enabled"]) and (intensity is None or _unit(intensity))
+    if key == "style":
+        return v in STYLES
+    if key in SWITCHES:
+        return isinstance(v, bool)
+    if key == "liquidGlass":
+        return _unit(v)
+    return key == "textSize" and _name(v)
+
+
 class Store:
     """What is remembered per iPhone: <folder>/<udid>.json, only while something is changed. folder None = memory."""
 
@@ -115,10 +144,13 @@ class Store:
             raw = fileio.load_json(self._path(udid), {}) if self.folder else {}
             raw = raw if isinstance(raw, dict) else {}
             part = {name: {k: v for k, v in (raw.get(name) if isinstance(raw.get(name), dict) else {}).items()
-                           if k in SETTINGS and (v is not None or k in WRITE_ONLY)}
+                           if storable(k, v) or v is None and k in WRITE_ONLY and name != "written"}
                     for name in ("original", "written", "hold")}
+            part["written"] = {k: v for k, v in part["written"].items() if k in WRITE_ONLY}
             part["hold"] = {k: v for k, v in part["hold"].items() if k in part["original"]}
-            self._mem[udid] = {**part, "at": raw.get("at") if isinstance(raw.get("at"), (int, float)) else 0.0}
+            at = raw.get("at")
+            known = isinstance(at, (int, float)) and 0 <= at <= time.time()      # not NaN, and not in the future
+            self._mem[udid] = {**part, "at": at if known else 0.0}
         return copy.deepcopy(self._mem[udid])
 
     def save(self, udid: str, saved: dict) -> None:
@@ -142,28 +174,45 @@ class Appearance:
         self.emit, self.log = emit, log
         self.lock = asyncio.Lock()
         self.held_by: str | None = None
-        self.retries: dict[str, asyncio.Task] = {}    # udid -> the background put-back
+        self.retries: dict[str, tuple[Any, asyncio.Task]] = {}    # udid -> (its session, the background put-back)
+        self.seen: tuple[str, float, dict] = ("", 0.0, {})        # udid, when (monotonic), the settings then
 
     # -- the phone
-    async def _read_all(self, s) -> dict[str, Any]:
-        """Every readable setting; the ones this iPhone refuses are left out."""
-        out, last = {}, None
+    async def _read(self, s, keys=READABLE) -> dict[str, Any]:
+        """Every readable setting; the ones this iPhone refuses are left out. Each read opens a connection, so with
+        `keys` (what a command is about) the others may be from a moment ago."""
+        udid, at, seen = self.seen
+        known = seen if udid == s.udid and time.monotonic() - at <= FRESH_S else {}
+        out, last = {k: v for k, v in known.items() if k not in keys}, None
+        if not out:
+            at = time.monotonic()
         for key in READABLE:
-            try:
-                out[key] = await self.phone.read(s, key)
-            except Unsupported as exc:
-                last = exc
+            if key not in out:
+                try:
+                    out[key] = await self.phone.read(s, key)
+                except Unsupported as exc:
+                    last = exc
         if not out:
             raise HelperError("appearance-unavailable", "Your iPhone didn't answer for its display settings. Unlock "
                               "it and try again.", None, str(last))
+        self.seen = (s.udid, at, dict(out))
         return out
 
-    async def _settle(self, s, now: dict, wanted: dict) -> list[str]:
-        """Re-read the changed settings into `now` until they match; the names of those that don't."""
-        left = [k for k in wanted if k in READABLE]
+    async def _write(self, s, key: str, value: Any) -> None:
+        self.seen[2].pop(key, None)
+        await self.phone.write(s, key, value)
+
+    async def _settle(self, s, now: dict, wanted: dict, *, just_read: bool = False) -> list[str]:
+        """Re-read the changed settings into `now` until they match; the names of those that don't. just_read:
+        `now` was read after the change, so only what doesn't match yet is read again."""
+        left = [k for k in wanted if k in READABLE and not (just_read and same(k, now.get(k), wanted[k]))]
+        if not left:
+            return left
         for delay in (*SETTLE, None):
             for key in left:
                 now[key] = await self.phone.read(s, key)
+                if same(key, now[key], wanted[key]):
+                    self.seen[2][key] = now[key]
             left = [k for k in left if not same(k, now[k], wanted[k])]
             if not left or delay is None:
                 return left
@@ -206,7 +255,7 @@ class Appearance:
         try:
             for key, before in list(saved["hold"].items()):
                 try:
-                    await self.phone.write(s, key, WRITE_ONLY[key] if before is None else before)
+                    await self._write(s, key, WRITE_ONLY[key] if before is None else before)
                 except Unsupported as exc:    # trying again won't help; `original` still offers it in Restore
                     self.log(f"appearance: {key} couldn't be put back: {exc}")
                     saved["hold"].pop(key)
@@ -226,8 +275,8 @@ class Appearance:
             saved = self.store.load(s.udid)
             wanted = {k: v for k, v in saved["hold"].items() if v is not None}
             await self._end_hold(s, saved)
-            now = await self._read_all(s)
-            await self._settle(s, now, wanted)
+            now = await self._read(s, wanted)
+            await self._settle(s, now, wanted, just_read=True)
             self._announce(self._view(d, s, saved, now))
 
     async def _closed(self, d, s, reason: str) -> None:
@@ -241,19 +290,34 @@ class Appearance:
             raise
 
     def retry(self, d, s) -> None:
-        """Put an ended hold back in the background, as soon as the iPhone can be reached."""
-        if s.udid not in self.retries:
-            t = self.retries[s.udid] = d.bg.spawn(self._retry(d, s), name=f"appearance-{s.udid}")
-            t.add_done_callback(lambda _t: self.retries.pop(s.udid, None))
+        """Put an ended hold back in the background, as soon as the iPhone can be reached. One per iPhone: a new
+        session (another iPhone was selected in between) takes over from the old one's, which can't reach it."""
+        if s.udid in self.retries:
+            if self.retries[s.udid][0] is s:
+                return
+            self.stop_retry(self.retries[s.udid][0])
+        t = d.bg.spawn(self._retry(d, s), name=f"appearance-{s.udid}")
+        self.retries[s.udid] = (s, t)
+        t.add_done_callback(lambda t: self.retries.get(s.udid) == (s, t) and self.retries.pop(s.udid))
+
+    def stop_retry(self, s) -> None:
+        """`s` ended: what is left to put back stays in the file, for recover() on the next session."""
+        if self.retries.get(s.udid, (None,))[0] is s:
+            self.retries.pop(s.udid)[1].cancel()
 
     async def _retry(self, d, s) -> None:
-        for delay in RETRY_S:
+        left = iter(RETRY_S)
+        delay = next(left)
+        while delay is not None:
             await asyncio.sleep(delay)
             try:
                 await self.connected(s)
+                if self.store.load(s.udid)["hold"]:
+                    await self.ready(d, s)      # an iPhone that restarted has no developer image any more
                 return await self._put_back(d, s)
             except Exception as exc:  # noqa: BLE001
                 self.log(f"appearance: putting the settings back failed: {exc!r}")
+                delay = IMAGE_WAIT_S.get(getattr(exc, "code", "")) or next(left, None)
 
     def recover(self, d, s) -> None:
         """A hold nobody has any more (the last daemon crashed, or the phone was gone at the end): put it back."""
@@ -268,7 +332,7 @@ class Appearance:
             saved = self.store.load(s.udid)
             if not d.resources.held(KEY):
                 await self._end_hold(s, saved)
-            now = await self._read_all(s)
+            now = await self._read(s)
             # Put back on the iPhone itself, in Settings: nothing left to restore. Not right after a change, when
             # iOS may still report the value from before it.
             if time.time() - saved["at"] > FORGET_S:
@@ -292,7 +356,7 @@ class Appearance:
             saved = self.store.load(s.udid)
             if not d.resources.held(KEY):
                 await self._end_hold(s, saved)
-            now = await self._read_all(s)
+            now = await self._read(s, values)
             targets = dict(values)
             for key in values:
                 if key in READABLE and key not in now:
@@ -321,7 +385,7 @@ class Appearance:
             try:
                 for key, value in targets.items():
                     try:
-                        await self.phone.write(s, key, value)
+                        await self._write(s, key, value)
                     except Unsupported as exc:
                         raise HelperError("not-supported", f"Your iPhone didn't accept the change to {key}.", None,
                                           str(exc)) from None
@@ -360,13 +424,12 @@ class Appearance:
         async with self.lock:
             await self.ready(d, s)
             saved = self.store.load(s.udid)
-            now = await self._read_all(s)
             wanted, assumed, failed = {}, [], []
             try:
                 for key, own in list(saved["original"].items()):
                     value = WRITE_ONLY[key] if key in WRITE_ONLY else own
                     try:
-                        await self.phone.write(s, key, value)
+                        await self._write(s, key, value)
                     except Unsupported as exc:
                         self.log(f"appearance: {key} couldn't be restored: {exc}")
                         failed.append(key)
@@ -378,7 +441,8 @@ class Appearance:
                         assumed.append({"key": key, "value": value})
             finally:
                 self.store.save(s.udid, saved)
-            failed += await self._settle(s, now, wanted)
+            now = await self._read(s, wanted)
+            failed += await self._settle(s, now, wanted, just_read=True)
             return {**self._announce(self._view(d, s, saved, now)), "restored": [k for k in wanted if k not in failed],
                     "assumed": assumed, "failed": failed}
 
@@ -389,7 +453,11 @@ def register(reg, ap: Appearance) -> None:
     reg.command("appearance.release", ap.release)
     reg.command("appearance.reset", ap.reset)
 
+    @reg.on_session_end
+    def session_ended(_d, s):
+        ap.stop_retry(s)
+
     @reg.on_shutdown
     def stop_retries(_d):
-        for t in list(ap.retries.values()):
-            t.cancel()
+        for s, _t in list(ap.retries.values()):
+            ap.stop_retry(s)

@@ -5,7 +5,8 @@ import "../common"
 import "../../lib/Model.js" as Model
 
 // Screen tab: turn the iPhone, and copied text between it and this computer. Both clipboards are read only by
-// a click here, over pipes, and the text is never shown, kept or logged.
+// a click here, over pipes, and the text is never shown, kept or logged. The phone's text is marked as sensitive on
+// this computer's clipboard, so that clipboard histories skip it.
 Card {
   id: root
   required property var app
@@ -48,10 +49,11 @@ Card {
         root.app.toast(d.kind === "empty" ? "Your iPhone's clipboard is empty." : "Your iPhone's clipboard has no text on it.", "info")
         return
       }
-      root.app.logs.copyText(d.text, function(done) {
+      root.app.logs.copyPrivateText(d.text, function(done, marked) {
         root.running = ""
-        if (done === false) root.app.toast("The text couldn't be copied on this computer.", "error")
-        else root.app.toast(d.truncated ? "Copied the first " + Model.formatBytes(1 << 20) + " from your iPhone." : "Copied from your iPhone. Paste it here.", "ok")
+        if (!done) { root.app.toast("The text couldn't be copied on this computer.", "error"); return }
+        const copied = d.truncated ? "Copied the first " + Model.formatBytes(1 << 20) + " from your iPhone." : "Copied from your iPhone. Paste it here."
+        root.app.toast(marked ? copied : copied + " It may stay in this computer's clipboard history.", marked ? "ok" : "warn")
       })
     }, 130000)
   }
@@ -63,9 +65,19 @@ Card {
 
   Process {
     id: paste
-    // one byte over the daemon's limit, so a longer text is refused instead of cut
-    command: ["sh", "-c", "wl-paste --no-newline --type text 2>/dev/null | head -c 1048577"]
-    stdout: StdioCollector { onStreamFinished: root.send(this.text) }
+    property int code: -1
+    property bool read: false
+    command: ["bash", "-c", Model.PASTE_TEXT]
+    onStarted: { code = -1; read = false }
+    stdout: StdioCollector { id: pasted; onStreamFinished: { paste.read = true; paste.finish() } }
+    onExited: function(exitCode) { paste.code = exitCode; paste.finish() }
+    // Its end and the end of its output come in either order.
+    function finish() {
+      if (code < 0 || !read) return
+      if (!Model.clipboardHung(code)) { root.send(pasted.text); return }
+      root.running = ""
+      root.app.toast("This computer's clipboard didn't answer. Copy the text again, then try once more.", "error")
+    }
   }
 
   Flow {

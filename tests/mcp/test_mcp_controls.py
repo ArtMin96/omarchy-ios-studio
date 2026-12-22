@@ -11,6 +11,7 @@ from unittest import mock
 
 from iosstudio_mcp import helper
 from iosstudio_mcp.core import budget as B
+from iosstudio_mcp.models import RouteResult
 from iosstudio_mcp.tools import controls as C
 from iosstudio_mcp.tools import device as D
 from iosstudio_mcp.tools import jobs as JOBS
@@ -29,14 +30,22 @@ class Annotations(ToolCase):
     async def test_kinds(self):
         a = registered(C).annotations
         self.assertTrue(a["ios_device_restart"].destructive_hint)
-        self.assertTrue(a["ios_clipboard_get"].read_only_hint)
-        for name in ("ios_clipboard_set", "ios_rotate", "ios_sysdiagnose", "ios_notification_post"):
+        self.assertTrue(a["ios_clipboard_get"].open_world_hint)
+        for name in ("ios_clipboard_get", "ios_clipboard_set", "ios_rotate", "ios_sysdiagnose", "ios_notification_post"):
             self.assertFalse(a[name].read_only_hint, name)
 
     async def test_the_descriptions_warn(self):
         tools = registered(C).tools
         self.assertIn("private iPhone clipboard", tools["ios_clipboard_get"].__doc__)
-        self.assertIn("personal data", tools["ios_sysdiagnose"].__doc__)
+        self.assertIn("personal data", " ".join(tools["ios_sysdiagnose"].__doc__.split()))
+
+    async def test_text_from_outside_is_marked_untrusted(self):
+        from iosstudio_mcp import server
+        self.assertIn("untrusted", server.INSTRUCTIONS)
+        self.assertIn("untrusted", registered(C).tools["ios_clipboard_get"].__doc__)
+        for model, field in ((C.Clipboard, "text"), (C.SeenNotification, "name"), (C.Sysdiagnose, "file"),
+                             (RouteResult, "name")):
+            self.assertIn("ntrusted", model.model_fields[field].description or "", model.__name__)
 
 
 class Clipboard(ToolCase):
@@ -102,9 +111,17 @@ class Sysdiagnose(ToolCase):
         return {"running": True, "phase": "collecting", "startedAt": 5.0, "startedBy": "mcp-1", "bytes": 0, "total": None,
                 "seconds": 1.0, **more}
 
+    async def test_it_is_a_dry_run_first(self):
+        d = await self.data(C, "ios_sysdiagnose")
+        self.assertEqual(d["state"], "dry_run")
+        self.assertNotIn("job_id", d)
+        self.assertTrue(any("personal data" in w for w in d["would"]))
+        self.assertIn("confirm=true", d["next_steps"][0])
+        self.assertEqual(self.daemon.count("sysdiagnose.start"), 0)
+
     async def test_job(self):
         self.daemon.replies["sysdiagnose.start"] = self.daemon.replies["sysdiagnose.status"] = (0, self.status())
-        d = await self.data(C, "ios_sysdiagnose", wait_seconds=0)
+        d = await self.data(C, "ios_sysdiagnose", confirm=True, wait_seconds=0)
         self.assertEqual((d["state"], d["phase"]), ("running", "collecting"))
         self.assertIn(d["job_id"], d["next_steps"][0])
         self.daemon.replies["sysdiagnose.status"] = (0, self.status(
@@ -118,14 +135,14 @@ class Sysdiagnose(ToolCase):
         self.daemon.replies["sysdiagnose.start"] = (0, self.status())
         self.daemon.replies["sysdiagnose.status"] = (0, self.status(
             running=False, phase="failed", error={"code": "failed", "message": "It broke."}))
-        d = await self.data(C, "ios_sysdiagnose", wait_seconds=5)
+        d = await self.data(C, "ios_sysdiagnose", confirm=True, wait_seconds=5)
         self.assertEqual((d["state"], d["error"]), ("failed", "It broke. [failed]"))
         self.daemon.replies["sysdiagnose.status"] = (0, {"running": False, "phase": "idle"})
-        self.assertEqual((await self.data(C, "ios_sysdiagnose", wait_seconds=5))["state"], "failed")
+        self.assertEqual((await self.data(C, "ios_sysdiagnose", confirm=True, wait_seconds=5))["state"], "failed")
 
     async def test_cancel_tells_the_daemon(self):
         self.daemon.replies["sysdiagnose.start"] = self.daemon.replies["sysdiagnose.status"] = (0, self.status())
-        d = await self.data(C, "ios_sysdiagnose", wait_seconds=0)
+        d = await self.data(C, "ios_sysdiagnose", confirm=True, wait_seconds=0)
 
         def cancel(_args):
             st = self.status(running=False, phase="cancelled", reason="cancelled")

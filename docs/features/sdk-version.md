@@ -38,10 +38,11 @@ linker. `sdk_version.repair()` adds a marked block to it. When a link names the 
 `-platform_version` with the SDK's own version, and the linker takes the last one.
 
 - The versions for iPhone, simulator and Mac come from each SDK's `SDKSettings.json` and are written into the script
-  when it is repaired. A link starts no extra process and takes a few hundredths of a second longer at most.
+  when it is repaired. A link takes a few hundredths of a second longer at most.
 - A platform without a readable `SDKSettings.json` keeps its arguments. So do links that already name another SDK version,
   and the `-r` calls that combine object files.
-- Very long links arrive as an `@file` of arguments. The block reads the version from that file.
+- Very long links arrive as an `@file` of arguments. The block finds the version in that file
+  with one `grep`, so 10,000 object files cost no more than a few.
 - The write is atomic and keeps the file's mode. SwiftBuild sees a new linker file and links again, without compiling.
 - Only the script xtool is known to write (by its SHA-256) is changed. An unknown one is left alone, and the iOS SDK row in Setup says so.
   A script that handles `-platform_version` itself counts as fine.
@@ -49,7 +50,8 @@ linker. `sdk_version.repair()` adds a marked block to it. When a link names the 
 ## When it runs
 
 - `setup check`, which the app runs when it starts and agents run through `ios_status` and `ios_toolchain_check`. This is how
-  an SDK installed earlier gets the repair, once. It is the only thing `setup check` ever writes.
+  an SDK installed earlier gets the repair, once. It is the only thing `setup check` ever
+  changes (besides its own cache files).
 - At the start of every `setup install`, and again after each step, because an SDK build or repair puts xtool's own script back.
 - At the end of every SDK repair (`installers.run_sdk_repair`), also the one that puts the old build tools back when an
   update of the iOS build scripts fails.

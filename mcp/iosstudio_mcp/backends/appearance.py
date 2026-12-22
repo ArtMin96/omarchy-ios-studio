@@ -34,5 +34,6 @@ async def hold(state: AppState, values: dict, udid: str | None) -> dict:
 
 
 async def release(state: AppState, udid: str | None) -> bool:
-    """End the hold. False: the iPhone couldn't be reached; the daemon puts the settings back once it can be."""
+    """End the hold. False: that didn't work now (the iPhone is away, or its developer image is
+    still being downloaded); the daemon puts the settings back as soon as it can."""
     return bool((await call(state, "release", udid=udid)).get("restored"))

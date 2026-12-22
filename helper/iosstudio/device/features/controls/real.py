@@ -10,6 +10,7 @@ import asyncio
 
 from pymobiledevice3.remote.core_device.orientation_service import OrientationService
 from pymobiledevice3.remote.core_device.pasteboard_service import (
+    POLICY_ALL_PROMISED,
     POLICY_ALL_RESOLVED,
     POLICY_PROMISE_SECONDARY,
     PasteboardService,
@@ -65,10 +66,17 @@ def register(reg):
     @reg.command("clipboard.get")
     async def c_clip_get(d, a):
         s = d.need_session(a)
-        # Each item's first type only: the iPhone answers at once. Loading the others can stall its clipboard,
-        # for every app, for about a minute (Notes copies), so that is only done when asked for.
-        view = C.clip_view(await on_pasteboard(
-            s, lambda board: board.get(data_policy=POLICY_PROMISE_SECONDARY), CALL_S))
+
+        async def quick(board) -> dict:
+            """What was copied, without any data (a picture may be 20 MB), then each item's first type if that is
+            text. The iPhone answers both at once."""
+            offered = await board.get(data_policy=POLICY_ALL_PROMISED)
+            if C.text_first(offered):
+                offered = await board.get(data_policy=POLICY_PROMISE_SECONDARY)
+            return C.clip_view(offered)
+        view = await on_pasteboard(s, quick, CALL_S)
+        # Loading the other types can stall the phone's clipboard, for every app, for about a minute (Notes copies),
+        # so that is only done when asked for.
         if view["kind"] == "slow" and a.get("full"):
             view = C.clip_view(await on_pasteboard(
                 s, lambda board: board.get(data_policy=POLICY_ALL_RESOLVED), SLOW_CLIP_S))
