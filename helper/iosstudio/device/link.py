@@ -1,7 +1,7 @@
 """Transport to the iPhone for iosstudio-deviced: USB (usbmux) and Wi-Fi, both without root.
 
-Adapted from omarchy-apple-dev and earlier helper scripts (verified with pymobiledevice3 11.49.0 on
-iOS 27.2). Wi-Fi: the phone advertises _remotepairing._tcp over Bonjour; the answer is matched to
+Adapted from omarchy-apple-dev and earlier helper scripts (both paths checked on a phone with iOS 27.2;
+the tested pymobiledevice3 is TESTED_PYMOBILEDEVICE3 below). Wi-Fi: the phone advertises _remotepairing._tcp over Bonjour; the answer is matched to
 our RemotePairing record (~/.local/share/pymobiledevice3/remote_<udid>.plist) and pair-verified,
 then a userspace TCP/IP stack (PyTCP) carries the tunnel, so there's no TUN device and no root.
 USB: the CoreDeviceProxy lockdown service over usbmuxd on the same userspace stack.
@@ -21,7 +21,7 @@ import plistlib
 from datetime import UTC, datetime
 from pathlib import Path
 
-TESTED_PYMOBILEDEVICE3 = "11.49.0"
+TESTED_PYMOBILEDEVICE3 = "11.82.0"
 BONJOUR_TIMEOUT_S = 10
 RSD_TIMEOUT_S = 30
 LOCKDOWN_DIR = Path("/var/lib/lockdown")

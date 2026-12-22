@@ -322,7 +322,7 @@ DeviceInfo:
   "battery": {"level": 84, "charging": false, "external": false, "cycleCount": 322, "health": 91},
   "storage": {"total": 256000000000, "free": 120000000000, "used": 136000000000},
   "developerMode": true, "ddiMounted": true, "locked": false, "passcodeSet": true,
-  "wifiPaired": true, "usbPaired": true, "pymobiledevice3": "11.49.0"
+  "wifiPaired": true, "usbPaired": true, "pymobiledevice3": "11.82.0"
 }
 ```
 
@@ -539,7 +539,7 @@ UIAccessibilityTraits names (`button`, `selected`, `notEnabled`, `header`, `togg
 and fails with `stale-element` when there was no walk or the app's pid changed. By label it walks
 first (8 s at most) and matches the label or identifier, case-insensitively: `exact` (the default)
 or `contains`. It sends the Activate action (`AXAction-2010`) with the element in the archive format
-of an attribute read (pymobiledevice3 11.49's `perform_press` is ignored on iOS 27.3), waits 0.8 s and
+of an attribute read (iOS 27.3 ignores the one pymobiledevice3's `perform_press` sends), waits 0.8 s and
 walks again, all within about 20 s. `changes` compares the two walks: elements with the same
 identifier, then the same label and role, whose label or value changed go in
 `changedValues: [{label, from, to}]` (named by the identifier when the label itself changed); the

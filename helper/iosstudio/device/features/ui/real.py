@@ -304,7 +304,7 @@ def _resolve(a, elements: list[dict]) -> dict:
 
 
 async def press_bytes(ax, b: bytes) -> None:
-    """Activate (AXAction-2010) one element. pymobiledevice3 11.49's perform_press puts the element
+    """Activate (AXAction-2010) one element. pymobiledevice3's own perform_press puts the element
     bytes outside PlatformElementValue_v1 and iOS 27.3 silently ignores it; this sends the same
     element archive as element_attribute does (checked on the phone: the button fires)."""
     await ax._invoke("deviceElement:performAction:withValue:", AccessibilityAudit._serialize_element(b),
