@@ -84,7 +84,7 @@ GridLayout {
   function copyShot() {
     var go = function(p) {
       var type = /\.jpe?g$/i.test(p) ? "image/jpeg" : "image/png"
-      Util.execArgv(["sh", "-c", "wl-copy --type \"$2\" < \"$1\"", "sh", p, type])
+      Util.execArgv(Model.clipboardArgv(["sh", "-c", "wl-copy --type \"$2\" < \"$1\"", "sh", p, type]))
       root.app.toast("Screenshot copied to the clipboard", "ok")
     }
     if (root.currentFile) go(root.currentFile)

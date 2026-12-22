@@ -226,7 +226,7 @@ def ddi_older(build: str, latest: str, known: list[str] | None = None) -> bool |
         return False
     if known and build in known and latest in known:
         return known.index(build) < known.index(latest)
-    a, b = (re.match(r"(\d+)([A-Z])", x) for x in (build, latest))
+    a, b = (re.match(r"(\d{1,4})([A-Z])", x) for x in (build, latest))
     if not a or not b or a.groups() == b.groups():
         return None
     return (int(a[1]), a[2]) < (int(b[1]), b[2])

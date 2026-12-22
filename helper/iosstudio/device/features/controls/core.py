@@ -70,6 +70,13 @@ def clip_view(snapshot: dict) -> dict:
     return {"kind": kind, "text": None, "bytes": 0, "truncated": False}
 
 
+def text_first(snapshot: dict) -> bool:
+    """Is text the first type of any item, the one the quick read loads?"""
+    board = snapshot.get("pasteboard")
+    items = (board if isinstance(board, dict) else snapshot).get("items") or []
+    return any((item.get("types") or [""])[0] in TEXT_LIKE for item in items)
+
+
 # ---------------------------------------------------------------- rotate, restart
 
 def direction(args: dict) -> str:

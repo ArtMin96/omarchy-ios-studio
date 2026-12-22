@@ -52,6 +52,7 @@ class Phone:
         self.refuse: set = set()
         self.gone = False
         self.open = 0
+        self.opened = 0
 
     def service(self, core_device_error):
         phone = self
@@ -82,6 +83,7 @@ class Phone:
                 if phone.gone:
                     raise ConnectionError("gone")
                 phone.open += 1
+                phone.opened += 1
                 return self
 
             async def __aexit__(self, *exc):
@@ -125,7 +127,11 @@ class Case(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(p.stop)
         self.ap = d.registry.lookup("appearance.get").__self__
         self.ap.store = core.Store(self.folder)
-        s = self.s = self.daemon_mod.Session(d, UDID)
+        d.session = self.s = self.daemon_mod.Session(d, UDID)
+        self.plug_in(self.s)
+        self.addAsyncCleanup(d.shutdown)
+
+    def plug_in(self, s):
         s.rsd = types.SimpleNamespace(udid=UDID, all_values={}, peer_info={"Services": {self.g["SERVICE"]: {}}})
         s.where = {"transport": "usb"}
 
@@ -133,8 +139,9 @@ class Case(unittest.IsolatedAsyncioTestCase):
             pass
         s.ensure_ddi = mounted
         s.connected.set()
-        d.session = s
-        self.addAsyncCleanup(d.shutdown)
+
+    async def retries_done(self):
+        await asyncio.wait_for(asyncio.gather(*(t for _s, t in self.ap.retries.values())), 5)
 
     async def call(self, cmd, **a):
         return await self.d.dispatch(cmd, a)
@@ -235,6 +242,33 @@ class Changing(Case):
             await self.fails("failed", self.set(style="dark"))
         self.assertEqual(self.phone.sets, [])
 
+    async def test_a_damaged_file_loses_only_its_bad_values(self):
+        file = self.folder / f"{UDID}.json"
+        good = {"style": "dark", "textSize": "aSizeOfALaterIOS", "colorFilter": {"enabled": True, "type": "Tritanopia",
+                "intensity": 0.5}, "reduceMotion": True, "liquidGlass": None}
+        bad = [{"style": v} for v in ("purple", {"a": 1}, 5, None, [])]
+        bad += [{"colorFilter": v} for v in ("x", {}, {"enabled": 1}, {"enabled": True}, {"enabled": True, "type": [1]},
+                                             {"enabled": True, "type": "Tritanopia", "intensity": "1"})]
+        bad += [{"textSize": 5}, {"textSize": ""}, {"textSize": "x" * 10_000}, {"reduceMotion": "yes"},
+                {"liquidGlass": "zz"}, {"unknown": True}]
+        texts = [json.dumps({"original": {**good, **b}, "hold": {**good, **b}, "written": {"liquidGlass": 0.5, "style": 1},
+                             "at": at}) for b in bad for at in (float("nan"), 1e300, "x")]
+        texts += ["[" * 200_000, "[1]", '{"original":', '{"original": [], "hold": 3, "written": "x"}', "\0"]
+        for text in texts:
+            with self.subTest(text[:150]):
+                file.write_text(text)
+                saved = core.Store(self.folder).load(UDID)
+                for part in ("original", "hold"):
+                    for key, value in saved[part].items():
+                        self.assertEqual(value, good[key])
+                if text.startswith('{"original": {'):
+                    self.assertGreaterEqual(len(saved["original"]), len(good) - 1)
+                    self.assertEqual((saved["written"], saved["at"]), ({"liquidGlass": 0.5}, 0.0))
+                self.ap.store = core.Store(self.folder)
+                for cmd, args in (("get", {}), ("set", {"values": {"style": "dark"}}), ("reset", {})):
+                    await self.call(f"appearance.{cmd}", **args)
+                self.assertIsNone(self.saved())
+
     async def test_write_only_settings_are_never_guessed(self):
         out = await self.set(increaseContrast=False, liquidGlass=0.2)
         row = self.row(out, "increaseContrast")
@@ -278,6 +312,47 @@ class Changing(Case):
         self.phone.refuse = {"increase_contrast"}
         await self.fails("not-supported", self.set(style="dark", increaseContrast=True))
         self.assertEqual(self.saved()["original"], {"style": "light"})    # nothing to restore for the refused one
+
+
+class Connections(Case):
+    """Every read and write opens a connection to the iPhone, so none is made for what is known."""
+
+    async def opened(self, coro) -> int:
+        before = self.phone.opened
+        self.last = await coro
+        return self.phone.opened - before
+
+    async def test_only_what_a_command_is_about(self):
+        self.assertEqual(await self.opened(self.call("appearance.get")), 6)
+        self.assertEqual(await self.opened(self.set(style="dark")), 3)                     # before, change, after
+        self.assertEqual(self.row(self.last, "textSize")["value"], "medium")
+        self.assertEqual(await self.opened(self.call("appearance.reset")), 2)
+        self.assertEqual((self.row(self.last, "style")["value"], self.last["restored"]), ("light", ["style"]))
+        self.assertEqual(await self.opened(self.call("appearance.get")), 6)                # asked for: read again
+
+    async def test_a_hold_and_its_end(self):
+        self.assertEqual(await self.opened(self.set(hold=True, style="dark")), 8)
+        self.assertEqual(await self.opened(self.set(hold=True, textSize="small")), 5)      # and the style back
+        self.assertEqual(await self.opened(self.call("appearance.release")), 4)       # both put back and read
+
+    async def test_nothing_old_is_shown_or_remembered(self):
+        await self.call("appearance.get")
+        self.phone.v.update(user_interface_style="dark", device_text_size="large")         # changed on the iPhone
+        out = await self.set(style="light")
+        self.assertEqual(self.row(out, "style")["original"], "dark")                       # never from the last read
+        self.ap.seen = (UDID, self.ap.seen[1] - core.FRESH_S - 1, self.ap.seen[2])
+        self.assertEqual(self.row(await self.set(style="dark"), "textSize")["value"], "large")
+
+    async def test_a_change_without_an_answer_is_read_again(self):
+        await self.call("appearance.get")
+        write = self.g["Phone"].write
+
+        async def lost(ph, s, key, value):
+            await write(ph, s, key, value)
+            raise ConnectionError("gone after the change")
+        with mock.patch.object(self.g["Phone"], "write", lost), self.assertRaises(ConnectionError):
+            await self.set(style="dark")
+        self.assertEqual(self.row(await self.set(textSize="small"), "style")["value"], "dark")
 
 
 class Holding(Case):
@@ -334,16 +409,53 @@ class Holding(Case):
         self.assertEqual(self.saved()["hold"], {"style": "light"})
         self.phone.gone = False
         self.s.connected.set()
-        await asyncio.wait_for(asyncio.gather(*self.ap.retries.values()), 5)
+        await self.retries_done()
         self.assertEqual(self.phone.v["user_interface_style"], "light")
         self.assertIsNone(self.saved())
+
+    async def test_a_put_back_waiting_for_the_phone_moves_to_its_next_session(self):
+        await self.set(hold=True, style="dark")
+        self.phone.gone = True
+        self.s.connected.clear()
+        await self.call("appearance.release")
+        old, (_s, waiting) = self.s, self.ap.retries[UDID]
+        for _ in range(5):
+            await asyncio.sleep(0)
+        self.assertFalse(waiting.done())                  # it waits for the phone
+        with mock.patch.object(self.daemon_mod.Session, "start"):
+            await self.d.select("00008150-ANOTHER")
+            for _ in range(5):
+                await asyncio.sleep(0)
+            self.assertTrue(waiting.cancelled())
+            self.assertEqual((self.ap.retries, self.saved()["hold"]), ({}, {"style": "light"}))
+            self.s = await self.d.select(UDID)
+        self.phone.gone = False
+        self.plug_in(self.s)
+        self.d.registry.info(self.d, self.s)              # deviceInfo of the new session
+        await self.retries_done()
+        self.assertEqual((self.phone.v["user_interface_style"], self.saved()), ("light", None))
+        # one that starts when its session is already over (a release that was still running) ends at once
+        self.ap.retry(self.d, old)
+        with self.assertRaises(asyncio.CancelledError):
+            await self.retries_done()
+
+    async def test_a_late_retry_of_the_old_session_gives_way(self):
+        old = types.SimpleNamespace(udid=UDID, connected=asyncio.Event(), closing=False)
+        self.ap.retry(self.d, old)
+        self.ap.store.save(UDID, {"original": {"style": "light"}, "written": {}, "hold": {"style": "light"}, "at": 0.0})
+        self.phone.v["user_interface_style"] = "dark"
+        self.ap.recover(self.d, self.s)
+        await self.retries_done()
+        self.assertEqual(self.phone.v["user_interface_style"], "light")
+        await asyncio.sleep(0)
+        self.assertEqual(self.ap.retries, {})
 
     async def test_the_next_daemon_puts_a_crashed_ones_hold_back(self):
         await self.set(textSize="large")
         await self.set(hold=True, style="dark", textSize="small")
         self.start_daemon()
         self.d.registry.info(self.d, self.s)      # the first deviceInfo of the session
-        await asyncio.wait_for(asyncio.gather(*self.ap.retries.values()), 5)
+        await self.retries_done()
         self.assertEqual((self.phone.v["user_interface_style"], self.phone.v["device_text_size"]), ("light", "large"))
         self.assertEqual(self.saved()["original"], {"textSize": "medium"})
 

@@ -12,6 +12,7 @@ a second doesn't flood the phone; a speed change applies at once, without a jump
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import math
 import stat
 import time
@@ -33,6 +34,7 @@ MAX_GAP_S = 300.0                 # a longer pause between two points (a break, 
 TICK_S = 1.0
 SPEED_MIN, SPEED_MAX = 0.1, 100.0
 EARTH_M = 6_371_000
+UNDO_S = 30.0                     # taking back a place that was sent but not kept
 KINDS = ("trkpt", "rtept", "wpt")   # first kind present wins
 
 
@@ -253,12 +255,14 @@ class Player:
         """End it (state "stopped", or "failed" when it has an error) and wait for the last apply() to end."""
         self.stopping = True
         t, self.task = self.task, None
-        if t is not None and not t.done():
-            t.cancel()
-            await asyncio.wait({t}, timeout=3)
-        self.state = "failed" if self.error else "stopped"
-        self.reason = "error" if self.error else REASONS.get(reason, reason)
-        self.announce(self.status())
+        try:
+            if t is not None and not t.done():
+                t.cancel()
+                await asyncio.wait({t}, timeout=3)
+        finally:
+            self.state = "failed" if self.error else "stopped"
+            self.reason = "error" if self.error else REASONS.get(reason, reason)
+            self.announce(self.status())
 
 
 # ====================================================================== the commands
@@ -278,7 +282,33 @@ def register(reg, phone: Phone) -> None:
     """location.set / clear (one place, kept until cleared) and location.check / play / speed / stop / route
     (a GPX route, a resource of the client that plays it: letting go of it brings the real location back)."""
     cur: dict[str, Player | None] = {"player": None}
-    switching = asyncio.Lock()       # one location.play at a time swaps the route
+    switching = asyncio.Lock()       # one location.set or location.play at a time takes over
+    sent = 0                         # places those two sent: which of them the phone's location is from
+
+    @contextlib.asynccontextmanager
+    async def taking_over(ctx, s):
+        """Around sending a place until it is recorded. A call that fails or is cancelled in between may have moved
+        the phone, so what was there before comes back: the route still playing, or the real location. In the
+        background, as nobody may be waiting any more; a newer place wins."""
+        nonlocal sent
+        async with switching:
+            sent += 1
+            mine = sent
+            try:
+                yield
+            except BaseException:
+                async def undo() -> None:
+                    async with switching:
+                        if sent != mine:
+                            return
+                        p = ctx.resources.handle(ROUTE_KEY)
+                        if p is not None:
+                            await phone.put(s, *p.route.at(p.t))
+                        else:
+                            await phone.clear(s)
+                            phone.note(s, None)
+                ctx.bg.spawn(asyncio.wait_for(undo(), UNDO_S), name="location-undo")
+                raise
 
     async def drop_route(ctx) -> None:
         """Another place takes over from the route that is playing, without a jump to the real one."""
@@ -296,9 +326,10 @@ def register(reg, phone: Phone) -> None:
         if not (-90 <= lat <= 90 and -180 <= lon <= 180):
             raise DeviceError("bad-args", "Latitude must be between -90 and 90, longitude between -180 and 180.")
         s = await phone.session(ctx, a)
-        await drop_route(ctx)
-        await phone.put(s, lat, lon)
-        phone.note(s, {"lat": lat, "lon": lon})
+        async with taking_over(ctx, s):
+            await drop_route(ctx)
+            await phone.put(s, lat, lon)
+            phone.note(s, {"lat": lat, "lon": lon})
         return {"lat": lat, "lon": lon}
 
     @reg.command("location.clear")
@@ -345,8 +376,10 @@ def register(reg, phone: Phone) -> None:
                 await phone.clear(s)
 
         lat, lon = route.points[0]
-        async with switching:
+        async with taking_over(ctx, s):
             await put(lat, lon)          # a phone that can't do this says so here, not in an event
+            if asyncio.current_task().cancelling():      # Python 3.11 can lose the cancel, see Player.run
+                raise asyncio.CancelledError
             await drop_route(ctx)
             await ctx.resources.acquire(ROUTE_KEY, client, open_, close, scope="tunnel")
             cur["player"] = p

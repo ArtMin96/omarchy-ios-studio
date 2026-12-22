@@ -52,7 +52,8 @@ class Phone:
 
 
 async def connected(s) -> None:
-    await asyncio.wait_for(s.connected.wait(), RECONNECT_WAIT_S)
+    if not s.closing:
+        await asyncio.wait_for(s.connected.wait(), RECONNECT_WAIT_S)
     if s.closing:
         raise asyncio.CancelledError
 

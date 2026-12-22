@@ -9,15 +9,17 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import time
+import types
 from pathlib import Path
 
 import pytest
 
 from iosstudio.core import output, subproc
 from iosstudio.core.output import HelperError
-from iosstudio.features import account, diagnostics, signin_server
+from iosstudio.features import account, build_settings, diagnostics, signin_server
 from iosstudio.features.projects import runner as build_runner
-from iosstudio.features.setup import channel, facts, installers, pins, sources, steps, toolchain
+from iosstudio.features.setup import channel, facts, installers, pins, sdk_version, sources, steps, toolchain
 from support.setup_upgrade import OLD_SERVER, Machine, facts_for, git, setup_machine
 
 # ================================================================ the shipped patches
@@ -48,6 +50,77 @@ def test_server_patch_replaces_the_old_default():
 def test_binary_has_old_server(tmp_path, data, old):
     (tmp_path / "xtool").write_bytes(data)
     assert facts.binary_has_old_server(tmp_path / "xtool") is old
+
+
+class Binary:
+    """An xtool of a few MB, an own cache file, and how often the binary is searched."""
+
+    def __init__(self, tmp_path, monkeypatch):
+        self.path, self.cache, self.searches = tmp_path / "xtool", tmp_path / "cache/strings.json", 0
+        monkeypatch.setattr(facts, "STRINGS_CACHE", self.cache)
+        now, search = time.time_ns, facts.mmap.mmap
+        monkeypatch.setattr(facts.time, "time_ns", lambda: now() + 3_000_000_000)      # the file is 3 s old
+
+        def counted(*a, **kw):
+            self.searches += 1
+            return search(*a, **kw)
+        monkeypatch.setattr(facts.mmap, "mmap", counted)
+
+    def write(self, text: bytes, at: int = 0) -> None:
+        self.path.write_bytes(text.rjust(at + len(text), b"\0").ljust(3 << 20, b"\0"))
+
+    def look(self) -> tuple:
+        return facts.binary_has_old_ua(self.path), facts.binary_has_old_server(self.path)
+
+
+def test_a_binary_is_searched_once_until_it_changes(tmp_path, monkeypatch):
+    b = Binary(tmp_path, monkeypatch)
+    b.write(b"https://mac-ani.jkcoxson.com")
+    assert (b.look(), b.look(), b.searches) == ((False, True), (False, True), 1)
+    st = b.path.stat()
+    b.write(b"https://ani.sidestore.io XTL")                    # a rebuild with the same size, times and inode
+    os.utime(b.path, ns=(st.st_atime_ns, st.st_mtime_ns))
+    assert (b.path.stat().st_size, b.path.stat().st_mtime_ns, b.path.stat().st_ino) == (st.st_size, st.st_mtime_ns, st.st_ino)
+    assert (b.look(), b.searches) == ((False, False), 2)
+    other = tmp_path / "other"
+    other.write_bytes(b.path.read_bytes().replace(b"ani.sidestore.io", b"mac-ani.jkcoxson.com"))
+    os.replace(other, b.path)
+    assert b.look() == (False, True)
+    monkeypatch.setattr(facts, "XTOOL_STRINGS", (*facts.XTOOL_STRINGS, b"a string of the next version"))
+    searches = b.searches
+    assert (b.look(), b.searches) == ((False, True), searches + 1)
+
+
+def test_a_binary_still_being_written_is_not_remembered(tmp_path, monkeypatch):
+    b = Binary(tmp_path, monkeypatch)
+    b.write(b"x")
+    monkeypatch.setattr(facts.time, "time_ns", lambda: b.path.stat().st_ctime_ns + 1_000_000_000)
+    assert b.look() == (False, False) and not b.cache.exists()
+
+
+def test_a_string_across_two_windows_is_found(tmp_path, monkeypatch):
+    b = Binary(tmp_path, monkeypatch)
+    for at in (facts.SCAN_WINDOW - 1, facts.SCAN_WINDOW - len(pins.XTOOL_OLD_UA) + 1, (3 << 20) - len(pins.XTOOL_OLD_UA)):
+        b.write(pins.XTOOL_OLD_UA, at)
+        assert b.look() == (True, False)
+
+
+def test_a_damaged_cache_file_is_ignored(tmp_path, monkeypatch):
+    b = Binary(tmp_path, monkeypatch)
+    b.write(pins.XTOOL_OLD_UA)
+    b.look()
+    good = json.loads(b.cache.read_text())
+    texts = ["", "[]", "null", "{", "[" * 200_000, "\0", *(json.dumps({**good, "has": h}) for h in
+             (None, "x", 5, ["unknown"], [[]], [{}], good["has"] * 2, {"a": 1})), json.dumps({"has": []}),
+             json.dumps({"binary": good["binary"][:-1], "has": []})]
+    for text in texts:
+        b.cache.write_text(text)
+        assert b.look() == (True, False), text[:80]
+    b.cache.write_bytes(b"\xff\xfe")
+    assert b.look() == (True, False)
+    b.cache.unlink()
+    b.cache.mkdir()                                             # it can't be written: still an answer
+    assert b.look() == (True, False)
 
 
 # ================================================================ Setup
@@ -256,3 +329,70 @@ def test_real_certificate_and_offline_errors_keep_their_advice():
 def test_a_chosen_server_reaches_xtool(kind, monkeypatch):
     monkeypatch.setenv("XTL_OMNISETTE_URL", "https://ani.example.org")
     assert subproc.tool_env(kind)["XTL_OMNISETTE_URL"] == "https://ani.example.org"
+
+
+BAD_SERVERS = ["http://ani.example.org", "HTTP://ani.example.org", "http://localhost.example.org", "http://localhost@example.org",
+               "http://127.0.0.1@example.org/", "http://127.0.0.1\\@example.org", "http://example.org#localhost", "ani.example.org",
+               "ftp://localhost", "https://", "https:ani.example.org", " https://ani.example.org", "https://a\nb"]
+
+
+@pytest.mark.parametrize("url", ["https://ani.example.org:8443/x", "http://localhost:6969", "http://127.0.0.1", "http://[::1]:80/"])
+def test_https_or_this_computer_is_a_fine_server(url, monkeypatch):
+    monkeypatch.setenv(subproc.SIGNIN_SERVER, url)
+    subproc.check_signin_server(os.environ)
+    assert subproc.tool_env("xtool")[subproc.SIGNIN_SERVER] == url
+
+
+@pytest.mark.parametrize("url", BAD_SERVERS)
+def test_an_unencrypted_server_never_reaches_xtool(url, monkeypatch, tmp_path):
+    monkeypatch.setenv(subproc.SIGNIN_SERVER, url)
+    for kind in ("plain", "swift", "xtool", "setup"):
+        assert subproc.SIGNIN_SERVER not in subproc.tool_env(kind)
+    monkeypatch.setattr(account, "xtool", lambda *a, **k: pytest.fail("xtool was started"))
+    monkeypatch.setattr(account.subprocess, "Popen", lambda *a, **k: pytest.fail("xtool was started"))
+    monkeypatch.setenv("IOSSTUDIO_XTOOL", str(tmp_path / "xtool"))
+    section = account.fetch_section("certificates")
+    assert section["error"]["code"] == "insecure-server" and "https://" in section["error"]["message"]
+    with pytest.raises(HelperError, match="unencrypted"):
+        account.Login("a@example.org", "password").run()
+
+
+def test_an_unencrypted_server_in_the_build_settings(monkeypatch):
+    monkeypatch.delenv(subproc.SIGNIN_SERVER, raising=False)
+    env = {"env": {subproc.SIGNIN_SERVER: "http://ani.example.org", "A": "b"}}
+    merged = build_settings.merged_env(subproc.tool_env("xtool"), env)
+    assert subproc.SIGNIN_SERVER not in merged and merged["A"] == "b"
+
+
+# ================================================================ megabytes of hostile output
+
+HOSTILE = ["gsa.apple.com", "gsa.apple.com ", "x-apple-i-md", "keynotfound", "anisette 50", "503 ", "session",
+           "expected message 'a", "a", "\n"]
+
+
+def quick(fn, *args):
+    """fn(*args), which must not take long: 50 ms when it was written, 1 s so that a busy computer passes."""
+    started = time.process_time()
+    result = fn(*args)
+    assert time.process_time() - started < 1, (fn, args[0][:20])
+    return result
+
+
+@pytest.mark.parametrize("piece", HOSTILE)
+def test_hostile_output_is_classified_fast(piece):
+    text = piece * (5_000_000 // len(piece))
+    assert not quick(signin_server.is_down, text)
+    quick(account.classify, text)
+    quick(build_runner.classify_failure, types.SimpleNamespace(tail=[text], diags=[], state={}, revoke_answer=None), 1)
+    for where in (DOWN[2] + text, text + "\n" + DOWN[2]):       # still found at either end
+        assert quick(signin_server.is_down, where)
+
+
+def test_hostile_versions_and_scripts_are_read_fast(tmp_path):
+    quick(channel._release, "1" + ".0" * 2_500_000 + ".1")
+    quick(channel._release, "9" * 5_000_000)
+    assert channel._release("11.82.0") == channel._release("11.82") == (11, 82)
+    linker = tmp_path / sdk_version.LINKER
+    linker.parent.mkdir(parents=True)
+    linker.write_text((sdk_version.BEGIN + "\n") * 2000)
+    assert quick(sdk_version.state, tmp_path) == sdk_version.UNKNOWN

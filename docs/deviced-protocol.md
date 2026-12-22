@@ -612,7 +612,8 @@ daemon keeps the connection open while a location is set, whichever client set i
 **Routes.** `location.play` moves the simulated position along a GPX file once a second, interpolating
 between its points. Unlike a place, a route belongs to the client that plays it (resource `location.route`,
 scope `tunnel`): it ends, and the real location comes back, on `location.stop`, `location.clear` or when that
-client disconnects. At the last point it stays there (`state: "finished"`, still `active`).
+client disconnects. A `location.set` or `location.play` that fails or is cancelled halfway leaves no place behind:
+the real location comes back, or the route that was playing goes on. At the last point it stays there (`state: "finished"`, still `active`).
 
 Route: `{active, state, file, name, points, metres, duration, timed, speed, elapsed, progress, lat, lon,
 startedAt, startedBy, reason?, error?}`. `state` is `playing`, `finished`, `stopped` or `failed`; `reason` is
@@ -664,9 +665,12 @@ Sysdiagnose: `{running, phase, startedAt, startedBy, seconds, bytes, total, ende
 removedFromPhone?, reason?, error?}`. `phase` goes `collecting` (minutes, no progress), `copying`, then `done`,
 `failed` or `cancelled` (`reason`: `cancelled`, `client-gone`, `tunnel-lost`, `shutdown`). The archive is copied over
 the cable when there is one, else through the tunnel, to `~/.cache/ios-studio/sysdiagnose/` (mode 0700, the newest 3
-and at most 5 GB), and then deleted from the iPhone. It contains personal data. It belongs to the client that
-started it (resource `sysdiagnose`, scope `tunnel`). After a cancel the iPhone may go on collecting for a few
-minutes and keep that archive itself. Errors: `disk-full`, `sysdiagnose-timeout` (20 minutes), `ddi-outdated`, `service-missing`.
+and at most 5 GB), and then deleted from the iPhone (`removedFromPhone`), but only if the file there and the copy both
+have the size the iPhone announced; without an announced size the original stays. It contains personal data. It belongs
+to the client that started it (resource `sysdiagnose`, scope `tunnel`). After a cancel the iPhone may go on collecting
+for a few minutes and keep that archive itself. Errors: `disk-full`, `sysdiagnose-timeout` (20 minutes),
+`sysdiagnose-incomplete` (another size than announced for 30 seconds, or a short copy), `ddi-outdated`,
+`service-missing`.
 
 ### Network conditions
 
@@ -769,6 +773,8 @@ Appearance (also the `appearance` event, sent after every change):
   timeout, on a device switch or at shutdown, and puts back the values from before it. If the phone can't be reached
   then, the daemon (or the next one) does it after reconnecting.
 - While a client holds it, `appearance.set` from others answers `busy`; `appearance.reset` works.
+- Every read or change of a setting opens a connection to the phone. `appearance.get` reads them all; in the other
+  replies, the settings a command isn't about may be up to 15 seconds old.
 - `device.info` has `appearanceChanged`, the number of settings remembered.
 - Errors: `ddi-outdated`, `service-missing`, `appearance-unavailable` (no setting could be read), `not-supported`, `busy`, `bad-args`.
 

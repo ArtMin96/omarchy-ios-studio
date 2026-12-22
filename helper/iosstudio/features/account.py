@@ -84,9 +84,12 @@ def error_line(text: str) -> str:
     return lines[-1] if lines else ""
 
 
+CLASSIFY_CHARS = 64 << 10      # of xtool's output, from the end, where the error is
+
+
 def classify(text: str, during: str = "ds") -> HelperError:
     """Map xtool output to a plain-language HelperError."""
-    t = text or ""
+    t = (text or "")[-CLASSIFY_CHARS:]
     low = t.lower()
     detail = t.strip()[-4000:] or None
     if signin_server.is_down(t, signing=True):
@@ -420,6 +423,7 @@ def fetch_section(name: str, attempts: int = 4) -> dict:
         if attempt:
             time.sleep(min(2 ** attempt, 10) + random.uniform(0, 1.5))
         try:
+            subproc.check_signin_server(os.environ)
             cp = xtool(["ds", name, "list"])
         except HelperError as exc:
             last = exc
@@ -723,6 +727,7 @@ class Login:
         argv = [xtool_path(), "auth", "login", "-m", self.mode]
         if self.mode == "password":
             argv += ["-u", self.email]
+        subproc.check_signin_server(os.environ)
         env = subproc.tool_env("plain", xtool_env())
         output.step("start", "Starting sign-in", "running")
         try:

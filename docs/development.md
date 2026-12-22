@@ -370,6 +370,7 @@ The paths below are the defaults: `$XDG_CONFIG_HOME`, `$XDG_STATE_HOME`, `$XDG_C
 | One lock per project so two package changes never run at once | `~/.local/state/ios-studio/packages/` |
 | Build logs (the newest 300 builds' logs are kept) | `~/.local/state/ios-studio/build-logs/` |
 | Unit test runs: one log per run (the newest 20, 50 MB in all), each project's last run (`last.json`, 100 projects) and a lock per project (`locks/`) | `~/.local/state/ios-studio/test-runs/` |
+| Which sign-in strings the installed `xtool` contains, until the file changes (one small entry) | `~/.cache/ios-studio/xtool-strings.json` |
 | Unit tests: package facts from `swift package dump-package` (200 projects) and which build system each Swift accepts | `~/.cache/ios-studio/test-packages.json` |
 | Unit tests: the test build, apart from xtool's | `<project>/.build/host-tests/` |
 | Cache (screenshots, crash files, account lists, each iPhone's app list `apps-<udid>.json`) | `~/.cache/ios-studio/` |

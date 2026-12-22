@@ -1,11 +1,13 @@
 """Read-only facts about this machine (tools, versions, SDK, saved state), probed in parallel."""
 from __future__ import annotations
 
+import contextlib
 import mmap
 import os
 import re
 import shutil
 import threading
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -64,22 +66,51 @@ def xtool_bin() -> Path | None:
     return Path(w) if w else None
 
 
-def _binary_has(path: Path, text: bytes) -> bool | None:
+XTOOL_STRINGS = (XTOOL_OLD_UA, XTOOL_OLD_SERVER, XTOOL_SERVER_ENV)
+STRINGS_CACHE = appdirs.CACHE_DIR / "xtool-strings.json"      # the last binary searched
+SCAN_WINDOW = 1 << 20
+
+
+def _binary_id(path: Path, st: os.stat_result) -> list:
+    """What a remembered answer is for: this file (the change time and inode also catch a file copied over it with its
+    times kept) and these search strings."""
+    return [os.path.realpath(path), st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_ino,
+            *(s.decode() for s in XTOOL_STRINGS)]
+
+
+def xtool_strings(path: Path) -> set[bytes] | None:
+    """Which of XTOOL_STRINGS an xtool binary contains; None: unreadable. Searching its 140 MB takes about 0.1 s, so
+    the answer is kept until the file changes."""
     try:
-        with open(path, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as mm:
-            return mm.find(text) != -1
+        with open(path, "rb") as f:
+            st = os.fstat(f.fileno())
+            key, kept = _binary_id(path, st), fileio.load_json(STRINGS_CACHE)
+            if isinstance(kept, dict) and kept.get("binary") == key and isinstance(kept.get("has"), list):
+                has = {s for s in XTOOL_STRINGS if s.decode() in kept["has"]}
+                if len(has) == len(kept["has"]):
+                    return has
+            has, overlap = set(), max(map(len, XTOOL_STRINGS)) - 1
+            with mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as mm:
+                for at in range(0, len(mm), SCAN_WINDOW):       # one pass over the file, whatever the number of strings
+                    has |= {s for s in XTOOL_STRINGS if s not in has and mm.find(s, at, at + SCAN_WINDOW + overlap) != -1}
+            # not while it is being written, nor so soon after that its times could stay the same on the next write
+            if _binary_id(path, os.fstat(f.fileno())) == key and time.time_ns() - st.st_ctime_ns > 2_000_000_000:
+                with contextlib.suppress(OSError):
+                    fileio.save_json(STRINGS_CACHE, {"binary": key, "has": sorted(s.decode() for s in has)})
+            return has
     except (OSError, ValueError):
         return None
 
 
 def binary_has_old_ua(path: Path) -> bool | None:
-    return _binary_has(path, XTOOL_OLD_UA)
+    has = xtool_strings(path)
+    return None if has is None else XTOOL_OLD_UA in has
 
 
 def binary_has_old_server(path: Path) -> bool | None:
     """Does this xtool only know the unreliable sign-in helper server (no xtool-org/xtool#539)? None: unreadable."""
-    old = _binary_has(path, XTOOL_OLD_SERVER)
-    return old and not _binary_has(path, XTOOL_SERVER_ENV)
+    has = xtool_strings(path)
+    return None if has is None else XTOOL_OLD_SERVER in has and XTOOL_SERVER_ENV not in has
 
 
 def installed_xtool_has_old_server() -> bool:
@@ -312,14 +343,14 @@ def gather() -> dict:
         "pymd3": lambda: [(str(p), probe([p, "-I", "-c", pycode], timeout=15)) for p in py_cands],
         "ad_head": (lambda: probe(["git", "-C", ad, "rev-parse", "HEAD"])) if ad else (lambda: (127, "", "")),
         "ad_dirty": (lambda: probe(["git", "-C", ad, "status", "--porcelain", "--untracked-files=no"])) if ad else (lambda: (127, "", "")),
-        "xtool_old_ua": (lambda: binary_has_old_ua(Path(os.path.realpath(xt)))) if xt else (lambda: None),
-        "xtool_old_server": installed_xtool_has_old_server,
+        "xtool_old": (lambda: (binary_has_old_ua(xt), installed_xtool_has_old_server())) if xt else (lambda: (None, False)),
         "xcspec": lambda: xcspec_check(toolchain_root()),
         "idevice": lambda: probe(["idevice_id", "-l"], timeout=3),
         "avahi": lambda: probe(["systemctl", "is-active", "avahi-daemon"], timeout=3),
         "py312": lambda: probe(["pacman", "-Q", "python312"]),
     }
     F = _parallel(jobs)   # plain threads: concurrent.futures costs ~45 ms of imports on every `setup check`
+    F["xtool_old_ua"], F["xtool_old_server"] = F.pop("xtool_old")
     F["xtool"] = xt
     F["apple_dev"] = ad
     F["pins"] = pins

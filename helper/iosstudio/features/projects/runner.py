@@ -385,9 +385,12 @@ class BuildRunner:
             pass
 
 
+CLASSIFY_CHARS = 64 << 10      # one output line alone can be that long (subproc.MAX_LINE)
+
+
 def classify_failure(runner: BuildRunner, rc: int) -> HelperError:
     """The user-facing error of a build that exited non-zero: from its diagnostics, else its last output lines."""
-    text = "\n".join(runner.tail[-120:])
+    text = "\n".join(runner.tail[-120:])[-CLASSIFY_CHARS:]
     low = text.lower()
     errors = [d for d in runner.diags if d["severity"] == "error" and d.get("file")
               and (d.get("category") or "compiler") == "compiler"]
@@ -424,7 +427,7 @@ def classify_failure(runner: BuildRunner, rc: int) -> HelperError:
     if other and other["message"].startswith("The Swift compiler crashed"):
         return HelperError("build-failed", other["message"] + ".",
                            {"label": "Show log", "page": "projects", "action": "log"}, detail=text)
-    if re.search(r"requires logging in|unauthori[sz]ed|not logged in|log ?in again|invalid.*token|session.*expired|"
+    if re.search(r"requires logging in|unauthori[sz]ed|not logged in|log ?in again|invalid.{0,200}token|session.{0,200}expired|"
                  r"(http|status|code)[ :]*401", low):
         return HelperError("not-signed-in", "Apple didn't accept your sign-in. Sign in again, then build.",
                            fix("Sign in", "account", action="signin"), detail=text)

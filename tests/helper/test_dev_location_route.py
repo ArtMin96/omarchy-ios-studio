@@ -118,6 +118,70 @@ class Location(DevicePair, unittest.IsolatedAsyncioTestCase):
         self.assertEqual((len(self.sent), self.sent[-1]), (3, None))
         self.assertEqual(self.last("locationRoute")["state"], "stopped")
 
+    def slow_phone(self, lost: bool = False):
+        """The next place reaches the phone, but the answer never comes. lost: like Python 3.11's
+        wait_for, the call then ignores its cancel."""
+        self.waiting = asyncio.Event()
+
+        async def put(_self, _s, lat, lon):
+            self.sent.append((lat, lon))
+            if not self.waiting.is_set():
+                self.waiting.set()
+                try:
+                    await asyncio.Event().wait()
+                except asyncio.CancelledError:
+                    if not lost:
+                        raise
+        return mock.patch.object(sys.modules["iosstudio.device.features.location.real"].RealPhone, "put", put)
+
+    async def cancelled(self, cmd, args):
+        t = asyncio.create_task(self.d.dispatch(cmd, args))
+        await asyncio.wait_for(self.waiting.wait(), 5)
+        t.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await t
+
+    async def test_cancelled_before_it_is_recorded_brings_the_real_location_back(self):
+        play = ("location.play", {"path": str(self.gpx)})
+        for (cmd, args), lost in ((play, False), (play, True), (("location.set", {"lat": 1, "lon": 2}), False)):
+            with self.subTest(cmd, lost=lost), self.slow_phone(lost):
+                await self.d.dispatch("location.clear", {})
+                self.sent.clear()
+                await self.cancelled(cmd, args)
+                await until(lambda: self.sent[-1] is None)
+                self.assertEqual((len(self.sent), self.s.data["location"]), (2, None))
+                self.assertFalse(self.d.resources.held(ROUTE))
+
+    async def test_a_failed_place_after_a_route_doesnt_leave_the_routes_last_point(self):
+        await self.play(self.d)
+        self.broken = ValueError("no")
+        with self.assertRaises(ValueError):
+            await self.d.dispatch("location.set", {"lat": 1, "lon": 2})
+        await until(lambda: self.sent[-1] is None)
+        await until(lambda: self.s.data["location"] is None)
+
+    async def test_a_cancelled_play_leaves_the_route_that_is_playing(self):
+        await self.play(self.d, speed=100)
+        await until(lambda: self.last("locationRoute").get("state") == "finished")
+        other = self.tmp / "other.gpx"
+        other.write_text(GPX.replace('lat="1', 'lat="7'))
+        with self.slow_phone():
+            await self.cancelled("location.play", {"path": str(other)})
+            await until(lambda: self.sent[-2:] == [(7.0, 2.0), (1.0, 3.0)])       # back to the first route's end
+        self.assertTrue(self.d.resources.held(ROUTE))
+        self.assertNotIn(None, self.sent)
+
+    async def test_a_newer_place_wins_over_the_undo(self):
+        with self.slow_phone():
+            t = asyncio.create_task(self.play(self.d))
+            await self.waiting.wait()
+            newer = asyncio.create_task(self.d.dispatch("location.set", {"lat": 5, "lon": 6}))
+            await asyncio.sleep(0)
+            t.cancel()
+            await newer
+            await asyncio.sleep(0.05)
+        self.assertEqual((self.sent[-1], self.s.data["location"]), ((5.0, 6.0), {"lat": 5.0, "lon": 6.0}))
+
     async def test_another_place_or_route_takes_over_without_a_jump(self):
         await self.play(self.d)
         await self.play(self.d, speed=2)

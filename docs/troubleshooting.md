@@ -12,7 +12,7 @@ Sign-in, signing and the account lists all need a helper server that xtool uses 
 
 - Wait a minute and try again.
 - If the message has an Update xtool button, press it. Your xtool was built by an older iOS Studio and only knows a server that is often down (`mac-ani.jkcoxson.com`). Setup rebuilds xtool with the fix, which takes about as long as the first install. You stay signed in, though Apple may ask you to sign in once more afterwards.
-- If it keeps failing with an up-to-date xtool, the server itself has a problem. You can start iOS Studio with the environment variable `XTL_OMNISETTE_URL` set to another server from [SideStore's list](https://servers.sidestore.io/servers.json) (the ones with `"kind": 2`).
+- If it keeps failing with an up-to-date xtool, the server itself has a problem. You can start iOS Studio with the environment variable `XTL_OMNISETTE_URL` set to another server from [SideStore's list](https://servers.sidestore.io/servers.json) (the ones with `"kind": 2`). It has to be an `https://` address; iOS Studio refuses others, except for a server on this computer.
 
 The server is run by a third party (`ani.sidestore.io`, from the SideStore project). It gets a random identifier for this computer, the data Apple issued for that identifier, and your IP address. It never gets your Apple ID, password, 2FA code or certificates. [Setup steps](setup-steps.md#the-sign-in-helper-server) has the details.
 

@@ -9,7 +9,7 @@ no fix).
 The bundle's `toolset/bin/ld64.lld` is a small shell script by xtool that starts the real linker, and every link goes
 through it. repair() adds a marked block to it that puts the real version back when clang passed the same version twice.
 The versions are read from the bundle's SDKSettings.json here, once, so a link costs one more loop over its arguments
-and no extra process. Only the script xtool is known to write is changed. An SDK rebuild or repair writes xtool's
+(and a grep when they come in a file). Only the script xtool is known to write is changed. An SDK rebuild or repair writes xtool's
 script again; it is then repaired again (steps.check, steps.Ctx, installers.run_sdk_repair, and projects/build.py
 before a build).
 
@@ -64,12 +64,13 @@ read_version() {
     done
 }
 read_version "$@"
-# A command line too long for clang (about 64 KB) arrives as one @file of quoted arguments.
+# A command line too long for clang (about 64 KB) arrives as one @file: a single line of quoted arguments, often over
+# 1 MB. grep picks out what is needed (the shell takes 0.2 s for 10,000 arguments); the second one is for other files.
 if [ -z "$version_sdk" ] && [ -n "$response_file" ]; then
+    version_words="$(LC_ALL=C /usr/bin/grep -ao '"-platform_version" "[^"]*" "[^"]*" "[^"]*"' "$response_file" ||
+        LC_ALL=C /usr/bin/grep -aEA3 '(^|[" ])-platform_version([" ]|$)' "$response_file")" || version_words=
     set -f
-    while IFS= read -r line || [ -n "$line" ]; do
-        read_version $line
-    done < "$response_file"
+    read_version $version_words
     set +f
     version_platform="${version_platform#\\"}"
     version_platform="${version_platform%\\"}"
@@ -105,7 +106,7 @@ def sdk_versions(bundle: Path) -> dict[str, str]:
             version = json.loads(settings.read_bytes())["Version"]
         except (OSError, ValueError, KeyError, TypeError):
             continue
-        if isinstance(version, str) and re.fullmatch(r"\d+(\.\d+){1,2}", version):   # it goes into a shell script
+        if isinstance(version, str) and re.fullmatch(r"\d{1,4}(\.\d{1,4}){1,2}", version):   # it goes into a shell script
             out[name] = version
     return out
 
@@ -126,7 +127,9 @@ def _plan(bundle: Path) -> tuple[str, str | None]:
         return ABSENT, None
     except UnicodeDecodeError:          # a linker program, no script
         return UNKNOWN, None
-    original = re.sub(rf"{BEGIN}\n.*?{END}\n\n", "", text, flags=re.S)
+    before, _, block = text.partition(f"{BEGIN}\n")
+    _, end, after = block.partition(f"{END}\n\n")
+    original = before + after if end else text
     if hashlib.sha256(original.encode()).hexdigest() not in KNOWN_SCRIPTS:
         return (OK if BEGIN not in text and "-platform_version" in text else UNKNOWN), None
     versions = sdk_versions(bundle)

@@ -111,6 +111,11 @@ def do_build(flags: dict, kind: str, interactive: bool = True) -> tuple[int, dic
         raise HelperError("open-files-limit", nofile_err,
                           {"label": "Build settings", "page": "projects", "action": "build-settings", "path": str(p)})
 
+    if kind in ("ipa", "run", "renew"):       # the ones that sign
+        subproc.check_signin_server({**os.environ, **bs["env"]}, {
+            "label": "Build settings", "page": "projects", "action": "build-settings", "path": str(p)}
+            if subproc.SIGNIN_SERVER in bs["env"] else None)
+
     via = None
     if kind in ("run", "renew", "install"):
         if not udid:

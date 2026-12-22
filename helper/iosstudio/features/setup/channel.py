@@ -128,7 +128,7 @@ def _lay_over(base: Pins, entries: dict) -> Pins:
 
 def _release(version: str) -> tuple[int, ...] | None:
     """"11.82.0" -> (11, 82), so 11.82 and 11.82.0 compare equal; None when it doesn't start with a number."""
-    m = re.match(r"\d+(?:\.\d+)*", version)
+    m = re.match(r"\d{1,9}(?:\.\d{1,9}){0,9}", version)
     return tuple(int(n) for n in re.sub(r"(\.0+)+$", "", m.group()).split(".")) if m else None
 
 

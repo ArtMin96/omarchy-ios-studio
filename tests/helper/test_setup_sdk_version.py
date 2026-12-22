@@ -11,6 +11,7 @@ import os
 import shutil
 import stat
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -106,6 +107,26 @@ def test_a_response_file(bundle, tmp_path, separator):
     assert link(bundle, f"@{rsp}") == [f"@{rsp}"]
 
 
+@pytest.mark.parametrize("separator", [" ", "\n"])
+@pytest.mark.parametrize("again, sdk", [((), "27.1"),
+                                        (("-platform_version", "ios", "18.0", "18.0"), "27.1"),
+                                        (("-platform_version", "ios", "17.0.0", "26.0"), None)])     # the user's own: the last one counts
+def test_a_long_response_file(bundle, tmp_path, separator, again, sdk):
+    sdk_version.repair()
+    objects = [f"/tmp/build/a long folder/-platform_version/Objects-{i:06}.o" for i in range(30_000)]
+    words = ["-dylib", "-platform_version", "ios", "17.0.0", "17.0.0", 'an \\"-platform_version\\" "', *objects, *again]
+    rsp = tmp_path / "long.rsp"
+    rsp.write_bytes(separator.join(f'"{w}"' for w in words).encode() + separator.encode() + b'"\xff.o"')
+    took = []
+    for _ in range(3):
+        start = time.perf_counter()
+        got = link(bundle, f"@{rsp}")
+        took.append(time.perf_counter() - start)
+    assert min(took) < 0.3                                             # reading every word took over 0.6 s
+    minimum = again[2] if again else "17.0.0"
+    assert got == [f"@{rsp}", *(("-platform_version", "ios", minimum, sdk) if sdk else ())]
+
+
 def test_combining_objects_still_runs_the_librarian(bundle):
     args = ["-r", "-filelist", "f", "-dependency_info", "d", "-o", "o", "-platform_version", "ios", "17.0", "17.0"]
     before = link(bundle, *args)
@@ -138,6 +159,14 @@ def test_a_new_sdk_version_and_a_rebuilt_sdk_need_it_again(bundle):
     assert text.count(sdk_version.BEGIN) == 1 and "version_sdk=27.3" in text and "27.1" not in text
     add_linker(bundle)                                   # xtool wrote its own script again
     assert sdk_version.state(bundle) == sdk_version.NEEDED
+
+
+def test_a_script_with_our_previous_block_gets_the_new_one(bundle):
+    script = bundle / sdk_version.LINKER
+    _exe(script, (Path(__file__).parents[1] / "fixtures/setup/xtool-ld64-repaired-1.lld").read_text())
+    assert sdk_version.state(bundle) == sdk_version.NEEDED and sdk_version.repair() is True
+    assert script.read_text() == sdk_version._render(SCRIPT, VERSIONS)
+    assert sdk_version.repair() is False
 
 
 @pytest.mark.parametrize("script, state", [

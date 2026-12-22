@@ -18,11 +18,20 @@ Commands and events: [deviced-protocol.md](../deviced-protocol.md#phone-controls
 
 It works through CoreDevice's pasteboard service. A clipboard can hold a password, so iOS Studio reads it only when
 you press Get clipboard or an agent calls `ios_clipboard_get`. The text goes to this computer's clipboard over a
-pipe; it isn't shown, stored or logged, and errors carry only the type of the failure.
+pipe; iOS Studio doesn't show, store or log it, and errors carry only the type of the failure.
 
-An app can put a promise on the clipboard instead of the text. The daemon first asks for each item's first type
-only, which the iPhone answers at once. Loading the rest can stall the phone's clipboard for about a minute, for
-every app, so only the window does that (it says so after 12 seconds); an agent gets `kind: "slow"`.
+A clipboard history would save it to disk like anything else you copy. So the window copies it with
+`wl-copy --sensitive`, which adds the hint `x-kde-passwordManagerHint`; Omarchy's clipboard history skips such copies,
+and so should others. An older `wl-copy` can't add the hint: the text is still copied, and the message then says that
+it may stay in the clipboard history. A program that owns this computer's clipboard and doesn't answer is given 10
+seconds; the window then says so.
+
+For agents, `ios_clipboard_get` isn't marked read-only, so that their app asks you first.
+
+The daemon first asks only what kinds of content were copied, so a picture on its own is never loaded, and then for the
+text if that is an item's first type. The iPhone answers both at once. An app can also promise the text instead.
+Loading the rest can stall the phone's clipboard for about a minute, for every app, so only the window does that (it
+says so after 12 seconds); an agent gets `kind: "slow"`.
 
 Only text and links, up to 1 MB. Pictures and files are reported as `other`.
 
@@ -56,9 +65,13 @@ pymobiledevice3 has a GPX player too, but it sleeps from point to point, so its 
 ## Sysdiagnose
 
 iOS collects the archive (several minutes, no progress), then the daemon copies it to
-`~/.cache/ios-studio/sysdiagnose/` and deletes it from the phone. The folder is readable only by you and keeps the
-newest 3 archives. **It contains personal data**: logs, network names, app usage. With a cable the copy is much
-faster.
+`~/.cache/ios-studio/sysdiagnose/`. It waits up to 30 seconds until the file on the phone has the size iOS announced,
+and deletes it there only after a copy of exactly that size. If the size differs, collecting fails and the original
+stays on the phone; if iOS announced none, the copy is kept and so is the original. The folder is readable only by you
+and keeps the newest 3 archives. **It contains personal data**: logs, network names, app usage. With a cable the copy
+is much faster.
+
+For agents, `ios_sysdiagnose` is a dry run until `confirm=true`.
 
 It ends when you cancel it, close iOS Studio or lose the connection. The iPhone can't be told to stop, so it may go on
 collecting for a few minutes after a cancel.
@@ -69,5 +82,6 @@ collecting for a few minutes after a cancel.
 - `helper/iosstudio/features/location_files.py` (the file chooser)
 - `mcp/iosstudio_mcp/tools/controls.py`, `ios_location_play` in `tools/device.py`
 - `components/device/DeviceControlCard.qml`, `DeviceRouteCard.qml`, `DeviceMaintenanceCard.qml`
-- Tests: `tests/helper/test_dev_controls.py`, `test_dev_location_route.py`, `test_dev_sysdiagnose.py`,
+- `COPY_PRIVATE` in `lib/Model.js` and `copyPrivateText()` in `services/LogService.qml` (the sensitive copy)
+- Tests: `tests/helper/test_copy_private.py`, `test_dev_controls.py`, `test_dev_location_route.py`, `test_dev_sysdiagnose.py`,
   `test_gpx_route.py`, `tests/cli/test_location_files_cli.py`, `tests/mcp/test_mcp_controls.py`

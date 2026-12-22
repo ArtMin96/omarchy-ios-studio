@@ -9,6 +9,7 @@ import contextlib
 import io
 import types
 import unittest
+from unittest import mock
 
 from support import devtest
 
@@ -16,7 +17,6 @@ devtest.isolate()
 
 from support.device_pair import DevicePair, shape, until  # noqa: E402
 
-TEXT = "public.utf8-plain-text"
 SECRET = "correct horse battery staple"
 
 
@@ -24,14 +24,26 @@ def board(*items):
     return {"pasteboard": {"items": list(items)}}
 
 
-def inline(uti, text):
-    return {"types": [uti], "data": {uti: {"data": text.encode()}}}
+def item(**types):
+    """What an app copied, its types in order (public_png -> public.png); a str is a promise only the full read keeps."""
+    return {{"text": "public.utf8-plain-text", "plain": "public.plain-text"}.get(k, k.replace("_", ".")): v
+            for k, v in types.items()}
+
+
+def pull(copied, policy):
+    """The iPhone's answer for a data policy (pymobiledevice3's pasteboard_service.py): "types" (allPromised) carries
+    no data, "quick" (promiseSecondary) each item's first type, "full" (allResolved) everything."""
+    def value(n, v):
+        if policy == "full" or policy == "quick" and n == 0 and isinstance(v, bytes):
+            return {"data": v if isinstance(v, bytes) else v.encode()}
+        return {"isPromised": True, "isAvailable": False, "size": len(v)}
+    return board(*({"types": list(i), "data": {uti: value(n, v) for n, (uti, v) in enumerate(i.items())}} for i in copied))
 
 
 class Controls(DevicePair, unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         test = self
-        self.phone = types.SimpleNamespace(boards=[], copied=[], policies=[], fail=None, hang=False, turned=[], face=1,
+        self.phone = types.SimpleNamespace(board=[], copied=[], policies=[], fail=None, hang=False, turned=[], face=1,
                                            restarts=[], posted=[], watched=[], notes=[])
 
         async def answer(value):
@@ -44,7 +56,7 @@ class Controls(DevicePair, unittest.IsolatedAsyncioTestCase):
         class Pasteboard(devtest.Svc):
             async def get(self, name="general", data_policy=None):
                 test.phone.policies.append(data_policy)
-                return await answer(test.phone.boards.pop(0))
+                return await answer(pull(test.phone.board, data_policy))
 
             async def set_text(self, text):
                 test.phone.copied.append(await answer(text))
@@ -81,7 +93,7 @@ class Controls(DevicePair, unittest.IsolatedAsyncioTestCase):
         await self.setup_pair(DiagnosticsService=Diagnostics)
         self.patch_real("clipboard.get", PasteboardService=Pasteboard, OrientationService=Orientation,
                         SpringBoardServicesService=SpringBoard, NotificationProxyService=Proxy,
-                        POLICY_PROMISE_SECONDARY="quick", POLICY_ALL_RESOLVED="full", CALL_S=0.05, SLOW_CLIP_S=0.05,
+                        POLICY_ALL_PROMISED="types", POLICY_PROMISE_SECONDARY="quick", POLICY_ALL_RESOLVED="full", CALL_S=0.05, SLOW_CLIP_S=0.05,
                         GOING_DOWN_S=0)
         self.s = self.connect()
 
@@ -94,35 +106,37 @@ class Controls(DevicePair, unittest.IsolatedAsyncioTestCase):
         await self.fails("too-big", self.d, "clipboard.set", {"text": "x" * ((1 << 20) + 1)})
 
     async def test_paste(self):
-        link = {"types": ["public.url"], "data": {"public.url": {"data": b"https://example.com"}}}
-        picture = {"types": ["public.png"], "data": {"public.png": {"data": b"\x89PNG"}}}
-        promised = {"types": [TEXT], "data": {TEXT: {"isPromised": True, "size": 5}}}
-        for snapshot, kind, text in ((board(inline(TEXT, SECRET)), "text", SECRET), (board(), "empty", None),
-                                     (board(picture), "other", None), (board(link), "text", "https://example.com"),
-                                     (board(picture, inline(TEXT, "x")), "text", "x"),
-                                     (board(inline(TEXT, "\ufffc")), "other", None), ({}, "empty", None),
-                                     (board(promised), "slow", None)):
-            self.phone.boards = [snapshot]
+        text, picture = item(text=SECRET.encode()), item(public_png=b"\x89PNG")
+        types, quick = ["types"], ["types", "quick"]
+        for copied, kind, got, reads in (
+                ([text], "text", SECRET, quick), ([], "empty", None, types), ([picture], "other", None, types),
+                ([item(public_url=b"https://example.com")], "text", "https://example.com", quick),
+                ([picture, item(plain=b"x")], "text", "x", quick),
+                ([item(text="\ufffc".encode())], "other", None, quick),
+                ([item(text=b"")], "other", None, quick),
+                ([item(text="promised")], "slow", None, quick),
+                ([item(public_png=b"\x89PNG", public_url=b"https://example.com/a.png")], "slow", None, types)):
+            self.phone.board, self.phone.policies = copied, []
             r = await self.d.dispatch("clipboard.get", {})
-            self.assertEqual((r["kind"], r["text"]), (kind, text), snapshot)
-        self.assertEqual(set(self.phone.policies), {"quick"})
-        big = "é" * (1 << 20)
-        self.phone.boards = [board(inline(TEXT, big))]
+            self.assertEqual((r["kind"], r["text"], self.phone.policies), (kind, got, reads), copied)
+        for odd in ({}, {"pasteboard": {}}, {"items": [{}]}, {"items": [{"types": None, "data": None}]}):
+            with mock.patch(f"{__name__}.pull", return_value=odd):
+                self.assertEqual((await self.d.dispatch("clipboard.get", {}))["kind"], "other" if odd.get("items") else "empty")
+        self.phone.board = [item(text="é".encode() * (1 << 20))]
         r = await self.d.dispatch("clipboard.get", {})
         self.assertEqual((r["truncated"], r["bytes"], len(r["text"].encode())), (True, 2 << 20, 1 << 20))
 
     async def test_a_full_read_only_when_asked_and_needed(self):
-        promised = board({"types": [TEXT], "data": {TEXT: {"isPromised": True, "size": 5}}})
-        self.phone.boards = [promised, board(inline(TEXT, "late"))]
-        r = await self.d.dispatch("clipboard.get", {"full": True})
-        self.assertEqual((r["text"], self.phone.policies), ("late", ["quick", "full"]))
-        self.phone.boards = [board(inline(TEXT, "now"))]
-        await self.d.dispatch("clipboard.get", {"full": True})
-        self.assertEqual(self.phone.policies[2:], ["quick"])
+        for copied, text, reads in (([item(text="late")], "late", ["types", "quick", "full"]),
+                                    ([item(public_png=b"\x89PNG", public_url=b"https://e.com")], "https://e.com", ["types", "full"]),
+                                    ([item(text=b"now")], "now", ["types", "quick"]),
+                                    ([item(public_png=b"\x89PNG")], None, ["types"])):
+            self.phone.board, self.phone.policies = copied, []
+            r = await self.d.dispatch("clipboard.get", {"full": True})
+            self.assertEqual((r["text"], self.phone.policies), (text, reads))
 
     async def test_a_stalled_clipboard_keeps_the_connection(self):
         self.phone.hang = True
-        self.phone.boards = [board()]
         e = await self.fails("clipboard-timeout", self.d, "clipboard.get")
         self.d.error_json(e, "clipboard.get")
         self.assertFalse(self.s.dropped.is_set())
@@ -131,11 +145,10 @@ class Controls(DevicePair, unittest.IsolatedAsyncioTestCase):
         out = io.StringIO()
         with contextlib.redirect_stderr(out), contextlib.redirect_stdout(out):
             await self.d.dispatch("clipboard.set", {"text": SECRET})
-            self.phone.boards = [board(inline(TEXT, SECRET))]
+            self.phone.board = [item(text=SECRET.encode())]
             await self.d.dispatch("clipboard.get", {})
             self.phone.fail = ValueError(f"can't decode {SECRET}")
             for cmd, args in (("clipboard.set", {"text": SECRET}), ("clipboard.get", {})):
-                self.phone.boards = [board()]
                 e = await self.fails("failed", self.d, cmd, args)
                 self.assertNotIn(SECRET, repr(self.d.error_json(e, cmd)))
         self.assertNotIn(SECRET, out.getvalue() + repr(self.events))
@@ -213,7 +226,7 @@ class Controls(DevicePair, unittest.IsolatedAsyncioTestCase):
 
     # -- demo
     async def test_demo_answers_the_same(self):
-        self.phone.boards = [board(inline(TEXT, "x"))]
+        self.phone.board = [item(text=b"x")]
         self.phone.notes = []
         for cmd, args in (("clipboard.set", {"text": "abc"}), ("clipboard.get", {}), ("orientation.get", {}),
                           ("orientation.rotate", {}), ("device.restart", {"check": True}), ("device.restart", {}),

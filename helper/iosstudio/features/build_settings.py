@@ -25,6 +25,8 @@ import shlex
 from pathlib import Path
 from typing import Any
 
+from iosstudio.core import subproc
+
 KEYS = ("prebuild", "env", "openFiles", "allowGenerated")
 ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 MAX_ENV = 64
@@ -208,7 +210,7 @@ def prebuild_argv(cmd: str) -> list[str]:
 def merged_env(base: dict, settings: dict) -> dict:
     env = dict(base)
     env.update(settings.get("env") or {})
-    return env
+    return subproc.without_insecure_server(env)
 
 
 def nofile_target(want: int | None, soft: int, hard: int) -> tuple[int | None, str | None]:

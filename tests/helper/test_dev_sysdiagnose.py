@@ -34,6 +34,7 @@ class Afc:
         self.not_yet = 1            # stat() calls that don't find it
         self.stuck = False
         self.short = False
+        self.sizes: list = []       # what the next stat() calls report instead of the real size
         self.pos = 0
         self.removed: list = []
 
@@ -49,7 +50,7 @@ class Afc:
             self.not_yet -= 1
             raise self.missing(1, "no such file")
         assert path == "/DiagnosticLogs/sysdiagnose/" + NAME, path
-        return {"st_size": len(self.data)}
+        return {"st_size": self.sizes.pop(0) if self.sizes else len(self.data)}
 
     async def fopen(self, path, mode):
         self.pos = 0
@@ -79,6 +80,7 @@ class Sysdiagnose(DevicePair, unittest.IsolatedAsyncioTestCase):
         self.providers: list = []
         self.captures = 0
         self.broken: BaseException | None = None
+        self.announced = len(afc.data)
         test = self
 
         class Diagnostics(devtest.Svc):
@@ -88,7 +90,7 @@ class Sysdiagnose(DevicePair, unittest.IsolatedAsyncioTestCase):
                 if test.broken:
                     raise test.broken
                 await test.collecting.wait()
-                return types.SimpleNamespace(preferred_filename=NAME, file_size=len(afc.data))
+                return types.SimpleNamespace(preferred_filename=NAME, file_size=test.announced)
 
         class Crashes(devtest.Svc):
             def __init__(self, provider):
@@ -206,13 +208,41 @@ class Sysdiagnose(DevicePair, unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await outcome(ValueError("no")), ("failed", "failed"))
         self.assertEqual(await outcome(ConnectionResetError()), ("failed", "unreachable"))
         self.afc.short = True
-        self.assertEqual(await outcome(), ("failed", "failed"))
+        self.assertEqual(await outcome(), ("failed", "sysdiagnose-incomplete"))
         self.assertEqual(self.afc.removed, [])                 # an incomplete copy stays on the phone
         self.afc.not_yet = 99
         self.assertEqual(await outcome(), ("failed", "failed"))
         self.afc.not_yet = 0
         with mock.patch("os.statvfs", lambda p: types.SimpleNamespace(f_bavail=1, f_frsize=4096)):
             self.assertEqual(await outcome(), ("failed", "disk-full"))
+
+    async def test_the_original_goes_only_after_a_copy_of_the_announced_size(self):
+        size = len(self.afc.data)
+        self.collecting.set()
+        self.afc.not_yet = 0
+        gone = ["/DiagnosticLogs/sysdiagnose/" + NAME]
+        for name, announced, sizes, phase, removed in (
+                ("still being written", size, [0, 1000], "done", gone),
+                ("never complete", size + 1, [], "failed", []),
+                ("bigger than announced", size - 1, [], "failed", []),
+                ("empty", size, [0] * 99, "failed", []),
+                ("no size announced", None, [1000], "done", []),
+                ("zero announced", 0, [], "done", []),
+                ("not a size", "3", [], "done", []),
+                ("empty and none announced", 0, [0] * 99, "failed", [])):
+            with self.subTest(name):
+                self.announced, self.afc.sizes, self.afc.removed = announced, sizes, []
+                await self.d.dispatch("sysdiagnose.start", {})
+                await until(lambda: not self.status()["running"])
+                st = self.status()
+                self.assertEqual((st["phase"], self.afc.removed), (phase, removed))
+                files = list(self.folder.iterdir())
+                if phase == "done":
+                    self.assertEqual((st["removedFromPhone"], files[0].read_bytes()), (bool(removed), self.afc.data))
+                    files[0].unlink()
+                else:
+                    self.assertEqual(files, [])
+                    self.assertIn("left on your iPhone", st["error"]["message"])
 
     async def test_demo_answers_the_same(self):
         self.collecting.set()

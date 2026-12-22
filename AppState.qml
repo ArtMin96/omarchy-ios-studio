@@ -113,7 +113,7 @@ Item {
   // copyText(path, "the path") → "Copied the path".
   function copyText(text, label) {
     var t = String(text === undefined || text === null ? "" : text)
-    Util.execArgv(["wl-copy", "--", t])
+    Util.execArgv(Model.clipboardArgv(["wl-copy", "--", t]))
     toast("Copied " + (label || (t.length > 60 ? t.substring(0, 57) + "…" : t)))
   }
 

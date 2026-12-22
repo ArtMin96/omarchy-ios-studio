@@ -1,0 +1,119 @@
+#!/bin/sh
+
+set -eu
+
+case "$0" in
+    */*) script_path="$0" ;;
+    *) script_path="$(command -v "$0")" ;;
+esac
+case "$script_path" in
+    /*) script_dir="${script_path%/*}"; [ -n "$script_dir" ] || script_dir="/" ;;
+    */*) script_dir="${script_path%/*}" ;;
+    *) script_dir="." ;;
+esac
+bin_dir="$(CDPATH= cd -P "$script_dir" && pwd -P)"
+
+find_argument_value() {
+    argument_name="$1"
+    shift
+
+    while [ "$#" -gt 0 ]; do
+        if [ "$1" = "$argument_name" ]; then
+            shift
+            if [ "$#" -gt 0 ]; then
+                argument_value="$1"
+                return 0
+            fi
+            return 1
+        fi
+        shift
+    done
+
+    return 1
+}
+
+relocatable=
+for argument do
+    if [ "$argument" = "-r" ]; then
+        relocatable=1
+    fi
+done
+
+if [ -n "$relocatable" ]; then
+    missing_argument=
+
+    if find_argument_value -filelist "$@"; then
+        filelist="$argument_value"
+    else
+        missing_argument=1
+    fi
+    if find_argument_value -dependency_info "$@"; then
+        dependency_info="$argument_value"
+    else
+        missing_argument=1
+    fi
+    if find_argument_value -o "$@"; then
+        output="$argument_value"
+    else
+        missing_argument=1
+    fi
+
+    if [ -n "$missing_argument" ]; then
+        echo "ld64.lld trampoline could not process arguments." >&2
+        echo "Please file an issue at https://github.com/xtool-org/xtool/issues" >&2
+        echo "  Arguments: $@" >&2
+        exit 2
+    fi
+
+    exec "$bin_dir/llvm-lib" -static         -filelist "$filelist"         -dependency_info "$dependency_info"         -o "$output"
+fi
+
+# iOS Studio SDK version: begin
+# clang passes the deployment target as the SDK version here, and iOS then shows the app in the old design. Pass the
+# real version once more (the linker takes the last one). iOS Studio adds this block again if it's removed.
+version_next=
+version_platform=
+version_minimum=
+version_sdk=
+response_file=
+read_version() {
+    for argument do
+        case "$version_next:$argument" in
+            :-platform_version | ':"-platform_version"') version_next=platform ;;
+            :@*) if [ -f "${argument#@}" ]; then response_file="${argument#@}"; fi ;;
+            :*) ;;
+            platform:*) version_platform="$argument"; version_next=minimum ;;
+            minimum:*) version_minimum="$argument"; version_next=sdk ;;
+            sdk:*) version_sdk="$argument"; version_next= ;;
+        esac
+    done
+}
+read_version "$@"
+# A command line too long for clang (about 64 KB) arrives as one @file of quoted arguments.
+if [ -z "$version_sdk" ] && [ -n "$response_file" ]; then
+    set -f
+    while IFS= read -r line || [ -n "$line" ]; do
+        read_version $line
+    done < "$response_file"
+    set +f
+    version_platform="${version_platform#\"}"
+    version_platform="${version_platform%\"}"
+    version_minimum="${version_minimum#\"}"
+    version_minimum="${version_minimum%\"}"
+    version_sdk="${version_sdk#\"}"
+    version_sdk="${version_sdk%\"}"
+fi
+if [ -n "$version_sdk" ] && [ "$version_sdk" = "$version_minimum" ]; then
+    case "$version_platform" in
+        ios|2) version_sdk=27.1 ;;
+        ios-simulator|7) version_sdk=27.2 ;;
+        macos|1) version_sdk=27.0 ;;
+        *) version_sdk= ;;
+    esac
+    if [ -n "$version_sdk" ]; then
+        set -- "$@" -platform_version "$version_platform" "$version_minimum" "$version_sdk"
+    fi
+fi
+# iOS Studio SDK version: end
+
+exec "$bin_dir/orig/ld64.lld" "$@"
