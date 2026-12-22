@@ -48,7 +48,8 @@ helper/
                              build-logs/), build.py (the build flow), runner.py (BuildRunner: xtool output -> events),
                              renew.py (auto-renew timer), commands.py (flags in, JSON out)
       setup/                 groups `setup`, `toolchain`: facts.py, steps.py, installers.py, downloads.py, sources.py, pins.py,
-                             xip.py, toolchain.py, runtime.py, channel.py (update channel pins, backups), commands.py
+                             xip.py, toolchain.py, runtime.py, channel.py (update channel pins, backups),
+                             sdk_version.py (the SDK version apps record), commands.py
                              (GROUPS loads on first use, so modules that need only channel/facts skip it)
       updates/               group `updates` (toolchain updates, tested/latest channel): upstream.py (fetches, ETags,
                              verification), check.py (daily check, cache), model.py (status), apply.py (backup, install,

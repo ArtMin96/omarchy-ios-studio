@@ -10,6 +10,8 @@ from pathlib import Path
 from iosstudio.core import appdirs
 from iosstudio.core.appdirs import HOME, REPO, VENV_DIR
 
+from . import runtime as rt
+from . import sdk_version
 from .channel import Pins, effective_pins
 from .facts import (
     arch,
@@ -316,13 +318,21 @@ def build_steps(F: dict, pins: Pins | None = None) -> tuple[list[dict], dict]:
                           "downloadUrl": DIRECT_XIP.format(v=rec_ver) if "." in rec_ver else None,
                           "pageUrl": DOWNLOAD_PAGE.format(v=rec_ver), "file": xip, "downloads": str(DOWNLOADS)}))
     sdk_auto = bool(good_cache or (xip and xip.get("valid")))
+    # After the Xcode row: this repair is a small edit and needs neither Xcode nor the spare copy.
+    linker_only = sdk_state == "done" and sdk_version.repairable(bundle)
+    if linker_only:
+        sdk_state, sdk_auto = "broken", True
+        sdk_det = "Apps built now get the older iOS design, because they record the wrong SDK version. Repair fixes that"
+    elif sdk_state == "done" and sdk_version.state(bundle) == sdk_version.UNKNOWN:
+        sdk_det += (" · Apps may get the older iOS design: iOS Studio doesn't know this xtool's linker script, so it "
+                    "left it alone")
     # With a current spare copy, a repair only re-registers it and rebuilds the extras (no Xcode, no 20 min build).
     quick = bool(good_cache) and sdk_state != "missing"
     steps.append(_row("sdk", "iOS SDK", "Apple",
                    "Apple's iOS frameworks (SwiftUI, UIKit…) unpacked from Xcode and prepared for Linux. Needed to build any app.",
                    sdk_state, sdk_det + ("" if sdk_state == "done" or sdk_auto else " · needs the Xcode download first"),
-                   size="no download (uses the spare copy)" if quick else "about 7 GB on disk (15 GB free needed while building)",
-                   time_="about 2–5 minutes" if quick else "about 20–30 minutes",
+                   size="none" if linker_only else "no download (uses the spare copy)" if quick else "about 7 GB on disk (15 GB free needed while building)",
+                   time_="seconds" if linker_only else "about 2–5 minutes" if quick else "about 20–30 minutes",
                    auto=sdk_auto, essential=True, depends=["xtool", "xcode", "pymobiledevice3"]))
 
     # 15 Apple ID
@@ -436,8 +446,10 @@ def summarize(steps: list[dict]) -> dict:
 
 
 def check() -> dict:
-    """`setup check`'s data: every step with its state."""
+    """`setup check`'s data: every step with its state. The app runs it at every start, so this is also where an
+    SDK installed before the linker script repair existed gets it, once (sdk_version.py)."""
     t0 = time.time()
+    sdk_version.repair()
     steps, _ctx = build_steps(gather())
     return {"steps": steps, "summary": summarize(steps), "xcode": next(s["xcode"] for s in steps if s["id"] == "xcode"),
             "groups": ["System", "Toolchain", "Apple", "iPhone"], "elapsed": round(time.time() - t0, 2)}
@@ -452,11 +464,13 @@ class Ctx:
         self.flags = flags
         self.pins = pins or effective_pins()
         self.keep_previous = keep_previous
-        self.F = gather()
-        self.steps, self.c = build_steps(self.F, self.pins)
-        self.by_id = {s["id"]: s for s in self.steps}
+        self.refresh()
 
     def refresh(self) -> None:
+        """The facts and steps as they are now. An SDK build or repair wrote xtool's own linker script again, so
+        that is repaired first (sdk_version.py)."""
+        if not rt.DRY and sdk_version.repair():
+            rt.log("sdk", "Corrected the SDK version that apps record (the SDK's linker script)")
         self.F = gather()
         self.steps, self.c = build_steps(self.F, self.pins)
         self.by_id = {s["id"]: s for s in self.steps}
