@@ -27,7 +27,7 @@ succeeds.
 | Component | Newest version | Verified by |
 |---|---|---|
 | `apple-dev` | newest non-prerelease GitHub release; its tag resolved with `git ls-remote` | the commit (`git rev-parse HEAD` after the fetch) |
-| `xtool` | the `XTOOL_SHA` in that release's `install-toolchain.sh` | the commit (it has no pin of its own) |
+| `xtool` | the `XTOOL_SHA` in that release's `install-toolchain.sh` | the commit (it has no pin of its own); Setup's patches are checked by SHA-256 |
 | `ipsw` | `releases/latest` | `checksums.txt` must list this computer's tarball |
 | `rcodesign` | newest `apple-codesign/*` release of apple-platform-rs | `SHA256SUMS` |
 | `pymobiledevice3` | PyPI JSON | the wheel's sha256 on PyPI; `requires_python` must fit the system Python |
@@ -68,7 +68,7 @@ Nothing installs without a click. Every update:
    remembered (`setup/channel.py` `backup()`).
 4. Installs with Setup's own installers, pinned to the target.
 5. Checks the result. The tool must report the target version, xtool must not contain the old Apple sign-in
-   code, and no Setup step that was done before the update may be anything else afterwards.
+   code (nor, checked while it's built, only the old sign-in helper server), and no Setup step that was done before the update may be anything else afterwards.
 6. On success, deletes the backups and records the pin. On a failure, a cancel or any error, it puts the
    previous version back, newest first: xtool before the build scripts, and the SDK's build tools rebuilt
    at the old commit when the update had replaced them. Then it deletes the backups.
@@ -140,6 +140,17 @@ have 9f8352f; iOS Studio is tested with acc1ece." (on Latest with an applied pin
 The Toolchain page's Installed item says "9f8352f · update available" and leaves the button to that Updates row,
 which updates with a backup; the sidebar counts the update once. Setup's own **Update** runs Setup's install of
 the same pin.
+
+## Patches on xtool
+
+Setup adds three upstream fixes to the xtool it builds, on both channels
+([Setup steps › The patches on xtool](../setup-steps.md#the-patches-on-xtool)). An update to a newer xtool commit skips
+the ones that commit already has. If one doesn't fit, the update fails before xtool is compiled and the previous
+version is put back.
+
+An xtool that iOS Studio built before the patches existed has the same commit as the pin, so `updates status` calls it
+`current`. Setup's xtool row is `broken` ("Signing often fails with this build …") and its Repair rebuilds it; the
+Toolchain page's Installed item has the same Repair. Updating the build scripts rebuilds it too.
 
 ## Limits
 

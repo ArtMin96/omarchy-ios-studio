@@ -196,6 +196,10 @@ def build_steps(F: dict, pins: Pins | None = None) -> tuple[list[dict], dict]:
         st, det = "broken", "This build can't sign in to Apple (HTTP 503). Repair rebuilds it with the fix"
     elif built and not wanted.startswith(built):
         st, det = "broken", f"Built from {built[:7]}; the iOS build scripts now use {wanted[:7]}. Repair rebuilds it (about {est_min} minutes)"
+    elif F.get("xtool_old_server"):
+        ctx["xtool_old_server"] = True
+        st, det = "broken", ("Signing often fails with this build: the Apple sign-in helper server it uses is unreliable. "
+                             f"Repair rebuilds it with the fix (about {est_min} minutes)")
     else:
         st, det = "done", (("Build " + ver_line.split()[-1][:7]) if ver_line else "Works") + " · has the Apple sign-in fix"
     steps.append(_row("xtool", "xtool", "Toolchain",

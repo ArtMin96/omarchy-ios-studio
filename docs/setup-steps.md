@@ -28,7 +28,7 @@ counting it against `toolchain_ready`.
 | `swift-hold` | Toolchain | Keep Swift on this version | Stops system updates from changing Swift behind your back. | yes | seconds | `IgnorePkg = swift-bin` + Omarchy `pre-refresh-pacman` hook |
 | `xcspec` | Toolchain | Swift build settings fix | Lets localized text files build on Linux. | yes | seconds | `helper/root/xcspec.py apply`, passed to root as text |
 | `apple-dev` | Toolchain | iOS build scripts | omarchy-apple-dev, which turns Xcode's SDK into something Linux can build with. | – | few MB | clone `~/.local/share/omarchy-apple-dev` @ the pin (tested: `acc1ece4`, v0.4.10; see [Pins](#pins-and-the-update-channel)). Our checkout at another commit is `broken` with `update: true` and `action.label` "Update" ("You have 9f8352f; iOS Studio is tested with acc1ece. …", on Latest with an applied pin "…; the Latest channel has 1a2b3c4 (untested). …"): fetch + checkout of the pin, then the follow-ups below. A checkout elsewhere (the `appleDevDir` setting) is accepted as is and never moved |
-| `xtool` | Toolchain | xtool | Builds, signs and installs iPhone apps from Linux; compiled on your computer. | – | 1.8 GB build, 410 MB installed, ~14 min | `XTOOL_REPO`/`XTOOL_SHA` from the checkout's `install-toolchain.sh` (v0.4.8 and v0.4.10: fork `7cc56c3`, which already has the Apple sign-in fix #406 and the release-build fix #432), built as pinned into `~/.local/lib/omarchy-apple-dev/xtool-<sha>` (source `~/.cache/omarchy-apple-dev/xtool-<sha>`, the folders upstream uses); the binary is checked for the old user agent. A Setup build from another commit (also the older `xtool-<sha7>-gsa406` layout) is `broken` once the pin moves; after the new build starts, every other `xtool-*` build and source tree is deleted. Heartbeat progress |
+| `xtool` | Toolchain | xtool | Builds, signs and installs iPhone apps from Linux; compiled on your computer. | – | 1.8 GB build, 410 MB installed, ~14 min | `XTOOL_REPO`/`XTOOL_SHA` from the checkout's `install-toolchain.sh` (v0.4.8 and v0.4.10: fork `7cc56c3`, which already has the Apple sign-in fix #406 and the release-build fix #432), built at that commit plus [our patches](#the-patches-on-xtool) into `~/.local/lib/omarchy-apple-dev/xtool-<sha>` (source `~/.cache/omarchy-apple-dev/xtool-<sha>`, the folders upstream uses); the binary is checked for the old user agent and the old sign-in helper server; an installed xtool with either one is `broken` (Repair rebuilds it). A Setup build from another commit (also the older `xtool-<sha7>-gsa406` layout) is `broken` once the pin moves; after the new build starts, every other `xtool-*` build and source tree is deleted. Heartbeat progress |
 | `rcodesign` | Toolchain | rcodesign | Signs App Store / TestFlight uploads, and each hot reload patch. | – | 10 MB | GitHub release, sha256-pinned (tested: 0.29.0); download base `IOSSTUDIO_GITHUB_DL` (tests) |
 | `pymobiledevice3` | Toolchain | iPhone connection tools | Talks to your iPhone over USB or Wi-Fi. | – | 335 MB, 1–2 min | venv `~/.local/share/ios-studio/venv`, `pymobiledevice3==<pin>` (tested: 11.49.0); links `~/pymobile3-venv` to it if absent |
 | `ipsw` | Toolchain | ipsw (debugger helper, optional) | Extracts system libraries from your iPhone so the debugger shows readable stack traces. iPhone › Debug needs it to unpack the debug symbols download. | – | 40 MB | GitHub release, sha256-pinned (tested: 3.1.743, the same pin as `install-toolchain.sh`); download base `IOSSTUDIO_GITHUB_DL` (tests) |
@@ -52,7 +52,8 @@ rebuilt before the SDK's darwin-tools repair that needs it, also when xtool was 
 downloaded fresh next to an older xtool build). A follow-up whose dependency still isn't done is logged, not run.
 `--all` runs the same chain and skips what it already ran. So it redoes only what changed:
 
-- **xtool** when `XTOOL_SHA` moved (the folder name tells which commit a build is from, no hashing).
+- **xtool** when `XTOOL_SHA` moved (the folder name tells which commit a build is from, no hashing), or when the build
+  lacks the sign-in helper server fix below.
 - **The SDK's darwin tools** (actool, ibtool, momc, xcstringstool) when their inputs changed. `install-toolchain.sh`
   rebuilds them on every `--repair` (`install_darwin_tools` runs `swift build` in `tools/darwin-tools` and copies
   the tools in) but has no staleness check of its own, and the SDK stamp (`darwinTools=1.1.0`) did not change for
@@ -64,6 +65,53 @@ downloaded fresh next to an older xtool build). A follow-up whose dependency sti
   server, v0.4.10) newer than the SDK's actool marks the SDK `broken` (about 20 stats per `setup check`).
 - **The SDK itself** only when `XTOOL_SDK_VERSION` (the stamp) changed: from the spare copy if one has the new
   stamp, otherwise it needs the Xcode download (logged, not run).
+
+## The patches on xtool
+
+The pinned fork commit lacks three fixes that upstream xtool released in 1.25.1 and 1.26.0, so Setup applies them to
+the source before it compiles xtool (`sources.patch_xtool`). They are upstream's own commits, `Sources/` only, in
+`helper/patches/xtool/`:
+
+| Patch | Upstream | What it does |
+|---|---|---|
+| `522-storage-permissions.patch` | [#522](https://github.com/xtool-org/xtool/pull/522), 1.25.1 | the saved Apple sign-in (`~/.config/xtool/data`) is readable by you only (0600 files, 0700 folder); xtool also fixes the files it finds there |
+| `539-anisette-server.patch` | [#539](https://github.com/xtool-org/xtool/pull/539), 1.26.0 | default sign-in helper server `ani.sidestore.io` instead of `mac-ani.jkcoxson.com`, which is often down; `XTL_OMNISETTE_URL` picks another |
+| `540-grandslam-retry.patch` | [#540](https://github.com/xtool-org/xtool/pull/540), 1.26.0 | retries Apple's sign-in service when it answers 503 |
+
+We keep the fork and patch it instead of moving to 1.26.0 because 1.26.0 doesn't have the fork's packaging, app
+extension and build server commits. `pins.XTOOL_PATCHES` lists each file with its SHA-256 and a text its sources have
+once they contain the fix:
+
+- A pinned commit that already has the text skips that patch, so a newer omarchy-apple-dev pin (Latest too) that
+  includes the fixes needs no change here.
+- A patch that is damaged or doesn't fit stops the step with `xtool-patch` before anything is compiled. The installed
+  xtool stays. xtool is never built without a fix.
+- After the build, the binary may not contain the old server unless it also has `XTL_OMNISETTE_URL`
+  (`facts.binary_has_old_server`). `setup check` runs the same test on the installed xtool, which is how builds from
+  before the patches get their Repair. The rebuild has the same commit and folder as before, so the new binary has to
+  start before it replaces the old one.
+
+To add or drop a patch: `git diff <commit>^ <commit> -- Sources` in an xtool-org/xtool clone, read it, check that it
+applies to the pinned commit and compiles, then update `XTOOL_PATCHES`. When a tested pin contains all three, delete
+the files and the list.
+
+### The sign-in helper server
+
+With an Apple ID sign-in, Apple wants headers that only Apple's own software can make (`X-Apple-I-MD`,
+`X-Apple-I-MD-M`). xtool gets them from an "omnisette" server run by a third party: `ani.sidestore.io`, from the
+SideStore project, unless `XTL_OMNISETTE_URL` is set in iOS Studio's environment (every helper process passes it on to
+xtool). xtool contacts it whenever it signs in, reads the account lists or signs an app. From xtool's code
+(`OmnisetteADIProvider.swift`), the server receives:
+
+- a random identifier xtool made for this computer,
+- the provisioning data Apple issued for that identifier (`spim`, `ptm` and `tk` once, then `adi_pb` each time),
+- your IP address, as every server does.
+
+It doesn't receive your Apple ID, password, 2FA code, session token, certificates, keys or app. Those go to Apple only.
+A sign-in with an App Store Connect API key doesn't use this server.
+
+A new server can make Apple drop the saved session ("Your session has expired", HTTP 401). That is reported as
+`not-signed-in` with a Sign in button.
 
 ## Pins and the update channel
 

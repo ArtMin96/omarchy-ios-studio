@@ -3,11 +3,14 @@
 Git is real: local file:// repositories stand in for GitHub (omarchy-apple-dev with an old and a new commit, xtool
 with an old pin, a pin without the sign-in fix and a new pin). swift, ldd, xtool and install-toolchain.sh are small
 shell fakes that append what they were asked to one log file, so a test can tell exactly what an update rebuilt.
+The xtool sources hold the old Apple sign-in helper server, which ends up in the built binary, and a one-line patch
+stands in for the ones iOS Studio ships (pins.XTOOL_PATCHES).
 The installed state is the older layout: xtool built the `-gsa406` way (the pin plus the sign-in fix on top), an
 upstream-built leftover next to it, and an SDK whose actool is older than the new checkout's darwin-tools.
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import subprocess
 import time
@@ -29,6 +32,17 @@ esac
 exit 0
 """
 
+SERVER_FILE = "Sources/Anisette.swift"
+OLD_SERVER = 'let server = "https://mac-ani.jkcoxson.com"\n'
+NEW_SERVER = 'let server = env["XTL_OMNISETTE_URL"] ?? "https://ani.sidestore.io"\n'
+PATCH = f"""the server fix
+
+diff --git a/{SERVER_FILE} b/{SERVER_FILE}
+--- a/{SERVER_FILE}
++++ b/{SERVER_FILE}
+@@ -1 +1 @@
+-{OLD_SERVER}+{NEW_SERVER}"""
+
 # swift build in an xtool checkout: logs the commit it builds; a checkout with an OLD_UA file builds an xtool that
 # still has the old user agent (a pin without the sign-in fix).
 SWIFT = """#!/bin/sh
@@ -36,7 +50,8 @@ echo "swift $* @ $(git rev-parse HEAD 2>/dev/null)" >> "@LOG@"
 case "$*" in
   *--show-bin-path*) echo "$PWD/.build/release" ;;
   build*) mkdir -p .build/release && cp "@XTOOL@" .build/release/xtool && chmod 755 .build/release/xtool
-          if [ -f OLD_UA ]; then printf '%s' "@OLD_UA@" >> .build/release/xtool; fi ;;
+          if [ -f OLD_UA ]; then printf '%s' "@OLD_UA@" >> .build/release/xtool; fi
+          cat Sources/Anisette.swift >> .build/release/xtool ;;
 esac
 exit 0
 """
@@ -114,6 +129,8 @@ class Machine:
     x_old: str = ""
     x_nofix: str = ""    # an xtool commit whose build still has the old user agent
     x_new: str = ""
+    x_fixed: str = ""    # a later commit that already has the server fix
+    x_moved: str = ""    # a later commit the patch doesn't fit, still with the old server
 
     def calls(self, prefix: str = "") -> list[str]:
         lines = self.log.read_text().splitlines() if self.log.exists() else []
@@ -153,9 +170,13 @@ def old_machine(root: Path) -> Machine:
     xr = m.xtool_remote
     xr.mkdir(parents=True)
     git("init", "-q", cwd=xr)
-    m.x_old = _commit(xr, {"Package.swift": "// 1.23\n"}, "xtool old pin")
+    m.x_old = _commit(xr, {"Package.swift": "// 1.23\n", SERVER_FILE: OLD_SERVER}, "xtool old pin")
     m.x_nofix = _commit(xr, {"OLD_UA": "1\n"}, "a pin without the sign-in fix")
     m.x_new = _commit(xr, {"OLD_UA": None, "Package.swift": "// main, with #406 and #432\n"}, "xtool new pin")
+    m.x_fixed = _commit(xr, {SERVER_FILE: "// moved\n" + NEW_SERVER}, "the server fix, upstream's own")
+    m.x_moved = _commit(xr, {SERVER_FILE: "// rewritten\n" + OLD_SERVER.replace("let", "var")}, "other code")
+    (root / "patches").mkdir()
+    (root / "patches/1-server.patch").write_text(PATCH)
 
     ar = root / "remotes/omarchy-apple-dev"
     ar.mkdir(parents=True)
@@ -204,7 +225,7 @@ def facts_for(m: Machine, **over) -> dict:
          "sdk_status": (0, f"SDK is installed\nPath: {m.bundle}\n", ""), "auth": (0, "Logged in.\n", ""),
          "rcodesign": (0, "rcodesign 0.29.0", ""), "ipsw": (1, "", ""),
          "pymd3": [(str(steps.VENV_DIR / "bin/python"), (0, f"{pins.PYMD3_VERSION}\n3.13.1\n", ""))],
-         "ad_head": (0, m.ad_old + "\n", ""), "ad_dirty": (0, "", ""), "xtool_old_ua": False, "xcspec": True,
+         "ad_head": (0, m.ad_old + "\n", ""), "ad_dirty": (0, "", ""), "xtool_old_ua": False, "xtool_old_server": False, "xcspec": True,
          "idevice": (1, "", ""), "avahi": (0, "inactive", ""), "py312": (0, "python312 3.12.9", ""),
          "xtool": m.local_bin / "xtool", "apple_dev": m.apple_dev, "pins": facts.apple_dev_pins(m.apple_dev)}
     F.update(over)
@@ -224,6 +245,9 @@ def relocate(monkeypatch, m: Machine) -> None:
                 monkeypatch.setattr(mod, name, value)
         if hasattr(mod, "toolchain_root"):
             monkeypatch.setattr(mod, "toolchain_root", lambda: m.toolchain)
+    monkeypatch.setattr(sources, "XTOOL_PATCH_DIR", m.root / "patches")
+    monkeypatch.setattr(sources, "XTOOL_PATCHES",
+                        (("1-server.patch", hashlib.sha256(PATCH.encode()).hexdigest(), "XTL_OMNISETTE_URL"),))
     monkeypatch.setattr(rt, "ALLOWED_DELETE_ROOTS", (m.lib, m.cache, m.sdk_cache, m.apple_dev, m.bundle.parent))
     monkeypatch.setattr(steps, "is_omarchy", lambda: False)
     monkeypatch.setattr(steps, "best_xip", lambda major: None)
@@ -266,7 +290,7 @@ def setup_machine(root: Path, monkeypatch) -> Machine:
 
     def gather():
         F = real_gather()
-        keep = ("xtool_ver", "sdk_status", "auth", "ad_head", "ad_dirty", "xtool_old_ua", "xtool", "apple_dev", "pins")
+        keep = ("xtool_ver", "sdk_status", "auth", "ad_head", "ad_dirty", "xtool_old_ua", "xtool_old_server", "xtool", "apple_dev", "pins")
         return {**facts_for(m), **{k: F[k] for k in keep}}
     monkeypatch.setattr(steps, "gather", gather)
     monkeypatch.setattr(toolchain, "gather", gather)

@@ -65,7 +65,7 @@ def info() -> dict:
     pkgv = re.search(r"^Version\s*:\s*(\S+)", qi, re.M)
     items = [
         item("xtool", "xtool", xv.split()[-1][:7] if xv else None, appdirs.tilde(xt_real) if xt_real else "Not installed",
-             st_of("xtool"), hasFix=F["xtool_old_ua"] is False, pinned=F["pins"]["XTOOL_SHA"][:7],
+             st_of("xtool"), hasFix=F["xtool_old_ua"] is False and not F.get("xtool_old_server"), pinned=F["pins"]["XTOOL_SHA"][:7],
              pinWord=pins.word("apple-dev"), step="xtool"),
         item("swift", "Swift", swift_ver, f"swift-bin {pkgv.group(1)}" if pkgv else "Not installed", st_of("swift"),
              held="swift-bin" in F["ignore"][1].split(), step="swift"),

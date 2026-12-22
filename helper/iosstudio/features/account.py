@@ -32,6 +32,7 @@ from typing import Any
 
 from iosstudio.core import appdirs, output, subproc
 from iosstudio.core.output import HelperError, fix
+from iosstudio.features import signin_server
 
 CACHE_NAME = "account-details"
 STALE_AFTER = 15 * 60          # seconds: cached details older than this are "stale"
@@ -88,9 +89,11 @@ def classify(text: str, during: str = "ds") -> HelperError:
     t = text or ""
     low = t.lower()
     detail = t.strip()[-4000:] or None
-    if "server busy" in low or ("503" in t and ("anisette" in low or "get_headers" in low or "http" in low)):
-        return HelperError("busy", "Apple's sign-in helper is busy right now. Wait a minute and try again.",
-                           detail=detail)
+    if signin_server.is_down(t, signing=True):
+        return signin_server.error(detail)
+    if re.search(r"session.{0,40}expired|unauthori[sz]ed|status: \"401\"|you were logged out", low):
+        return HelperError("not-signed-in", "Apple no longer accepts your saved sign-in. Sign in again.",
+                           fix("Sign in", "account", action="signin"), detail)
     if "please log in" in low or "not logged in" in low or low.strip() == "logged out":
         return HelperError("not-signed-in", "You're not signed in to your Apple ID.",
                            fix("Sign in", "account", action="signin"), detail)
@@ -142,7 +145,7 @@ def classify(text: str, during: str = "ds") -> HelperError:
                        detail=detail)
 
 
-TRANSIENT = {"busy", "timeout", "network"}
+TRANSIENT = {"apple-unreachable", "timeout", "network"}
 
 
 def error_tail(text: str) -> str:
