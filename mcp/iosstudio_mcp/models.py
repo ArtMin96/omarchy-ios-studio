@@ -668,6 +668,22 @@ class LocationResult(Out):
     message: str
 
 
+class RouteResult(Out):
+    job_id: str
+    state: str = Field(description="running | done (at the last point) | failed | cancelled")
+    name: str | None = None
+    file: str | None = None
+    points: int = 0
+    meters: int | None = None
+    speed: float | None = None
+    progress: float | None = Field(None, description="0 to 1")
+    seconds_left: int | None = None
+    lat: float | None = None
+    lon: float | None = None
+    error: str | None = None
+    next_steps: list[str] = Field(default_factory=list)
+
+
 # ------------------------------------------------------------------ logs (tools/logs.py)
 
 class LogSession(Out):

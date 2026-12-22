@@ -278,6 +278,8 @@ GridLayout {
         }
       }
 
+      DeviceControlCard { Layout.fillWidth: true; app: root.app }
+
       // ---------------------------------------------------------------- record
       Card {
         Layout.fillWidth: true
@@ -389,7 +391,7 @@ GridLayout {
           ActionButton { text: "Take screenshot"; glyph: Model.Glyph.camera; busy: root.svc.shooting; enabled: root.svc.connected; onClicked: root.svc.screenshot() }
           ActionButton { text: "Save to Pictures"; glyph: Model.Glyph.save; enabled: root.svc.connected || root.currentFile !== ""; onClicked: root.saveShot() }
           ActionButton { text: "Copy image"; glyph: Model.Glyph.copy; enabled: root.svc.connected || root.currentFile !== ""; onClicked: root.copyShot() }
-          ActionButton { text: "Rotate"; glyph: Model.Glyph.sync; onClicked: root.rotationSteps = (root.rotationSteps + 1) % 4 }
+          ActionButton { text: "Rotate picture"; glyph: Model.Glyph.sync; onClicked: root.rotationSteps = (root.rotationSteps + 1) % 4 }
         }
       }
     }

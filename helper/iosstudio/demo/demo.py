@@ -657,6 +657,9 @@ def run(group: str, action: str, flags: dict) -> int:
     if key in ("projects icon", "projects pick-file"):   # nothing is written in demo mode
         from iosstudio.features import app_icon
         return app_icon.demo(action, flags)
+    if group == "location":
+        from iosstudio.demo import location_files
+        return location_files.run(action, flags)
     if key == "projects summary":
         h = sorted(_history(), key=lambda e: e["time"])
         return ok({"lastBuild": h[-1] if h else None, "recentBuilds": list(reversed(h))[:8], "expiring": []})

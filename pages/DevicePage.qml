@@ -396,6 +396,12 @@ PageFrame {
     hasActive: false
     shown: page.showDevice && page.tab === "info"
   }
+  TabLoader {
+    app: page.app
+    file: "DeviceMaintenanceCard.qml"
+    hasActive: false
+    shown: page.showDevice && page.tab === "info"
+  }
 
   // ---- sheets, built the first time they open
   function beginPair(method) {

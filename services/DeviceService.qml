@@ -100,6 +100,8 @@ Item {
   // location
   property var location: null              // {lat, lon} while simulated
   property bool locating: false
+  property var route: null                 // last `locationRoute` event: a GPX route being played, or null
+  property var sysdiagnose: null           // last `sysdiagnose` event, or null
 
   // Appearance tab: how many of the iPhone's display settings iOS Studio changed (Restore puts them back)
   property int appearanceChanged: 0
@@ -214,6 +216,8 @@ Item {
       root._failAll({ code: "unreachable", message: "The iPhone service restarted. Try again." })
       root.mirroring = false; root.mirrorActive = ""; root.measuredFps = 0
       root.condition = null                     // the daemon's exit switched it off
+      root.route = null; root.location = null   // … and brought the real location back
+      if (root.sysdiagnose && root.sysdiagnose.running) root.sysdiagnose = null
       if (root.capturing) root.capture = Object.assign({}, root.capture, { running: false })
       if (code === 3) {         // no pymobiledevice3 python (bin/iosstudio-deviced)
         root._needsSetup()
@@ -357,6 +361,15 @@ Item {
     case "pcap":
       root.capture = data || { running: false }
       break
+    case "locationRoute":
+      var hadRoute = !!root.route && root.route.active === true
+      root.route = data
+      if (hadRoute && data && data.error) root.app.toastError(data.error)
+      break
+    case "sysdiagnose":
+      root.sysdiagnose = data
+      if (data && data.phase === "done") root.app.notify("Sysdiagnose saved", Model.formatBytes(data.bytes), Model.Glyph.logs)
+      break
     case "pair":
       root.pair = data
       if (data && data.phase === "done") {
@@ -432,6 +445,7 @@ Item {
       root.appIcons = ({}); root.appSizes = ({}); root._appsKey = ""; root._sizesAskedAt = 0; root.appsStale = false
       root._iconQueue = ({})
       root.lastShot = ""; root.framePath = ""; root.location = null
+      root.route = null; root.sysdiagnose = null
     }
     root.current = cur ? Object.assign({}, cur, root.info && root.info.udid === cur.udid ? root.info : {}, {
       name: (root.info && root.info.name) || cur.name,

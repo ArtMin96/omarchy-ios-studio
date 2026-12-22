@@ -38,7 +38,7 @@ from ..backends.device import (
 )
 from ..backends.projects import merge_launch, resolve_preset
 from ..core import budget as B
-from ..core.job_status import job_result, settle, shared_job
+from ..core.job_status import job_result, settle, shared_job, still_running, wait_with_progress
 from ..core.jobs import Job
 from ..core.params import BundleId, OptJobId, PresetName, Udid, WaitSeconds
 from ..core.registry import MAX_WAIT, dry_run, fit_page, page_of, tool
@@ -54,6 +54,7 @@ from ..models import (
     LocationResult,
     ProcessInfo,
     ProcessList,
+    RouteResult,
     ScreenshotInfo,
 )
 from ..state import AppState, get_state
@@ -86,6 +87,56 @@ def _app(a: dict) -> AppBrief:
     return AppBrief(name=str(a.get("name") or a.get("bundleId")), bundle_id=str(a.get("bundleId")),
                     version=a.get("version") or None, developer=bool(a.get("developer")),
                     running=bool(a.get("running")), pid=a.get("pid"))
+
+
+# ------------------------------------------------------------------ GPX routes
+
+ROUTE_HINTS = {"bad-gpx": "Pass a .gpx file with a track, a route or waypoints.",
+               "not-found": "Check gpx_path: it must be a .gpx file on this computer."}
+
+
+def route_file(raw: str | None) -> str:
+    if not (raw or "").strip():
+        raise ToolError("gpx_path is required: the .gpx file to play.")
+    p = helper.expand(raw)
+    if not (helper.inside_home(p) or helper.demo_mode()):
+        raise ToolError("gpx_path must be inside your home folder (or IOSSTUDIO_MCP_ALLOW_PATHS).")
+    if not p.is_file():
+        raise ToolError(f"No file at {helper.tilde(str(p))}.")
+    return str(p)
+
+
+async def follow_route(state: AppState, job: Job, started: dict) -> dict:
+    """The job's body: poll location.route until the route is at its end; its last status is the result."""
+    while True:
+        st = await dcall(state, "location.route", {}, timeout=20) or {}
+        if st.get("startedAt") != started.get("startedAt"):
+            raise ToolError("Another route replaced this one, or the device service restarted.")
+        job.data["status"] = st
+        if st.get("state") == "finished":
+            return st
+        if st.get("state") != "playing":
+            raise ToolError((st.get("error") or {}).get("message") or f"The route was stopped ({st.get('reason')}).")
+        job.report(min(0.99, float(st.get("progress") or 0)), f"at {st.get('lat')}, {st.get('lon')}")
+        await asyncio.sleep(1)
+
+
+def route_result(job: Job) -> RouteResult:
+    st = job.data.get("status") or {}
+    state = "running" if not job.finished else "done" if job.state == "succeeded" else job.state
+    speed = float(st.get("speed") or 1)
+    if state == "running":
+        steps = ["The iPhone is moving along the route. " + still_running(job)]
+    elif state == "done":
+        steps = ["The iPhone stays at the last point; call ios_location_clear when the test is over."]
+    else:
+        steps = ["The route no longer moves the iPhone; it reports its real position unless another place was set."]
+    return RouteResult(
+        job_id=job.id, state=state, name=st.get("name"), file=helper.tilde(st.get("file")),
+        points=int(st.get("points") or 0), meters=st.get("metres"), speed=speed, progress=st.get("progress"),
+        seconds_left=round((float(st.get("duration") or 0) - float(st.get("elapsed") or 0)) / speed)
+        if state == "running" else None, lat=st.get("lat"), lon=st.get("lon"),
+        error=(job.error or {}).get("message") if state == "failed" else None, next_steps=steps)
 
 
 # ------------------------------------------------------------------ tools
@@ -460,9 +511,38 @@ def register(mcp: MCPServer) -> None:
         return LocationResult(active=True, lat=res.get("lat", lat), lon=res.get("lon", lon),
                               message="The iPhone now reports this location. " + LASTS)
 
+    @tool(mcp, "Play a GPX route", kind="write", idempotent=False, open_world=True)
+    async def ios_location_play(
+        ctx: Context,
+        gpx_path: Annotated[str | None, Field(description="The .gpx file on this computer (not needed with "
+                                                          "job_id)")] = None,
+        speed: Annotated[float, Field(ge=0.1, le=100, description="1 = the pace recorded in the file (walking pace "
+                                                                  "when it has no times)")] = 1,
+        job_id: OptJobId = None,
+        wait_seconds: WaitSeconds = MAX_WAIT,
+        udid: Udid = None,
+    ) -> RouteResult:
+        """Move the iPhone's simulated GPS position along a GPX track, route or waypoints, to test navigation and
+        tracking apps. Long routes: state='running' + job_id, call again with job_id. The phone stays at the last
+        point until ios_location_clear or this server stops; ios_job_cancel ends it early."""
+        state = get_state(ctx)
+        if job_id:
+            job = state.jobs.get(job_id, "route")
+        else:
+            args = {"path": route_file(gpx_path), "speed": speed}
+            started = await dcall(state, "location.play", args, udid=udid, timeout=MAX_WAIT, hints=ROUTE_HINTS) or {}
+
+            async def stop(_job: Job) -> None:
+                await dcall(state, "location.stop", {}, timeout=30)
+            job = state.jobs.run(lambda j: follow_route(state, j, started), "route", tool="ios_location_play",
+                                 title=f"Play {started.get('name') or 'a route'}", data={"status": started},
+                                 on_cancel=stop)
+        await wait_with_progress(state, job, wait_seconds, ctx)
+        return route_result(job)
+
     @tool(mcp, "Clear simulated location", kind="write", idempotent=True, open_world=True)
     async def ios_location_clear(ctx: Context, udid: Udid = None) -> LocationResult:
-        """Stop simulating a location; the iPhone goes back to its real position."""
+        """Stop simulating a location (a route too); the iPhone goes back to its real position."""
         state = get_state(ctx)
         await dcall(state, "location.clear", udid=udid, timeout=60)
         return LocationResult(active=False, message="The iPhone uses its real location again.")

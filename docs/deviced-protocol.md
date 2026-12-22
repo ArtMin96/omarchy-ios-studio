@@ -40,7 +40,7 @@ commands answer `bad-args` ("Unknown command"); `daemon.features` reports it. Ho
 **Per connection.** Each connection is a client with the framing below. Request `id`s are scoped
 to the connection (two clients may both use `id: 1`; each reply goes back to the connection that
 asked). On connect the daemon sends a snapshot: `ready`, `devices`, and when known `connection`,
-`deviceInfo`, `mirror`, `record`, `condition`, `pcap` and one `metrics.state` per running metrics
+`deviceInfo`, `mirror`, `record`, `condition`, `pcap`, `locationRoute` and `sysdiagnose` while one runs, and one `metrics.state` per running metrics
 session, so a client attaching to a daemon that is already connected sees the current state at once.
 
 **Lifetime.** The daemon runs while any client is connected. With no clients it exits after an
@@ -118,7 +118,7 @@ ignores its cancel is left behind after 15 s (logged), and the process exits at 
 
 **Held resources.** Features that keep something running on the phone for a client hold it as a
 reference-counted resource: the mirror (`mirror`), a recording (`record`), the network condition
-(`condition`), a temporary change of the display settings (`appearance`), a packet capture (`pcap`), a debugger port forward (`debug:<bundleId>`), a debug
+(`condition`), a temporary change of the display settings (`appearance`), a packet capture (`pcap`), a GPX route (`location.route`), a sysdiagnose (`sysdiagnose`), a debugger port forward (`debug:<bundleId>`), a debug
 symbols download (`debug.symbols`) and each metrics session. A resource is released when the last
 client holding it stops it or disconnects, after an optional timeout, when the active device
 changes, at shutdown, and for tunnel-bound resources (scope `tunnel`) when the tunnel drops.
@@ -216,6 +216,7 @@ Rules:
 | `busy` | Another exclusive operation (pairing) is running, or something uses what this would replace (`ddi.update`). |
 | `pmd3-api` | The installed pymobiledevice3 lacks an API. fix → `{page:"setup", step:"pymobiledevice3"}` |
 | `needs-usb` | The feature only works over a USB cable (packet capture). |
+| `iphone-busy` | `device.restart` while an install, file copy, debug session, recording, capture or sysdiagnose runs. |
 | `unsafe-over-wifi` | That network condition would cut the Wi-Fi link to this computer; USB only. |
 | `wifi-risk` | That network condition also slows the Wi-Fi link; repeat with `acceptWifiRisk: true` after the user agreed. |
 | `daemon-stopping` | The daemon is shutting down and didn't run the request; send it again (a new daemon starts). `client.py` and `--once` do this themselves. |
@@ -266,6 +267,8 @@ the tunnel is up.
 | `condition` | Condition + `reason` (see [Network conditions](#network-conditions)) | a condition was set or switched off |
 | `appearance` | Appearance (see [Appearance](#appearance)) | the iPhone's display settings were changed or put back |
 | `pcap` | Capture (see [Packet capture](#packet-capture)) | about once a second while capturing, and when it stops |
+| `locationRoute` | Route (see [Location](#location)) | about once a second while a GPX route plays, and when it ends or its speed changes |
+| `sysdiagnose` | Sysdiagnose (see [Sysdiagnose](#sysdiagnose)) | at the start, while it copies (at most 4 a second) and when it ends |
 | `metrics.sample` | `{sessionId, …Sample}` | about once a second per running metrics session |
 | `metrics.event` | `{sessionId, …MetricsEvent}` | hang, jetsam, crash, watchdog, thermal, hitch, exit, launch, note |
 | `metrics.state` | MetricsSession | a metrics session started, changed status or stopped (also in the welcome) |
@@ -331,7 +334,7 @@ DeviceInfo:
 }
 ```
 
-Feature modules add their own fields: `location` (`{lat, lon}` or `null`), `condition` (see
+Feature modules add their own fields: `location` (`{lat, lon, label?}` or `null`), `condition` (see
 [Network conditions](#network-conditions)), `appearanceChanged` (int, see [Appearance](#appearance)), `debugSymbols` (bool: a usable set is there) and `debugSymbolsState` (the `state` below, see [Debugging](#debugging-debug-used-by-iphone--debug-and-the-debug-helper-group)).
 Any field may be `null` when unknown (e.g. `battery` if the diagnostics service failed, or its `temperature`, in °C,
 when the iPhone doesn't report one).
@@ -594,11 +597,76 @@ habit changes the next walk; each screen has a few audit issues. Elements have f
 | cmd | args | reply data |
 |---|---|---|
 | `location.set` | `{lat, lon, udid?}` | `{lat, lon}` (DVT simulate-location; mounts DDI) |
-| `location.clear` | `{udid?}` | `{}` |
+| `location.clear` | `{udid?}` | `{}`; also ends a route |
+| `location.check` | `{path}` | `{file, name, points, metres, duration, timed}` of a GPX file; doesn't touch the phone |
+| `location.play` | `{path, speed?: 1, udid?}` | Route; replaces a place or route |
+| `location.speed` | `{speed}` | Route; applies at once. `not-found` when nothing plays |
+| `location.stop` | `{}` | Route (the last one, `{active: false, state: "idle"}` if there was none); the real location is back |
+| `location.route` | `{}` | Route |
 
 The simulated location stays active until `location.clear`, a phone reboot, or the daemon's DVT
 connection closing (iOS restores the real location when the instrument connection ends). The
-daemon keeps the connection open while a location is set.
+daemon keeps the connection open while a location is set, whichever client set it. When the tunnel drops,
+`deviceInfo` reports `location: null`.
+
+**Routes.** `location.play` moves the simulated position along a GPX file once a second, interpolating
+between its points. Unlike a place, a route belongs to the client that plays it (resource `location.route`,
+scope `tunnel`): it ends, and the real location comes back, on `location.stop`, `location.clear` or when that
+client disconnects. At the last point it stays there (`state: "finished"`, still `active`).
+
+Route: `{active, state, file, name, points, metres, duration, timed, speed, elapsed, progress, lat, lon,
+startedAt, startedBy, reason?, error?}`. `state` is `playing`, `finished`, `stopped` or `failed`; `reason` is
+`stopped`, `client-gone`, `tunnel-lost`, `replaced`, `shutdown` or `error`. `elapsed` and `duration` are seconds
+of the route at speed 1. `deviceInfo.location` is the route's start with `label` = its name.
+
+The file's track points are used, else its route points, else its waypoints (Xcode's simulated-location
+files). Their times set the pace, with pauses cut to 5 minutes; without times it moves at 5 km/h. `speed` is 0.1
+to 100. Files over 20 MB or 100,000 points and any with a DTD or entities are refused (`bad-gpx`).
+
+### Phone controls
+
+| cmd | args | reply data |
+|---|---|---|
+| `clipboard.set` | `{text, udid?}` | `{chars, bytes}`; at most 1 MB of UTF-8 (`too-big`) |
+| `clipboard.get` | `{full?: false, udid?}` | `{kind, text, bytes, truncated}`; `text` is null unless `kind` is `text`, and cut at 1 MB |
+| `orientation.get` | `{udid?}` | `{orientation, locked: null}` as SpringBoard shows it |
+| `orientation.rotate` | `{direction?: "left"\|"right", udid?}` | `{orientation, locked}` after a quarter turn |
+| `device.restart` | `{check?: false, udid?}` | `{restarting, busy: [text…]}`; `check` only reports what is running |
+| `notify.post` | `{name, udid?}` | `{name}` |
+| `notify.observe` | `{names: [1 to 20], seconds?: 15, udid?}` | `{names, seconds, events: [{name, ts, state?}], truncated}` after `seconds` (1 to 120) or 500 events |
+
+**Clipboard.** Text only. The daemon reads it only for a `clipboard.get`, never by itself, and its text is in
+no log, event or error. `kind` is `text`, `empty`, `other` (a picture or a file) or `slow`: the app it was copied in
+only promised the text. With `full: true` the daemon then makes the iPhone load it, which can block the phone's
+clipboard for about a minute (copies from Notes), so ask with a timeout above 100 s. A clipboard that doesn't
+answer is `clipboard-timeout`; the tunnel stays up. `clipboard.*` and `orientation.rotate` need iOS 27 and the
+developer image (`service-missing` or `ddi-outdated` otherwise).
+
+**Rotate.** `orientation` is `portrait`, `landscapeLeft`, `portraitUpsideDown`, `landscapeRight` or `unknown`:
+how the phone is held, so turning left from portrait gives `landscapeLeft`. It isn't undone when the client leaves,
+like turning the phone by hand.
+
+**Restart.** Refused with `iphone-busy` while something in `busy` runs; there is no override. The tunnel is
+dropped about 12 s later and the session reconnects as after any drop, once the passcode was typed.
+
+**Notifications** are Darwin notifications (`notify_post`): names without data, not pushes. `state` is the
+name's 64-bit state value as a string, when iOS sends one.
+
+### Sysdiagnose
+
+| cmd | args | reply data |
+|---|---|---|
+| `sysdiagnose.start` | `{udid?}` | Sysdiagnose; `busy` while one runs |
+| `sysdiagnose.cancel` | `{}` | Sysdiagnose |
+| `sysdiagnose.status` | `{}` | Sysdiagnose; `{running: false, phase: "idle"}` before the first |
+
+Sysdiagnose: `{running, phase, startedAt, startedBy, seconds, bytes, total, endedAt?, path?, name?,
+removedFromPhone?, reason?, error?}`. `phase` goes `collecting` (minutes, no progress), `copying`, then `done`,
+`failed` or `cancelled` (`reason`: `cancelled`, `client-gone`, `tunnel-lost`, `shutdown`). The archive is copied over
+the cable when there is one, else through the tunnel, to `~/.cache/ios-studio/sysdiagnose/` (mode 0700, the newest 3
+and at most 5 GB), and then deleted from the iPhone. It contains personal data. It belongs to the client that
+started it (resource `sysdiagnose`, scope `tunnel`). After a cancel the iPhone may go on collecting for a few
+minutes and keep that archive itself. Errors: `disk-full`, `sysdiagnose-timeout` (20 minutes), `ddi-outdated`, `service-missing`.
 
 ### Network conditions
 

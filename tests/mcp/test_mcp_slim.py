@@ -17,7 +17,7 @@ from unittest import mock
 
 from iosstudio_mcp.core.registry import _slim
 
-LIST_BUDGET = 109_500       # bytes of tools/list (115 tools; it was 277 KB before slimming)
+LIST_BUDGET = 115_700       # bytes of tools/list (123 tools; it was 277 KB before slimming)
 DESCRIPTION_MAX = 400
 
 

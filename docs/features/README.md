@@ -18,6 +18,7 @@ see [guide.md](../guide.md).
 | [hot-reload.md](hot-reload.md) | Hot reload on the iPhone: saved Swift code swapped into the running app, what can't be reloaded |
 | [omarchy-plugin.md](omarchy-plugin.md) | The Omarchy plugin: a bar button that opens iOS Studio or installs it |
 | [packages.md](packages.md) | Swift package dependencies: list, add by URL, update, resolve, remove |
+| [phone-controls.md](phone-controls.md) | Clipboard, rotate, restart, GPX routes, sysdiagnose and Darwin notifications |
 | [project-build-settings.md](project-build-settings.md) | Projects that build through their own scripts: prebuild command, environment, open-file limit |
 | [project-check.md](project-check.md) | Config mistakes found before building (`xtool.yml` keys, usage descriptions, icon, entitlements) |
 | [run-presets.md](run-presets.md) | Saved launch arguments, environment, language and region per project |

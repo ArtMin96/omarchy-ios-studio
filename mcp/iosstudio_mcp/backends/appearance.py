@@ -17,7 +17,6 @@ RESTORE_HINT = "try ios_appearance_set(restore=true), or the user presses Restor
 HINTS = {
     "busy": "a screenshot matrix is changing these settings; wait for it (ios_job_status) or cancel it.",
     "appearance-unavailable": "ask the user to unlock the iPhone, then retry.",
-    "ddi-outdated": "ask the user, then ios_device_prepare(update_image=true) and retry.",
     "not-supported": "leave that setting out; ios_appearance_get shows what this iPhone offers.",
     "bad-args": "check the values against the tool's schema.",
 }
