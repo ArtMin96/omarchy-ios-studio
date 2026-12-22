@@ -805,6 +805,7 @@ class UpdateComponent(Out):
     untested: bool = Field(False, description="target is newer than what this iOS Studio release was tested with")
     applicable: bool = True
     blocked_reason: str | None = None
+    repair_reason: str | None = Field(None, description="Why an 'update' installs the same version again")
     checksum: str | None = Field(None, description="How the download is verified: checksums.txt, SHA256SUMS, "
                                                    "git-commit or pypi")
     restarts: list[str] = Field(default_factory=list, description="e.g. iphone-connection")

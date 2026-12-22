@@ -14,6 +14,7 @@ from iosstudio.core.appdirs import HOME, LOCAL_BIN, REPO, VENV_DIR
 from iosstudio.core.output import HelperError, fix
 
 from . import runtime as rt
+from . import sdk_version
 from .downloads import aur_fetch, download, prefetch_swift_sources
 from .facts import arch, is_omarchy, load_state, save_state, sdk_ios_versions, swift_hold_hook_present
 from .pins import (
@@ -317,6 +318,8 @@ def run_sdk_repair(ad: Path, step_id: str) -> None:
                     label="Registering the SDK and building its extras", estimate=420, env=_build_env(), cwd=str(ad),
                     parse=parse, frac_range=(0.62, 0.99), tail=tail)
     must(rc, "sdk-install", "Installing the SDK failed. The log has the details.", step_id, tail)
+    if not rt.DRY and sdk_version.repair():     # xtool's own linker script is back; a rollback has no Ctx.refresh()
+        log(step_id, sdk_version.REPAIRED)
 
 
 def i_app_integration(ctx: Ctx, step_id: str) -> None:

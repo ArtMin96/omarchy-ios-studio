@@ -190,6 +190,7 @@ def build_steps(F: dict, pins: Pins | None = None) -> tuple[list[dict], dict]:
     built = xtool_built_from(Path(os.path.realpath(xt))) if xt else None
     ncpu = os.cpu_count() or 4
     est_min = max(5, min(25, round(7 * 16 / ncpu)))
+    signs_sometimes = False       # it builds and mostly signs: an update, so Repair is offered and nothing is blocked
     if not xt:
         st, det = "missing", "Not installed"
     elif xv_rc != 0:
@@ -199,7 +200,7 @@ def build_steps(F: dict, pins: Pins | None = None) -> tuple[list[dict], dict]:
     elif built and not wanted.startswith(built):
         st, det = "broken", f"Built from {built[:7]}; the iOS build scripts now use {wanted[:7]}. Repair rebuilds it (about {est_min} minutes)"
     elif F.get("xtool_old_server"):
-        ctx["xtool_old_server"] = True
+        ctx["xtool_old_server"] = signs_sometimes = True
         st, det = "broken", ("Signing often fails with this build: the Apple sign-in helper server it uses is unreliable. "
                              f"Repair rebuilds it with the fix (about {est_min} minutes)")
     else:
@@ -207,7 +208,7 @@ def build_steps(F: dict, pins: Pins | None = None) -> tuple[list[dict], dict]:
     steps.append(_row("xtool", "xtool", "Toolchain",
                    "The tool that builds, signs and installs iPhone apps from Linux. It's compiled on your computer.",
                    st, det, size="1.8 GB while building, 410 MB installed", time_=f"about {est_min} minutes (no output while it compiles)",
-                   essential=True, depends=["packages", "swift", "apple-dev"]))
+                   essential=True, depends=["packages", "swift", "apple-dev"], update=signs_sometimes))
 
     # 9 rcodesign
     rc, out, _ = F["rcodesign"]
@@ -474,7 +475,7 @@ class Ctx:
         """The facts and steps as they are now. An SDK build or repair wrote xtool's own linker script again, so
         that is repaired first (sdk_version.py)."""
         if not rt.DRY and sdk_version.repair():
-            rt.log("sdk", "Corrected the SDK version that apps record (the SDK's linker script)")
+            rt.log("sdk", sdk_version.REPAIRED)
         self.F = gather()
         self.steps, self.c = build_steps(self.F, self.pins)
         self.by_id = {s["id"]: s for s in self.steps}

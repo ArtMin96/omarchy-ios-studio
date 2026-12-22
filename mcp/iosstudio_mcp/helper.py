@@ -77,6 +77,9 @@ NEXT_BY_CODE: dict[str, str] = {
     "needs-certificate": "The signing certificate must be replaced; this needs the human's decision. "
                          "Retry the build and answer its prompt with ios_job_respond only after asking them.",
     "signing-failed": "Call ios_signing_status and ios_build_log(grep='error') to see why signing failed.",
+    "apple-unreachable": "Apple's sign-in service or xtool's helper server is down; the account and certificates are "
+                         "fine. Wait a minute and retry; if the message says to update xtool, ask the user, then "
+                         "ios_toolchain_update(component='xtool').",
     "busy": "Another build of this project is running. Check ios_job_status, or wait and retry.",
     "pacman-locked": "A package manager is running. Wait for it to finish, then retry.",
     "network": "Check the internet connection, then retry.",

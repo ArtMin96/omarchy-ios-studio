@@ -13,6 +13,7 @@ from iosstudio.core.appdirs import HOME, LOCAL_BIN, REPO, STATE_DIR
 # backticked property, #210) that a quick SDK repair installs.
 APPLE_DEV_REPO = "https://github.com/joshuaswarren/omarchy-apple-dev"
 APPLE_DEV_COMMIT = "acc1ece48ca05a67d2e185b0114cce2d060056f4"
+APPLE_DEV_TAG = "v0.4.10"      # its release: tells whether a cached "latest" is older (commits have no order)
 # Where a fresh machine gets it: the same path as Omarchy PR #14255 (Install > Development > iOS).
 APPLE_DEV_HOME = HOME / ".local/share/omarchy-apple-dev"
 

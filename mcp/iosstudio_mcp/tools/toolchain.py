@@ -127,6 +127,7 @@ def _component(c: dict) -> UpdateComponent:
         installed=_text(c.get("installed")), tested=_text(c.get("tested")), latest=_text(c.get("latest")),
         target=_text(c.get("target")), state=str(c.get("state") or "unknown"), untested=bool(c.get("untested")),
         applicable=c.get("applicable") is not False, blocked_reason=_text(c.get("blockedReason"), TEXT_CUT),
+        repair_reason=_text(c.get("repairReason"), TEXT_CUT),
         checksum=_text(chk.get("source") if isinstance(chk, dict) else chk, 40),
         restarts=[str(x) for x in c.get("restarts") or [] if isinstance(x, str)][:4],
         notes_url=_text(c.get("notesUrl"), 300), latest_at=_when(c.get("latestAt")))
@@ -194,7 +195,8 @@ def _status(data: dict | None, job_id: str | None = None, checked: bool = False)
                    "back; ask the user before confirm=true. Any other update puts it back first.")
     updates = [c for c in out.components if c.state == "update"]
     if count:
-        ids = ", ".join(f"{c.id} {c.installed} -> {c.target}" for c in updates) or f"{count}"
+        ids = ", ".join(f"{c.id} {c.installed}: needs a repair" if c.repair_reason and c.installed == c.target
+                        else f"{c.id} {c.installed} -> {c.target}" for c in updates) or f"{count}"
         nxt.append(f"{count} update(s) on the {channel} channel ({ids}). ios_toolchain_update(component='<id>') or "
                    "(all=true) shows what it would do; ask the user before confirm=true.")
     newer = [c.id for c in out.components if channel == "tested" and c.latest and c.latest != c.tested
@@ -224,7 +226,9 @@ def _would(status: dict, w: dict) -> str:
     c = next((_component(x) for x in _dicts(status.get("components")) if x.get("id") == w.get("id")), None)
     target = _text(w.get("target"), 60) or "?"
     line = f"{c.name if c else w.get('id')}: {_text(w.get('installed'), 60) or 'not installed'} -> {target}"
-    if c and c.tested and target != c.tested:
+    if c and c.repair_reason and c.installed == target:
+        line = f"{c.name}: rebuild {target} (a repair)"
+    elif c and c.tested and target != c.tested:
         line += " (untested)"
     if c and c.checksum:
         line += f", verified by {c.checksum}"

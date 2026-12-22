@@ -41,6 +41,16 @@ TestCase {
     compare(Model.setupUpdateCard(null), null)
   }
 
+  function test_aRepairSaysSo() {
+    var xt = { id: "xtool", title: "xtool", state: "broken", update: true, detail: "Signing often fails", action: { kind: "install", label: "Repair" } }
+    var card = Model.setupUpdateCard([xt])
+    compare([card.title, card.cta], ["xtool needs a repair", "Repair"])
+    compare(card.text, "Signing often fails. You can keep building and signing until then.")
+    verify(Model.setupIsRepair(xt) && !Model.setupIsRepair(update) && !Model.setupIsRepair(broken))
+    compare(Model.setupUpdateCard([update]).cta, "Update")
+    compare(Model.setupUpdateCard([update2]).title, "An update is ready for xtool")
+  }
+
   // The words carry no fault: no "broken", "repair", "finish" or "missing".
   function test_calmWording() {
     var c = Model.setupUpdateCard([update])

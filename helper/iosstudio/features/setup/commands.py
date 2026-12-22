@@ -1,6 +1,7 @@
 """Groups `setup` and `toolchain`: parse flags, call the logic modules, emit output.
 
-setup check                      one JSON object: every Setup step with its state (read-only, fast)
+setup check                      one JSON object: every Setup step with its state (fast). Writes one file at most:
+                                 the SDK's linker script, when it needs its repair (sdk_version.py)
 setup install --step ID          JSON lines: install or repair one step
 setup install --all              JSON lines: every missing auto-installable step, in order
       [--dry-run] [--force] [--yes] [--include-optional]

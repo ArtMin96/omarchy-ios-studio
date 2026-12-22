@@ -92,6 +92,19 @@ class Updates(ToolCase):
         self.assertFalse({"notes", "body", "release_notes"} & set(pmd))      # a link, never the notes text
         self.assertLessEqual(size_of(res), B.DEFAULT_BYTES)
 
+    async def test_a_repair_of_the_same_version_says_so(self):
+        reason = "Signing often fails with this build. A repair fixes it."
+        xt = _comp("xtool", "xtool", "7cc56c3", "7cc56c3", "7cc56c3", "7cc56c3", state="update", repairReason=reason)
+        st = status(components=[xt])
+        self.helper.reply("updates", "status", st)
+        d = await self.data(M, "ios_toolchain_updates")
+        self.assertEqual((d["components"][0]["state"], d["components"][0]["repair_reason"]), ("update", reason))
+        self.assertIn("xtool 7cc56c3: needs a repair", d["next_steps"][0])
+        plan = {**dry(("xtool", "7cc56c3", "7cc56c3")), "status": st}
+        self.helper.reply("updates", "apply", plan)
+        d = await self.data(M, "ios_toolchain_update", component="xtool")
+        self.assertEqual(d["would"], ["xtool: rebuild 7cc56c3 (a repair), verified by git-commit"])
+
     async def test_a_due_check_and_a_rate_limit_say_what_next(self):
         self.helper.reply("updates", "status", status(count=0, due=True))
         d = await self.data(M, "ios_toolchain_updates")

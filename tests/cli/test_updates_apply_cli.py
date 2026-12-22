@@ -309,7 +309,7 @@ def machine(tmp_path, monkeypatch):
     monkeypatch.setattr(facts, "VENV_DIR", tmp_path / "data/venv")
     monkeypatch.setattr(channel, "APPLE_DEV_COMMIT", m.ad_old)
     cache = model.empty_cache()
-    cache["components"] = [{"id": "apple-dev", "latest": m.ad_new, "commit": m.ad_new, "tag": "v0.4.8",
+    cache["components"] = [{"id": "apple-dev", "latest": m.ad_new, "commit": m.ad_new, "tag": "v0.5.0",
                             "sdkStamp": STAMP, "xtoolSha": m.x_new},
                            {"id": "xtool", "latest": m.x_new, "commit": m.x_new}]
     model.save_cache(cache)

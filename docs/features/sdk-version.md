@@ -22,11 +22,9 @@ names):
 <true/>
 ```
 
-Don't count on it with this SDK. Apple introduced the key as temporary, and developers on Apple's forums report that iOS
-ignores it in apps built with the iOS 27 SDK, which is the one iOS Studio uses
-([thread 832543](https://developer.apple.com/forums/thread/832543),
-[thread 832710](https://developer.apple.com/forums/thread/832710)). iOS Studio hasn't verified this on an iPhone, and the
-SDK's files don't mention the key. If iOS does ignore it, the way to a particular look is to style the views yourself.
+Don't count on it with this SDK. Whether iOS still honours the key in apps built with the iOS 27 SDK, the one iOS Studio
+uses, is unverified: it hasn't been tried on an iPhone, and the SDK's files don't mention the key. If iOS ignores it, the
+way to a particular look is to style the views yourself.
 
 ## How it works
 
@@ -53,6 +51,9 @@ linker. `sdk_version.repair()` adds a marked block to it. When a link names the 
 - `setup check`, which the app runs when it starts and agents run through `ios_status` and `ios_toolchain_check`. This is how
   an SDK installed earlier gets the repair, once. It is the only thing `setup check` ever writes.
 - At the start of every `setup install`, and again after each step, because an SDK build or repair puts xtool's own script back.
+- At the end of every SDK repair (`installers.run_sdk_repair`), also the one that puts the old build tools back when an
+  update of the iOS build scripts fails.
+- Before every build, for one that starts before any `setup check` ran. If it can't write the script, the build goes on.
 
 Only `$XDG_CONFIG_HOME/swiftpm/swift-sdks/darwin.artifactbundle` (`~/.config` by default) is repaired, and nothing in demo mode or in
 a dry run. If the script can't be written, the iOS SDK row shows **Repair**.
@@ -67,13 +68,11 @@ a dry run. If the script can't be written, the iOS SDK row shows **Repair**.
 ## Limits
 
 - An iPhone's own reaction (the new design after the build) isn't covered by the tests.
-- When an update of the iOS build scripts fails and is rolled back, the script is repaired at the next `setup check`, not
-  during the rollback.
 
 ## Code and tests
 
 - `helper/iosstudio/features/setup/sdk_version.py`: the block, its state and the repair. Called from `check()`, `Ctx.refresh()` and
-  the SDK row in `setup/steps.py`.
+  the SDK row in `setup/steps.py`, `run_sdk_repair()` in `setup/installers.py` and `do_build()` in `projects/build.py`.
 - `tests/helper/test_setup_sdk_version.py`: xtool's real script (`tests/fixtures/setup/xtool-ld64.lld`) in front of a fake
   linker, Setup's flows, and a real link where Swift and the iOS SDK are installed.
 - `tests/support/macho_version.py`: reads `LC_BUILD_VERSION` from a built file.

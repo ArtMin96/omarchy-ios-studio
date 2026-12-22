@@ -92,7 +92,7 @@ def test_a_build_without_the_fix_is_repaired_in_place(machine, monkeypatch, caps
     assert (s["state"], s["action"]["label"], s["canAutoInstall"]) == ("broken", "Repair", True)
     assert "sign-in helper server" in s["detail"]
     item = next(i for i in toolchain.info()["items"] if i["id"] == "xtool")
-    assert item["status"] == "error" and item["hasFix"] is False
+    assert item["status"] == "update" and item["hasFix"] is False       # it works part of the time
 
     assert installers.install({"step": "xtool", "yes": True}) == 0
     assert "applied 1-server" in logs(capsys)

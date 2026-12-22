@@ -111,7 +111,7 @@ PageFrame {
   function actionGlyph(s) {
     var a = s.action || {}
     if (a.kind === "page") return a.page === "account" ? Model.Glyph.apple : Model.Glyph.phone
-    if (s.state === "broken") return Model.isSetupUpdate(s) ? Model.Glyph.download : Model.Glyph.wrench
+    if (s.state === "broken") return Model.isSetupUpdate(s) && !Model.setupIsRepair(s) ? Model.Glyph.download : Model.Glyph.wrench
     return Model.Glyph.download
   }
 

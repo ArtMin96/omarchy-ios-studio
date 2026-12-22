@@ -34,7 +34,7 @@ On a fresh machine, Home shows what Setup will do instead.
 
 ![Setup](screenshots/setup.png)
 
-Everything iOS Studio needs, grouped into System, Toolchain, Apple and iPhone. Each step shows whether it's done, missing or broken, how big it is and how long it takes. Broken steps get a Repair button. When iOS Studio moves to a newer tested version of the iOS build scripts, that row shows an Update button instead: your copy keeps working until you press it, and Update downloads the new version and rebuilds only what changed.
+Everything iOS Studio needs, grouped into System, Toolchain, Apple and iPhone. Each step shows whether it's done, missing or broken, how big it is and how long it takes. Broken steps get a Repair button. When iOS Studio moves to a newer tested version of the iOS build scripts, that row shows an Update button instead: your copy keeps working until you press it, and Update downloads the new version and rebuilds only what changed. An xtool built by an older iOS Studio may show Repair because signing often fails with it; you can keep building and signing until you press it.
 
 - Install everything runs every missing step in order. You type your password once, for the system packages and Swift. Everything else goes into your home folder.
 - You can stop an install. Finished steps stay installed.

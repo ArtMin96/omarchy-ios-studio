@@ -16,7 +16,7 @@ from iosstudio.demo import demo, updates_demo
 STATUS_KEYS = {"channel", "checkedAt", "nextCheckAt", "due", "checking", "error", "count", "components", "notices",
                "interrupted"}
 COMPONENT_KEYS = {"id", "name", "installed", "tested", "latest", "target", "state", "untested", "notesUrl", "latestAt",
-                  "applicable", "blockedReason", "checksum", "restarts"}
+                  "applicable", "blockedReason", "repairReason", "checksum", "restarts"}
 IDS = ["apple-dev", "xtool", "pymobiledevice3", "ipsw", "rcodesign"]
 
 

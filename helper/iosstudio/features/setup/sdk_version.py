@@ -10,7 +10,8 @@ The bundle's `toolset/bin/ld64.lld` is a small shell script by xtool that starts
 through it. repair() adds a marked block to it that puts the real version back when clang passed the same version twice.
 The versions are read from the bundle's SDKSettings.json here, once, so a link costs one more loop over its arguments
 and no extra process. Only the script xtool is known to write is changed. An SDK rebuild or repair writes xtool's
-script again; Setup then repairs it again (steps.check, steps.Ctx).
+script again; it is then repaired again (steps.check, steps.Ctx, installers.run_sdk_repair, and projects/build.py
+before a build).
 
 Replacing the script is also what makes apps built before relink: SwiftBuild compares the linker file's inode and
 mtime, so the next build redoes the link, and only the link.
@@ -40,6 +41,7 @@ ABSENT = "absent"      # no bundle, no linker script, or no SDK version to put i
 NEEDED = "needed"      # xtool's script (or our block with other versions): repair() fixes it
 OK = "ok"              # repaired, or a newer xtool's script that sets the version itself
 UNKNOWN = "unknown"    # a script we don't know: left alone
+REPAIRED = "Corrected the SDK version that apps record (the SDK's linker script)"     # the installers' log line
 
 BLOCK = """\
 # clang passes the deployment target as the SDK version here, and iOS then shows the app in the old design. Pass the

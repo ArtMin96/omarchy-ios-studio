@@ -132,13 +132,18 @@ def _release(version: str) -> tuple[int, ...] | None:
     return tuple(int(n) for n in re.sub(r"(\.0+)+$", "", m.group()).split(".")) if m else None
 
 
+def older(version, than: str) -> bool:
+    """Is release `version` older than `than`? False when either isn't a version."""
+    ours, pin = _release(str(version or "")), _release(than)
+    return ours is not None and pin is not None and ours < pin
+
+
 def _outdated(cid: str, entry, tested: Pins) -> bool:
     """Did a later iOS Studio release move the tested pin past this applied version? Commits (apple-dev, xtool)
     have no order, so an applied one stays: on Latest the Updates list offers the newest release either way."""
     pin = {"pymobiledevice3": tested.pymd3_version, "ipsw": tested.ipsw_version,
            "rcodesign": tested.rcodesign_version}.get(cid)
-    ours = _release(str(entry.get("version") or "")) if pin and isinstance(entry, dict) else None
-    return ours is not None and ours < (_release(pin) or ())
+    return bool(pin and isinstance(entry, dict) and older(entry.get("version"), pin))
 
 
 def effective_pins(channel: str | None = None, override: dict | None = None) -> Pins:
