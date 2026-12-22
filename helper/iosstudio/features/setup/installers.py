@@ -393,6 +393,8 @@ def run_chain(ctx: Ctx, sid: str) -> list[str]:
     build tools), so one Update redoes exactly what changed, in dependency order. Returns the ids run."""
     deps = FOLLOW_UPS.get(sid, ())
     was = {d: ctx.state(d) for d in deps}
+    if ctx.c.get("xtool_old_server") and "xtool" in was:
+        was["xtool"] = "done"       # it works, but lacks the sign-in server fix: rebuild it in the same go
     run_one(ctx, sid)
     ran = [sid]
     if rt.DRY:
@@ -478,7 +480,7 @@ def install(flags: dict) -> int:
     if sid == "apple-dev" and ctx.c.get("apple_dev_outdated"):
         confirm(f"Update the iOS build scripts to the {ctx.pins.word('apple-dev')} version "
                 f"{ctx.pins.apple_dev_commit[:7]}? iOS Studio then rebuilds "
-                f"only what changed: xtool if its version moved ({ctx.by_id['xtool']['time']}) and the iOS SDK's "
+                f"only what changed: xtool if its version moved or it lacks a fix ({ctx.by_id['xtool']['time']}) and the iOS SDK's "
                 "build tools (a few minutes). The SDK is rebuilt from Xcode only if the new scripts need that.",
                 "Update", flags)
     ran = run_chain(ctx, sid)

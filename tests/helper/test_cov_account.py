@@ -81,8 +81,8 @@ def test_strip_xtl():
 # ================================================================ errors
 
 @pytest.mark.parametrize("text, code", [
-    ("Error: server busy", "busy"),
-    ("get_headers failed: HTTP 503", "busy"),
+    ("Error: server busy", "apple-unreachable"),
+    ("get_headers failed: HTTP 503", "apple-unreachable"),
     ("Please log in first", "not-signed-in"),
     ("Logged out", "not-signed-in"),
     ("This command requires password-based authentication", "key-mode"),
@@ -292,7 +292,7 @@ def test_details_fetch_cache_and_keep_last_good(fake, capsys):
     data = lines(capsys)[0]["data"]
     prof = data["sections"]["profiles"]
     assert prof["stale"] and not prof["ok"] and [p["id"] for p in prof["items"]] == ["P0", "P1"]
-    assert data["errors"] == [{"section": "profiles", **prof["error"]}] and prof["error"]["code"] == "busy"
+    assert data["errors"] == [{"section": "profiles", **prof["error"]}] and prof["error"]["code"] == "apple-unreachable"
     assert data["sections"]["teams"]["ok"]                                  # not asked for: kept from the cache
 
     assert account.cmd_details({"cached": True}) == 0
@@ -303,7 +303,7 @@ def test_details_fetch_cache_and_keep_last_good(fake, capsys):
 def test_details_first_error_when_nothing_works(fake, capsys):
     assert account.cmd_details({"sections": "teams,devices"}) == 1
     err = lines(capsys)[0]["error"]
-    assert err["code"] == "busy"
+    assert err["code"] == "apple-unreachable"
 
 
 def test_details_need_password_sign_in(fake, capsys):

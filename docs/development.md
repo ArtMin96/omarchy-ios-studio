@@ -29,6 +29,7 @@ components/            UI building blocks, one folder per area (APIs in componen
 helper/
   run.py                 starts a module of the package (`python3 -I helper/run.py iosstudio …`); bin/ uses it
   root/                  scripts that run as root through pkexec (root-tasks.sh, the Swift hold hook, xcspec.py)
+  patches/xtool/         upstream xtool fixes Setup applies before it builds xtool (pins.XTOOL_PATCHES; see setup-steps.md)
   iosstudio/             the helper and the device daemon: one stdlib-only package (the real daemon adds pymobiledevice3)
     __main__.py, cli.py    `<group> <action>` -> features/ module (MODULES), imported lazily
     core/                  shared by everything; used qualified (`output.ok(…)`, `appdirs.STATE_DIR`) so tests can patch it
@@ -65,6 +66,7 @@ helper/
       editor_setup/          group `editor`: editors.py (once per machine), project.py (per project), actions.py, env.py, demo.py
       agents/                group `agents` (connect the MCP server to AI tools): clients.py, writers.py, server.py, rpc.py, demo.py
       account.py             group `account` (xtool)
+      signin_server.py       recognises an unavailable Apple sign-in helper server in xtool's output (builds, account)
       appconfig.py           group `app`: launcher shortcut (picker checks), window rules (float, solid, titlebar), about
       debugger.py            group `debug` (LLDB on your own apps); lldb_driver.py runs inside lldb's Python
       lldb_shadow.py         the shadow toolchain lldb runs from, so Swift expressions work for iOS (ensure, for_lldb)

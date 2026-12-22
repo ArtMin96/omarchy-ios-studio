@@ -16,7 +16,7 @@ from typing import Any
 
 from iosstudio.core import output, subproc
 from iosstudio.core.output import HelperError, fix
-from iosstudio.features import build_settings, diagnostics
+from iosstudio.features import build_settings, diagnostics, signin_server
 
 EXIT_GRACE = 60          # seconds a build may linger after closing its output
 
@@ -392,7 +392,9 @@ def classify_failure(runner: BuildRunner, rc: int) -> HelperError:
     errors = [d for d in runner.diags if d["severity"] == "error" and d.get("file")
               and (d.get("category") or "compiler") == "compiler"]
     other = next((d for d in runner.diags if d["severity"] == "error" and d not in errors), None)
-    if runner.revoke_answer == "no" or re.search(r"revok|continue\?", low) and runner.revoke_answer is None:
+    server_down = signin_server.is_down(text, signing=runner.state.get("sign") == "running")
+    if runner.revoke_answer == "no" or re.search(r"revok|continue\?", low) and runner.revoke_answer is None \
+            and not server_down:
         return HelperError("needs-certificate",
                            "Signing stopped because a new certificate is needed and it wasn't replaced. "
                            "Nothing was changed on your Apple account.",
@@ -404,6 +406,8 @@ def classify_failure(runner: BuildRunner, rc: int) -> HelperError:
                            f"Your code has {n} error{'s' if n != 1 else ''}. The first is in "
                            f"{Path(first['file']).name}, line {first['line']}: {first['message']}",
                            {"label": "Open in editor", "page": "projects", "action": "open-diagnostic"}, detail=text)
+    if server_down:
+        return signin_server.error(text, {"label": "Try again", "page": "projects", "action": "retry"})
     # Linker, package, config and compiler-crash problems are named by their diagnostic; signing and device
     # ones go through the checks below, which have the right fix buttons.
     lead = {"linker": "Linking failed", "package": "Swift packages couldn't be resolved",

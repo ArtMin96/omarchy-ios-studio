@@ -25,6 +25,26 @@ DEFAULT_SDK_STAMP = "epoch=4,darwinTools=1.1.0,oam=1.4.1"
 # HTTP 503 (#404). Every pin since omarchy-apple-dev v0.4.8 contains the fix; this check verifies the build.
 XTOOL_OLD_UA = b"akd/1.0 CFNetwork/808.1.4"
 
+# Upstream xtool fixes the pinned fork commit doesn't have yet, applied to its source before Setup builds it. Kept as
+# backports rather than moving to xtool 1.26.0: 1.26.0 lacks the fork's 11 commits (embedding dynamic libraries,
+# app extensions, the build server for editors, Swift runtime paths) and omarchy-apple-dev's SDK repair is tested
+# with this xtool, while the three patches apply to 7cc56c3 unchanged. Each file is upstream's commit for
+# Sources/ as `git diff` wrote it. (file, sha256, text its Sources/ have once they contain the fix): a pin that already
+# has the text skips that patch, so a newer pin needs no change here. Read a new patch before adding it.
+XTOOL_PATCH_DIR = REPO / "helper/patches/xtool"
+XTOOL_PATCHES = (
+    ("522-storage-permissions.patch",          # 8c65edf (1.25.1): the saved sign-in is readable by its owner only
+     "dde61319f6738eb228239b2ea23534cf3263d4093225906959c8cbd3cc415560", "securedDirectories"),
+    ("539-anisette-server.patch",              # b0b9e66 (1.26.0): default server ani.sidestore.io, XTL_OMNISETTE_URL
+     "66d4410b6e8e76a89859e0f79c06a016ffb80cc864e1bf5907eca513dfe9f872", "XTL_OMNISETTE_URL"),
+    ("540-grandslam-retry.patch",              # 6aa880a (1.26.0): retries Apple's sign-in service on HTTP 503
+     "2e56d8d9826957fec82007bc9953493a8d80007403fc69962aa798679567ed64", "retryTransient"),
+)
+# An xtool binary with the old default sign-in helper server and no way to choose another lacks #539: signing stops
+# whenever that server is down (xtool-org/xtool#525).
+XTOOL_OLD_SERVER = b"mac-ani.jkcoxson.com"
+XTOOL_SERVER_ENV = b"XTL_OMNISETTE_URL"
+
 # AUR recipes, each pinned to a commit of its AUR git repo (never the AUR's HEAD). root-tasks.sh holds the same
 # commits with the sha256 of every recipe file, and downloads and checks them itself; the PKGBUILD pins its sources
 # with sha256sums. Before moving a pin, read every file at the new commit (git ls-remote

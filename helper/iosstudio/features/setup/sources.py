@@ -1,6 +1,7 @@
 """Source checkouts Setup builds from: omarchy-apple-dev at its pin, and the xtool that checkout pins."""
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import shutil
@@ -11,12 +12,14 @@ from iosstudio.core.appdirs import LOCAL_BIN
 from iosstudio.core.output import HelperError, fix
 
 from . import runtime as rt
-from .facts import apple_dev_pins, binary_has_old_ua, toolchain_root
+from .facts import apple_dev_pins, binary_has_old_server, binary_has_old_ua, toolchain_root
 from .pins import (
     APPLE_DEV_CACHE,
     APPLE_DEV_HOME,
     APPLE_DEV_LIB,
     APPLE_DEV_REPO,
+    XTOOL_PATCH_DIR,
+    XTOOL_PATCHES,
 )
 from .runtime import (
     BUILD_FRAC,
@@ -77,9 +80,37 @@ def apple_dev_checkout(ctx: Ctx, step_id: str) -> Path:
     return ad if ad and not ctx.c.get("apple_dev_outdated") else i_apple_dev(ctx, step_id)
 
 
+def patch_xtool(ctx: Ctx, src: Path, sha: str, step_id: str) -> None:
+    """Apply XTOOL_PATCHES to the fresh checkout `src`, except the ones the pinned commit already contains. Raises
+    when one is damaged or doesn't fit: xtool is never built without a fix."""
+    def has(text: str) -> bool:
+        return probe(["git", "-C", src, "grep", "-qF", text, "--", "Sources"])[0] == 0
+
+    for name, sha256, text in XTOOL_PATCHES:
+        patch = XTOOL_PATCH_DIR / name
+        if rt.DRY:
+            log(step_id, f"would apply {name} unless xtool {sha[:7]} already has it")
+            continue
+        if has(text):
+            log(step_id, f"xtool {sha[:7]} already has {patch.stem}")
+            continue
+        if not patch.is_file() or hashlib.sha256(patch.read_bytes()).hexdigest() != sha256:
+            raise HelperError("xtool-patch", "A fix for xtool that comes with iOS Studio is missing or changed "
+                              f"({name}). Update or reinstall iOS Studio, then try again.")
+        tail: list = []
+        rc = git(["-C", str(src), "apply", "--whitespace=nowarn", str(patch)], step_id, tail=tail)
+        if rc != 0 or not has(text):
+            back = "" if ctx.pins.is_tested("apple-dev") else ", or go back to the tested versions in Settings"
+            raise HelperError("xtool-patch", f"iOS Studio's fix {patch.stem} doesn't fit xtool {sha[:7]}, so it wasn't "
+                              f"built. The xtool you have is unchanged. Update iOS Studio{back}, then try again.",
+                              {**fix("Toolchain versions", "settings"), "section": "updates"},
+                              detail="\n".join(tail))
+        log(step_id, f"applied {patch.stem}")
+
+
 def i_xtool(ctx: Ctx, step_id: str) -> None:
-    """Build the xtool omarchy-apple-dev pins, as its install-toolchain.sh does (same folders), and install it
-    with its Swift runtime. Every pin since v0.4.8 has the Apple sign-in fix; the binary is checked for it."""
+    """Build the xtool omarchy-apple-dev pins, as its install-toolchain.sh does (same folders), plus XTOOL_PATCHES,
+    and install it with its Swift runtime. The binary is checked for the Apple sign-in fixes."""
     for dep in ("packages", "swift"):
         if ctx.state(dep) not in ("done",) and not rt.DRY:
             t = ctx.by_id[dep]["title"]
@@ -93,7 +124,10 @@ def i_xtool(ctx: Ctx, step_id: str) -> None:
     def complete(d: Path) -> bool:
         return os.access(d / "xtool", os.X_OK) and (d / "libswiftCore.so").exists()
 
-    if complete(dest) and binary_has_old_ua(dest / "xtool") is False and not ctx.flags.get("force"):
+    def signs_in(xtool: Path) -> bool:
+        return binary_has_old_ua(xtool) is False and binary_has_old_server(xtool) is False
+
+    if complete(dest) and signs_in(dest / "xtool") and not ctx.flags.get("force"):
         rc, _, _ = probe([dest / "xtool", "--version"])
         if rc == 0:
             log(step_id, f"xtool {sha[:7]} is already built: {appdirs.tilde(dest)}")
@@ -112,6 +146,7 @@ def i_xtool(ctx: Ctx, step_id: str) -> None:
              "Couldn't download xtool's source code. Check your internet connection, then try again.", step_id, tail)
     must(git(["-C", str(src), "checkout", "-q", "-f", "--detach", sha], step_id, tail=tail), "git",
          "Couldn't prepare xtool's source.", step_id, tail)
+    patch_xtool(ctx, src, sha, step_id)
     ncpu = os.cpu_count() or 4
     est = max(300, min(1500, 7 * 60 * 16 / ncpu))
     swift_real = os.path.realpath(SWIFT) if SWIFT.exists() else str(SWIFT)
@@ -145,16 +180,18 @@ def i_xtool(ctx: Ctx, step_id: str) -> None:
     if not complete(stage):
         shutil.rmtree(stage, ignore_errors=True)
         raise HelperError("build-failed", "The new xtool build is incomplete (its Swift runtime is missing).")
-    if binary_has_old_ua(stage / "xtool") is not False:
+    if not signs_in(stage / "xtool"):
         shutil.rmtree(stage, ignore_errors=True)
         raise HelperError("xtool-no-fix", f"xtool {sha[:7]}, the version the iOS build scripts ask for, can't sign in "
-                          "to Apple (it predates the fix for HTTP 503). Update the iOS build scripts, then try again.",
+                          "to Apple reliably (it lacks a sign-in fix). Update the iOS build scripts, then try again.",
                           fix("Update the iOS build scripts", "setup", step="apple-dev"))
+    rc, out, _ = probe([stage / "xtool", "--version"])     # before it replaces a build of the same commit
+    if rc != 0:
+        shutil.rmtree(stage, ignore_errors=True)
+    must(rc, "build-failed", "The new xtool doesn't start.", step_id, [out])
     shutil.rmtree(dest, ignore_errors=True)
     os.replace(stage, dest)
     do_symlink(dest / "xtool", link, step_id)
-    rc, out, _ = probe([link, "--version"])
-    must(rc, "build-failed", "The new xtool doesn't start.", step_id, [out])
     log(step_id, f"Installed {appdirs.tilde(dest)} ({out.strip()}, built from {sha[:7]})")
     if not ctx.keep_previous:
         prune_old_xtool(name, step_id)
