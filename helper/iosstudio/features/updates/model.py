@@ -44,7 +44,7 @@ CHECKSUM = {"apple-dev": "git-commit", "xtool": "git-commit", "pymobiledevice3":
 GIT_IDS = ("apple-dev", "xtool")
 _COMMIT = re.compile(r"[0-9a-f]{40}")
 NOT_INSTALLED = "Not installed yet: Setup installs it."
-XTOOL_REPAIR = "Signing often fails with this build. A repair fixes it."
+XTOOL_REPAIR = "Signing often fails with this build."
 SDK_BLOCK = "This version needs the iOS SDK built again from Xcode. Rebuild the SDK in Setup first."
 
 

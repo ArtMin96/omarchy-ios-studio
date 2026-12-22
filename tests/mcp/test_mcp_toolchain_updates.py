@@ -93,7 +93,7 @@ class Updates(ToolCase):
         self.assertLessEqual(size_of(res), B.DEFAULT_BYTES)
 
     async def test_a_repair_of_the_same_version_says_so(self):
-        reason = "Signing often fails with this build. A repair fixes it."
+        reason = "Signing often fails with this build."
         xt = _comp("xtool", "xtool", "7cc56c3", "7cc56c3", "7cc56c3", "7cc56c3", state="update", repairReason=reason)
         st = status(components=[xt])
         self.helper.reply("updates", "status", st)
