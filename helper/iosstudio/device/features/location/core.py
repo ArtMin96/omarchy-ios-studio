@@ -35,6 +35,7 @@ TICK_S = 1.0
 SPEED_MIN, SPEED_MAX = 0.1, 100.0
 EARTH_M = 6_371_000
 UNDO_S = 30.0                     # taking back a place that was sent but not kept
+IMAGE_MISSING = ("ddi", "ddi-downloading", "ddi-download")     # no developer image on the phone: nothing was sent
 KINDS = ("trkpt", "rtept", "wpt")   # first kind present wins
 
 
@@ -296,7 +297,11 @@ def register(reg, phone: Phone) -> None:
             mine = sent
             try:
                 yield
-            except BaseException:
+            except BaseException as exc:
+                if getattr(exc, "code", "") in IMAGE_MISSING:     # and nothing is simulated any more
+                    if ctx.resources.handle(ROUTE_KEY) is None:
+                        phone.note(s, None)
+                    raise
                 async def undo() -> None:
                     async with switching:
                         if sent != mine:

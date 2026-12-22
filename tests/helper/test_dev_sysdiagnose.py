@@ -17,6 +17,7 @@ from support import devtest
 
 devtest.isolate()
 
+from iosstudio.core.output import HelperError  # noqa: E402
 from iosstudio.device.features.ddi import core as ddi  # noqa: E402
 from support.device_pair import UDID, DevicePair, shape, until  # noqa: E402
 
@@ -195,6 +196,11 @@ class Sysdiagnose(DevicePair, unittest.IsolatedAsyncioTestCase):
         await self.d.dispatch("sysdiagnose.start", {})
         await until(lambda: not self.status()["running"])
         self.assertEqual((self.status()["phase"], self.status()["error"]["code"]), ("failed", "ddi-outdated"))
+        for code in ("ddi-downloading", "ddi-download"):      # said as they are, not as "your iPhone couldn't ..."
+            self.s.require_ddi_service = mock.AsyncMock(side_effect=HelperError(code, "About this computer."))
+            await self.d.dispatch("sysdiagnose.start", {})
+            await until(lambda code=code: self.status()["phase"] == "failed" and self.status()["error"]["code"] == code)
+            self.assertEqual(self.status()["error"]["message"], "About this computer.")
 
     async def test_failures(self):
         async def outcome(error=None):

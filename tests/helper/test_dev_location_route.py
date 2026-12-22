@@ -15,6 +15,7 @@ from support import devtest
 devtest.isolate()
 
 from iosstudio.device.features.ddi import core as ddi  # noqa: E402
+from iosstudio.device.protocol import DeviceError  # noqa: E402
 from support.device_pair import DevicePair, shape, until  # noqa: E402
 
 GPX = ('<gpx><trk><name>Walk</name><trkseg>'
@@ -151,6 +152,18 @@ class Location(DevicePair, unittest.IsolatedAsyncioTestCase):
                 await until(lambda: self.sent[-1] is None)
                 self.assertEqual((len(self.sent), self.s.data["location"]), (2, None))
                 self.assertFalse(self.d.resources.held(ROUTE))
+
+    async def test_no_developer_image_is_no_iphone_problem(self):
+        for code in ("ddi-downloading", "ddi-download"):
+            async def missing(*_a, code=code):
+                raise DeviceError(code, "The developer image is on its way.")
+            self.s.data["location"], self.s.dvt, before = {"lat": 1, "lon": 2}, None, len(self.sent)
+            for cmd, args in (("location.set", {"lat": 1, "lon": 2}), ("location.play", {"path": str(self.gpx)})):
+                with mock.patch.object(self.s, "ensure_ddi", mock.AsyncMock(side_effect=missing)) as asked:
+                    e = await self.fails(code, self.d, cmd, args)
+                    await asyncio.sleep(0.05)
+                self.assertEqual((e.message, asked.await_count), ("The developer image is on its way.", 1))  # no undo
+            self.assertEqual((len(self.sent), self.s.data["location"], self.s.dropped.is_set()), (before, None, False))
 
     async def test_a_failed_place_after_a_route_doesnt_leave_the_routes_last_point(self):
         await self.play(self.d)

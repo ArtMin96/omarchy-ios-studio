@@ -31,6 +31,9 @@ SETTLE = (0.2, 0.4, 0.8)   # waits between looks at whether the iPhone took a ch
 FRESH_S = 15               # how long a read of every setting stands in for the ones a command doesn't change
 FORGET_S = 30              # a value that is the user's own again is forgotten once iOS had time to report changes
 RETRY_S = (0, 5, 20, 60)   # put-back attempts after one that couldn't reach the iPhone
+# While the developer image isn't on this computer the put-back waits for it, however long that takes: its download is
+# running, or it failed (no internet). It ends with the session, and the file then brings it back.
+IMAGE_WAIT_S = {"ddi-downloading": 20, "ddi-download": 300}
 
 STYLES = ("light", "dark")
 TEXT_SIZES = ("extraSmall", "small", "medium", "large", "extraLarge", "extraExtraLarge", "extraExtraExtraLarge",
@@ -303,13 +306,18 @@ class Appearance:
             self.retries.pop(s.udid)[1].cancel()
 
     async def _retry(self, d, s) -> None:
-        for delay in RETRY_S:
+        left = iter(RETRY_S)
+        delay = next(left)
+        while delay is not None:
             await asyncio.sleep(delay)
             try:
                 await self.connected(s)
+                if self.store.load(s.udid)["hold"]:
+                    await self.ready(d, s)      # an iPhone that restarted has no developer image any more
                 return await self._put_back(d, s)
             except Exception as exc:  # noqa: BLE001
                 self.log(f"appearance: putting the settings back failed: {exc!r}")
+                delay = IMAGE_WAIT_S.get(getattr(exc, "code", "")) or next(left, None)
 
     def recover(self, d, s) -> None:
         """A hold nobody has any more (the last daemon crashed, or the phone was gone at the end): put it back."""

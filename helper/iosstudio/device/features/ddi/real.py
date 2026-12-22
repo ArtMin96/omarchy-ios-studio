@@ -16,24 +16,35 @@ def register(reg):
     @reg.command("ddi.mount")
     async def c_ddi_mount(d, a):
         s, _ = await d.rsd(a)
-        await s.ensure_ddi()
+        await s.ensure_ddi(wait_for_download=True)
         return await s.ddi_state()
 
     @reg.command("ddi.update")
     async def c_ddi_update(d, a):
         """Replace an older (or unidentified) image with the newest; mounts it when there is none."""
         s, _ = await d.rsd(a)
-        async with s.ddi_lock:      # a feature that starts now waits, then finds the new image
+
+        async def current() -> dict:
+            """ddi_state(), refusing when the mounted image can't be replaced."""
             state = await s.ddi_state()
-            if state["mounted"]:
-                if state["outdated"] is False:
-                    return {**state, "replaced": False}
+            if state["mounted"] and state["outdated"] is not False:
                 users = await core.in_use(d, s.data.get("location"))
                 if users:
                     raise core.busy(users)
                 if "replace" not in inspect.signature(d.pmd3.auto_mount).parameters:   # before 11.54
                     raise err("pmd3-api", "The iPhone tools are too old to update the developer image. Update them first.",
                               fix("Update", "setup", step="pymobiledevice3"))
+            return state
+        async with s.ddi_lock:
+            state = await current()
+        if state["mounted"] and state["outdated"] is False:
+            return {**state, "replaced": False}
+        await s.download_ddi(action="ddi-update")
+        async with s.ddi_lock:      # a feature that starts now waits, then finds the new image
+            state = await current()     # again: minutes may have passed, and the old image stayed usable
+            if state["mounted"]:
+                if state["outdated"] is False:
+                    return {**state, "replaced": False}
                 s.reset_dvt()       # the idle shared instruments connection runs on the old image
             return {**await s.mount_ddi(replace=state["mounted"]), "replaced": state["mounted"]}
 

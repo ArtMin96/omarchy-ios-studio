@@ -36,6 +36,7 @@ class FakeBackend:
         self.opened: list[int] = []
         self.closed = 0
         self.shut = False
+        self.working = False
 
     async def welcome(self):
         return [("ready", {"version": "1", "pymobiledevice3": "fake"}), ("devices", [{"udid": "U1"}])]
@@ -71,6 +72,9 @@ class FakeBackend:
 
     async def client_gone(self, client):
         self.gone.append(client.id)
+
+    def busy(self):
+        return self.working
 
     async def shutdown(self):
         self.shut = True
@@ -571,6 +575,18 @@ class Idle(BrokerCase):
         self.ready.set()
         self.assertEqual((await c.event("ready"))["socket"], str(self.sock))
         self.assertTrue((await c.call("hello"))["ok"])
+
+    async def test_a_download_nobody_waits_for_is_finished_first(self):
+        self.b.idle = 60.0                                      # the test fires the idle timer itself
+        await self.start()
+        await self.until(lambda: self.b.backend is not None)
+        self.backend.working = True
+        self.b._idle_exit()
+        self.assertFalse(self.b._stopping.is_set())
+        self.assertIsNotNone(self.b._idle_handle)               # it looks again later
+        self.backend.working = False
+        self.b._idle_exit()
+        self.assertEqual(await asyncio.wait_for(self.run_task, WAIT), 0)
 
     async def test_idle_from_environment(self):
         with mock.patch.dict(os.environ, {"IOSSTUDIO_DEVICED_IDLE": "7.5"}):

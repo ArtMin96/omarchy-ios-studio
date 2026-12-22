@@ -304,7 +304,7 @@ async def _restore_appearance(state: AppState, m: Matrix) -> None:
     try:
         back = await A.release(state, m.udid)
         m.appearance = "back to what they were" if back else \
-            "not back yet: the iPhone couldn't be reached; iOS Studio puts them back as soon as it can"
+            "not back yet; iOS Studio puts them back as soon as it can"
     except Exception as exc:  # noqa: BLE001
         m.appearance = f"couldn't be put back: {B.clip_error(str(exc))} ({A.RESTORE_HINT})"
 

@@ -100,7 +100,8 @@ class Controls(DevicePair, unittest.IsolatedAsyncioTestCase):
     # -- clipboard
     async def test_copy(self):
         r = await self.d.dispatch("clipboard.set", {"text": "héllo"})
-        self.assertEqual((r, self.phone.copied, self.ddi), ({"chars": 5, "bytes": 6}, ["héllo"], True))
+        self.assertEqual((r, self.phone.copied, self.ddi), ({"chars": 5, "bytes": 6}, ["héllo"], False))
+        # (False: the service is offered already. test_missing_service has the iPhone without it.)
         for bad in (None, "", 5, "\ud800"):
             await self.fails("bad-args", self.d, "clipboard.set", {"text": bad})
         await self.fails("too-big", self.d, "clipboard.set", {"text": "x" * ((1 << 20) + 1)})
@@ -157,7 +158,9 @@ class Controls(DevicePair, unittest.IsolatedAsyncioTestCase):
         for helps, code in ((True, "ddi-outdated"), (False, "service-missing")):
             self.old_image(helps=helps)
             for cmd in ("clipboard.get", "clipboard.set", "orientation.rotate"):
+                self.ddi = False
                 await self.fails(code, self.d, cmd, {"text": "x"} if cmd == "clipboard.set" else {})
+                self.assertTrue(self.ddi, cmd)               # it looked for the developer image first
         self.assertEqual((self.phone.copied, self.phone.turned), ([], []))
 
     # -- rotate

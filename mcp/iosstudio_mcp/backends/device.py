@@ -37,10 +37,11 @@ from .projects import resolve_project
 
 log = logging.getLogger("iosstudio.device")
 
+DDI_TIMEOUT = 3600.0     # prepare_image
 CONNECT_TIMEOUT = 40.0   # starting the daemon; inside a tool call it is cut to the call's budget
 
 # Device-wide events the MCP client wants. Not 'frame' (mirror images) or icons: nobody here reads them.
-EVENTS = ["ready", "devices", "connection", "deviceInfo", "installProgress", "transfer", "cameratest"]
+EVENTS = ["ready", "devices", "connection", "deviceInfo", "installProgress", "ddiProgress", "transfer", "cameratest"]
 
 
 def hub(state: AppState) -> dict:
@@ -185,6 +186,35 @@ async def install_ipa(state: AppState, udid: str | None, path: str, on_progress=
     h["listeners"].append(listener)
     try:
         return await dcall(state, "app.install", {"path": path}, udid=udid, timeout=600) or {}
+    finally:
+        h["listeners"].remove(listener)
+
+
+def ddi_detail(p: dict) -> tuple[float | None, str]:
+    """(fraction, progress line) of a `ddiProgress` event."""
+    if p.get("phase") != "downloading":
+        return None, "installing the developer disk image on the iPhone"
+    got, total = p.get("bytes") or 0, p.get("total") or 0
+    if not total:
+        return None, "downloading the developer disk image"
+    return got / total, (f"downloading the developer disk image: {got / 1e6:.1f} of {total / 1e6:.1f} MB "
+                         f"({min(99, 100 * got // total)}%)")
+
+
+async def prepare_image(state: AppState, cmd: str, udid: str | None, job: Job, hints: dict[str, str]) -> dict:
+    """ddi.mount / ddi.update as a job, with the daemon's ddiProgress as its progress. The daemon limits both parts
+    itself (a download without data, the work on the iPhone), so the request's own limit is only a backstop."""
+    h = hub(state)
+
+    def listener(name: str, data: Any) -> None:
+        if name == "ddiProgress" and isinstance(data, dict) and \
+                data.get("phase") in ("downloading", "downloaded", "installing"):
+            job.report(*ddi_detail(data))
+    job.report(None, "preparing the developer disk image")
+    await client(state)
+    h["listeners"].append(listener)
+    try:
+        return await dcall(state, cmd, udid=udid, timeout=DDI_TIMEOUT, hints=hints) or {}
     finally:
         h["listeners"].remove(listener)
 

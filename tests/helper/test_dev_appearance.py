@@ -193,6 +193,7 @@ class Reading(Case):
         async def off():
             raise HelperError("developer-mode-off", "Developer Mode is off on your iPhone.")
         self.s.ensure_ddi = off
+        self.s.rsd.peer_info = {"Services": {}}      # not offered yet: only then is the iPhone asked
         await self.fails("developer-mode-off", self.set(style="dark"))
 
     async def test_bad_values(self):
@@ -438,6 +439,24 @@ class Holding(Case):
         self.ap.retry(self.d, old)
         with self.assertRaises(asyncio.CancelledError):
             await self.retries_done()
+
+    async def test_a_put_back_waits_for_the_developer_image(self):
+        await self.set(hold=True, style="dark")
+        self.phone.gone = True                       # it restarted: the image, and with it the service, is gone
+        await self.call("appearance.release")
+        answers = [HelperError(code, "This computer hasn't got the image yet.")
+                   for code in (*["ddi-downloading"] * 9, *["ddi-download"] * 9, "ddi-downloading")]
+        waits = []
+
+        async def ready(_d, _s):
+            waits.append(self.saved()["hold"])
+            if answers:
+                raise answers.pop(0)
+            self.phone.gone = False
+        with mock.patch.object(self.ap, "ready", ready):
+            await self.retries_done()
+        self.assertEqual(waits, [{"style": "light"}] * 20)       # far more than RETRY_S, and nothing was lost
+        self.assertEqual((self.phone.v["user_interface_style"], self.saved()), ("light", None))
 
     async def test_a_late_retry_of_the_old_session_gives_way(self):
         old = types.SimpleNamespace(udid=UDID, connected=asyncio.Event(), closing=False)

@@ -124,12 +124,20 @@ Item {
 
   function _timeoutFor(cmd) {
     if (cmd === "app.install") return 600000
-    if (cmd === "crash.list" || cmd === "apps.list" || cmd === "app.launch" || cmd === "ddi.mount") return 90000
-    if (cmd === "ddi.update") return 250000   // the daemon gives it 240 s: download, sign, load
+    if (cmd === "crash.list" || cmd === "apps.list" || cmd === "app.launch") return 90000
+    if (cmd === "ddi.mount" || cmd === "ddi.update") return Model.ddiWaitMs({ phase: "installing" })   // more with each `ddiProgress` event
     if (cmd === "crash.pull" || cmd === "profiles.list" || cmd === "screenshot" || cmd === "app.uninstall") return 60000
     // Walking the screen element by element takes ~10 s on a busy screen; a press re-reads it.
     if (cmd === "ui.tree" || cmd === "ui.audit" || cmd === "ui.press") return 60000
     return 40000
+  }
+
+  // These requests are still being worked on: they get at least `ms` from now.
+  function _keepWaiting(cmds, ms) {
+    Object.keys(root._pending).forEach(function(id) {
+      var e = root._pending[id]
+      if (cmds.indexOf(e.cmd) >= 0) e.deadline = Math.max(e.deadline, Date.now() + ms)
+    })
   }
 
   // callback(ok, dataOrError). Returns the request id (or -1 when the daemon isn't running).
@@ -218,6 +226,7 @@ Item {
       root.condition = null                     // the daemon's exit switched it off
       root.route = null; root.location = null   // … and brought the real location back
       if (root.sysdiagnose && root.sysdiagnose.running) root.sysdiagnose = null
+      root.ddiProgress = null
       if (root.capturing) root.capture = Object.assign({}, root.capture, { running: false })
       if (code === 3) {         // no pymobiledevice3 python (bin/iosstudio-deviced)
         root._needsSetup()
@@ -312,8 +321,13 @@ Item {
         if (data.location !== undefined) root.location = data.location
         if (data.appearanceChanged !== undefined) root.appearanceChanged = data.appearanceChanged
         if (data.condition !== undefined) root.condition = data.condition ? Object.assign({ active: true }, data.condition) : null
+        if (data.ddiMounted === true && data.ddiOutdated !== true && root.ddiProgress && root.ddiProgress.phase === "failed")
+          root.ddiProgress = null
         _updateCurrent()
       }
+      break
+    case "ddiProgress":
+      _onDdiProgress(data || {})
       break
     case "frame":
       if (root.mirroring && data) { root.frameSeq = data.seq; root.frameUrl = Util.fileUrl(data.path) + "?" + data.seq; root.framePath = data.path }
@@ -441,7 +455,7 @@ Item {
     }
     if (cur && root.current && root.current.udid !== cur.udid) {
       // switched device: forget the old one's lists
-      root.info = ({}); root.appsResource.reset(); root._appsArgs = ({}); root._appsGen++; root.profilesResource.reset()
+      root.info = ({}); root.ddiProgress = null; root.appsResource.reset(); root._appsArgs = ({}); root._appsGen++; root.profilesResource.reset()
       root.appIcons = ({}); root.appSizes = ({}); root._appsKey = ""; root._sizesAskedAt = 0; root.appsStale = false
       root._iconQueue = ({})
       root.lastShot = ""; root.framePath = ""; root.location = null
@@ -806,9 +820,22 @@ Item {
     })
   }
 
+  // The developer image: a request of this window is running, and the last `ddiProgress` event (its download
+  // or installation, whoever asked for it; or how it failed), null when there is nothing to show.
   property bool mountingDdi: false
+  property var ddiProgress: null
+  readonly property bool ddiBusy: mountingDdi || (!!ddiProgress && (ddiProgress.phase === "downloading" || ddiProgress.phase === "installing"))
+
+  function _onDdiProgress(p) {
+    _keepWaiting(["ddi.mount", "ddi.update"], Model.ddiWaitMs(p))
+    var over = p.phase === "installed" || p.phase === "cancelled" || (!!p.udid && !_isCurrent(p.udid))
+    root.ddiProgress = over ? null : p
+  }
+
   function mountDdi() {
+    if (root.mountingDdi) return
     root.mountingDdi = true
+    root.ddiProgress = null
     request("ddi.mount", {}, function(ok, d) {
       root.mountingDdi = false
       if (ok) { root.info = Object.assign({}, root.info, { ddiMounted: true }); root.app.toast("Developer tools are ready on your iPhone", "ok") }
@@ -820,6 +847,7 @@ Item {
   function updateDdi() {
     if (root.mountingDdi) return
     root.mountingDdi = true
+    root.ddiProgress = null
     request("ddi.update", {}, function(ok, d) {
       root.mountingDdi = false
       if (!ok) { root.app.toastError(d); return }

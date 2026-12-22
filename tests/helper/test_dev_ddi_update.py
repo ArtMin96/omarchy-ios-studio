@@ -45,6 +45,10 @@ class Harness(RealHarness):
         p.start()
         self.addCleanup(p.stop)
 
+    def device_info(self) -> dict:
+        """The last `deviceInfo` event."""
+        return [data for name, data in self.events if name == "deviceInfo"][-1]
+
     async def fails(self, awaitable) -> HelperError:
         with self.assertRaises(HelperError) as cm:
             await awaitable
@@ -56,8 +60,8 @@ class Update(Harness, unittest.IsolatedAsyncioTestCase):
         self.assertTrue((await self.d.dispatch("ddi.status", {}))["outdated"])
         self.assertEqual(await self.d.dispatch("ddi.update", {}), {**CURRENT, "replaced": True})
         self.assertIn("replace", self.phone.calls)
-        self.assertEqual(self.events[-1], ("deviceInfo", {"udid": UDID, "ddiMounted": True, "ddiBuild": "27C47",
-                                                          "ddiOutdated": False}))
+        self.assertEqual(self.device_info(), {"udid": UDID, "ddiMounted": True, "ddiBuild": "27C47",
+                                              "ddiOutdated": False})
         self.phone.calls.clear()
         self.assertEqual(await self.d.dispatch("ddi.update", {}), {**CURRENT, "replaced": False})
         self.assertNotIn("replace", self.phone.calls)
@@ -101,7 +105,7 @@ class Update(Harness, unittest.IsolatedAsyncioTestCase):
         self.d.pmd3.auto_mount = lost
         e = await self.fails(self.d.dispatch("ddi.update", {}))
         self.assertEqual((e.code, e.fix["action"]), ("ddi", "ddi-update"))
-        self.assertIs(self.events[-1][1]["ddiMounted"], False)
+        self.assertIs(self.device_info()["ddiMounted"], False)
 
     async def test_an_older_pymobiledevice3_cannot_replace(self):
         async def auto_mount(rsd):
@@ -115,7 +119,58 @@ class Require(Harness, unittest.IsolatedAsyncioTestCase):
     async def test_an_offered_service_asks_nothing_more(self):
         self.s.rsd.peer_info = {"Services": {HID: {}}}
         self.assertIs(await self.s.require_ddi_service(HID), self.s.rsd)
-        self.assertNotIn("handshake", self.phone.calls)
+        self.assertEqual(self.phone.calls, [])                      # no connection at all
+
+    def offered_by_the_old_image(self):
+        self.phone.has_hid = {self.phone.build}                     # and the new one lacks it
+        self.s.rsd.peer_info = {"Services": {HID: {}}}
+
+    async def test_a_list_from_before_an_update_does_not_count(self):
+        self.offered_by_the_old_image()
+        await self.d.dispatch("ddi.update", {})
+        self.assertEqual((await self.fails(self.s.require_ddi_service(HID))).code, "service-missing")
+
+    async def test_nor_when_it_could_not_be_read_again(self):
+        self.offered_by_the_old_image()
+        with mock.patch.object(self.daemon_mod.link, "refresh_services", side_effect=OSError("x")):
+            await self.d.dispatch("ddi.update", {})
+            self.assertEqual((await self.fails(self.s.require_ddi_service(HID))).code, "unreachable")
+        self.assertEqual((await self.fails(self.s.require_ddi_service(HID))).code, "service-missing")
+
+    async def test_nor_while_the_image_is_being_replaced(self):
+        self.offered_by_the_old_image()
+        replacing, go, mount = asyncio.Event(), asyncio.Event(), self.d.pmd3.auto_mount
+
+        async def auto_mount(rsd, replace=False):
+            replacing.set()
+            await go.wait()
+            await mount(rsd, replace)
+        self.d.pmd3.auto_mount = auto_mount
+        update = asyncio.ensure_future(self.d.dispatch("ddi.update", {}))
+        await replacing.wait()
+        need = asyncio.ensure_future(self.s.require_ddi_service(HID))
+        await asyncio.wait({need}, timeout=0.05)
+        self.assertFalse(need.done())
+        go.set()
+        await update
+        self.assertEqual((await self.fails(need)).code, "service-missing")
+
+    async def test_an_image_that_another_tool_removed_is_mounted_again(self):
+        self.phone.build = "27C47"
+        self.s.rsd.peer_info = {"Services": {HID: {}}}
+        await self.d.dispatch("ddi.status", {})
+        self.assertIs(await self.s.require_ddi_service(HID), self.s.rsd)
+        self.phone.mounted = False
+        await self.d.dispatch("ddi.status", {})                     # as the minute's device.info refresh sees it
+        self.assertIs(await self.s.require_ddi_service(HID), self.s.rsd)
+        self.assertEqual([c for c in self.phone.calls if c in ("auto_mount", "handshake")], ["auto_mount", "handshake"])
+
+    async def test_an_image_that_another_tool_swapped_is_asked_again(self):
+        self.offered_by_the_old_image()
+        await self.d.dispatch("ddi.status", {})
+        self.phone.build = "27C47"
+        await self.d.dispatch("ddi.status", {})
+        self.assertEqual((await self.fails(self.s.require_ddi_service(HID))).code, "service-missing")
 
     async def test_a_fresh_mount_brings_the_service(self):
         self.phone.mounted = False
