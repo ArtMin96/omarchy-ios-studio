@@ -1,0 +1,162 @@
+import QtQuick
+import QtQuick.Controls
+import qs.Commons
+import "../common"
+import "../../lib/PhoneBook.js" as PhoneBook
+
+// A long list of people from a PagedList, with one selected row. It knows nothing about what its button does.
+//   PeopleList { source: book.contacts; photos: book; action: "Call"; actionGlyph: …
+//                describe: function(p) { return { title: …, detail: …, level: "" } }
+//                onActed: function(person, row, key) { … } }
+// Every action is for the person it was meant for, however the list changes meanwhile (a call ended, the contacts were
+// read again): the selection follows its person, a click counts only for the person the pointer came to, and a new
+// state of the list waits while the pointer is on it.
+// Rows are reused, and only the pages around the visible ones are loaded: a row that isn't here yet shows a faint shape.
+ListView {
+  id: root
+  required property var source
+  property var photos: null                  // {photo(id), wantPhoto(id), forgetPhoto(id), photoRevision}
+  property var describe: function(p) { return { title: p.name, detail: "", level: "" } }
+  property string action: ""
+  property string actionGlyph: ""
+  property string busyId: ""                 // PhoneBook.key of the person whose button is at work
+  property bool selectFirst: false           // new rows (search results) come with the first one selected
+  property bool shown: visible               // false while hidden: nothing is asked for
+  property bool busyWith: false              // something of the list is open (a menu): it doesn't change meanwhile
+  property bool disabled: false              // every row's button, with the reason in `tooltip`
+  property string tooltip: ""
+  readonly property int rowHeight: Style.space(52)
+  property int picked: -1                    // the selected row; not currentIndex, which a ListView moves to 0 by itself
+  readonly property var selected: { source.revision; return picked >= 0 ? source.row(picked) : null }
+
+  signal acted(var person, Item row, bool key)         // key: by act(), not by a click
+
+  function step(by) { select(picked < 0 ? (by > 0 ? 0 : -1) : Math.max(0, picked + by)) }
+  function select(i) {
+    if (count === 0 || i < 0) { picked = -1; return }
+    picked = Math.min(count - 1, i)
+    positionViewAtIndex(picked, ListView.Contain)
+    _aim(true)
+  }
+  function act() {
+    if (picked < 0) return
+    positionViewAtIndex(picked, ListView.Contain)
+    forceLayout()                             // its row may not be there yet: scrolled away, or just loaded
+    var row = itemAtIndex(picked)
+    if (selected && row && row.action !== "") acted(selected, row, true)
+  }
+
+  function look() {
+    if (!shown || height <= 0) return
+    var first = Math.max(0, Math.floor((contentY - originY) / rowHeight))
+    source.show(first, Math.max(first, Math.ceil((contentY - originY + height) / rowHeight) - 1))
+  }
+  onContentYChanged: { look(); _aim(moving) }
+  onHeightChanged: look()
+  onShownChanged: look()
+  onCountChanged: look()
+
+  // Who a row is, by what its button uses. Not the id: that one changes when the contacts are read again.
+  function who(i) { var p = i >= 0 ? source.row(i) : null; return p ? JSON.stringify([p.name, p.numbers]) : "" }
+
+  // The selection stays with its person. One who isn't in the loaded rows any more deselects it.
+  property string _who: ""
+  onPickedChanged: _who = who(picked)
+  function _follow() {
+    var now = who(picked)
+    if (now === "" || now === _who) return
+    if (_who === "") { _who = now; return }
+    var was = _who, to = -1
+    for (var d = 1; d < source.pageSize && to < 0; d++) to = who(picked + d) === was ? picked + d : who(picked - d) === was ? picked - d : -1
+    picked = to
+  }
+
+  // Who the pointer came to. Another person who got under it by a change of the list isn't who the user aims at: that
+  // row takes no click until the pointer has been on another row, or off the list.
+  property int _aimRow: -1
+  property string _aimWho: ""
+  property point _aimAt: Qt.point(-1, -1)
+  function _aim(anew) {
+    var at = pointer.point.scenePosition
+    var i = pointer.hovered ? Math.floor((contentItem.mapFromItem(null, at.x, at.y).y - originY) / rowHeight) : -1
+    if (i === _aimRow && _aimWho !== "" && anew !== true) return
+    if (anew === true || i < 0 || _aimWho === "") _aimWho = who(i)
+    _aimRow = i
+  }
+  HoverHandler {
+    id: pointer
+    onHoveredChanged: { root._aim(true); root._aimAt = point.scenePosition; waited.over = false }
+    onPointChanged: {
+      var at = point.scenePosition
+      if (at.x === root._aimAt.x && at.y === root._aimAt.y) return          // the list moved, not the pointer
+      root._aimAt = at
+      if (Math.floor((root.contentItem.mapFromItem(null, at.x, at.y).y - root.originY) / root.rowHeight) !== root._aimRow) root._aim(true)
+    }
+  }
+  // Rows don't change while the pointer is on them. After five seconds they do, so that a list under a forgotten pointer
+  // isn't an old one; what makes a click right then is _aim(), not this time.
+  property int patience: 5000
+  Binding { target: root.source; property: "hold"; value: root.shown && (root.busyWith || (pointer.hovered && !waited.over)); restoreMode: Binding.RestoreNone }
+  Timer { id: waited; property bool over: false; interval: root.patience; running: root.source.late && pointer.hovered && !over; onTriggered: over = true }
+
+  Component.onDestruction: if (source) source.hold = false
+
+  Connections {
+    target: root.source
+    function onRevisionChanged() { root._follow(); root._aim(false) }
+    function onReplaced() {
+      root.picked = root.selectFirst && root.count > 0 ? 0 : -1
+      root._who = root.who(root.picked)
+      root.positionViewAtBeginning()
+      root._aim(true)                        // the answer to what the user just typed or opened
+    }
+  }
+
+  model: Math.max(0, source.total)
+  clip: true
+  reuseItems: true
+  cacheBuffer: rowHeight * 4
+  boundsBehavior: Flickable.StopAtBounds
+  highlightFollowsCurrentItem: false
+  ScrollBar.vertical: ScrollBar { policy: root.contentHeight > root.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
+
+  delegate: PersonRow {
+    id: row
+    required property int index
+    readonly property var person: { root.source.revision; return root.source.row(index) }
+    readonly property string who: { root.source.revision; return root.who(index) }
+    readonly property var words: person ? root.describe(person) : null
+    readonly property string photoId: person && person.photo && root.photos ? person.id : ""
+    width: root.width
+    height: root.rowHeight
+    title: words ? words.title : ""
+    detail: words ? words.detail : ""
+    detailLevel: words ? words.level : ""
+    name: person ? person.name : ""
+    picture: { if (root.photos) root.photos.photoRevision; return photoId !== "" ? root.photos.photo(photoId) : "" }
+    action: person && person.numbers.length > 0 ? root.action : ""
+    actionGlyph: root.actionGlyph
+    busy: person !== null && root.busyId !== "" && root.busyId === PhoneBook.key(person)
+    current: root.picked === index && person !== null
+    target: person === null || (index === root._aimRow && who !== root._aimWho) ? null : who
+    hot: index === root._aimRow && target !== null
+    disabled: root.disabled
+    tooltip: root.tooltip
+    onClicked: root.picked = index
+    onActed: { root.picked = index; root.acted(person, row, false) }
+
+    onPhotoIdChanged: if (photoId !== "") root.photos.wantPhoto(photoId)
+    ListView.onPooled: if (photoId !== "") root.photos.forgetPhoto(photoId)
+    ListView.onReused: if (photoId !== "") root.photos.wantPhoto(photoId)
+
+    Rectangle {
+      visible: row.person === null
+      x: Theme.rowPadX + Style.space(36) + Theme.gapLg
+      anchors.verticalCenter: parent.verticalCenter
+      width: Style.space(140)
+      height: Style.font.body
+      radius: height / 2
+      color: Theme.surfaceRaised
+    }
+  }
+}

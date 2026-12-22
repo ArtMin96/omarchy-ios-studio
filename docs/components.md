@@ -27,9 +27,11 @@ Quickshell picks up new files in a `components/` folder automatically (no qmldir
 | `components/projects/` | the Projects page: `ProjectCard`, `ProjectChip`, `ProjectActionsMenu`, `BuildPanel`, `RunSplitButton`, `WatchStateLabel`, `EditorDebugBar`, `HotReloadBar`, `HotReloadStubNote`, `StyleWarningsSection`, its sheets |
 | `components/logs/` | the Logs page: `Log*Tab`, `LogSyslogView`, `Crash*` |
 | `components/account/` | the Apple ID page: `AccountSignInSheet`, `AccountRevokeWarning` |
-| `components/settings/` | Settings parts: `AgentsSection`, `EditorSection`, `EditorSetupRow`, `LauncherShortcutRow` |
+| `components/people/` | people from a phone book, for any page: `PersonCircle`, `PersonRow`, `PeopleList`, `NumberMenu` |
+| `components/callspage/` | the Calls page: `CallGuide`, `RunningCalls`, `Keypad` |
+| `components/settings/` | Settings parts: `AgentsSection`, `CallsSection`, `EditorSection`, `EditorSetupRow`, `LauncherShortcutRow` |
 | `components/toolchain/` | the Toolchain page: `UpdatesSection` (the current channel with a Change link to Settings, Check now, one row per tool with an update, notices, progress) |
-| `core/` (repo root) | non-visual: `Cli`, `Stream`, `Resource`, `ThemeWatcher`, `Host`, `CommandCheck` |
+| `core/` (repo root) | non-visual: `Cli`, `Stream`, `Resource`, `ThemeWatcher`, `Host`, `CommandCheck`, `Clock` |
 
 An area folder imports `"../common"` (and `"../../core"` when it uses `Stream`, `Resource`, `Host` or
 `CommandCheck`). A widget that a second area starts using moves to `common/`.
@@ -68,7 +70,7 @@ PageFrame {
   `{action: "renew"}`. Each nav() is a new request, so the same action from a second click runs again. Keep what a page builds up
   front small: load tabs and sheets on first use (DevicePage's `TabLoader`), and start a view's work when it's
   shown, not in `Component.onCompleted`.
-- Global keys that the shell handles first: `1`–`8` pages, `?` shortcut sheet, `r` refresh, `/` search,
+- Global keys that the shell handles first: `1`–`9` pages, `?` shortcut sheet, `r` refresh, `/` search,
   `Ctrl+Tab` next page, and `Esc` (closes the top overlay, else leaves a text field, else calls `page.goBack()`).
   The shell calls `handleKey(event)` **before** the global keys, so return `true` only for keys you use
   (typically `j`/`k`/arrows, `Enter`, `x`, `c`). Use `Model.keyAction(event)` to map an event to
@@ -88,7 +90,7 @@ PageFrame {
 | `app.notify(title, body, glyph)` | Desktop notification, only when the window isn't focused and notifications are on. |
 | `app.cli` | Shared `Cli` instance (see below). |
 | `app.settings`, `app.setting(key, fallback)`, `app.setSetting(key, value)` | `~/.config/ios-studio/settings.json`. Keys: `projectRoots` (array; empty = the detected defaults, see `common.default_project_roots()`), `editorCommand` ("" = Omarchy editor), `editorSetup` (vscode|zed|neovim: your editor for Swift, set by Settings › Code editor and by `editor setup`), `defaultDevice` (UDID), `notifications`, `autoRenew`, `autoRenewDays`, `firstRunDone`, `toolchainChannel` (`tested` | `latest`, Settings › General › Toolchain versions; the helper's `updates channel` writes it too), plus `opaqueWindow`, `agentsDemo`, the Logs page's `logsLevel`, `logsProcess`, `logsKeepStreaming` and Screen › Compare's `compareProject`. Pages may add keys. |
-| `app.setup`, `app.toolchain`, `app.account`, `app.device`, `app.projects`, `app.logs`, `app.watch`, `app.editorDebug`, `app.hotReload`, `app.tests` | Services (`app.watch`: watch mode, see WatchService below; `app.editorDebug`: debug in editor, see EditorDebugService; `app.hotReload`: hot reload, see HotReloadService; `app.tests`: unit tests, see TestService) |
+| `app.setup`, `app.toolchain`, `app.account`, `app.device`, `app.projects`, `app.logs`, `app.watch`, `app.editorDebug`, `app.hotReload`, `app.tests`, `app.callSetup`, `app.calls`, `app.phoneBook` | Services (`app.watch`: watch mode, see WatchService below; `app.editorDebug`: debug in editor, see EditorDebugService; `app.hotReload`: hot reload, see HotReloadService; `app.tests`: unit tests, see TestService; `app.callSetup`, `app.calls` and `app.phoneBook`: phone calls, see CallSetupService and PhoneBook) |
 | `app.navLink(link, tab?)`, `app.cyclePage(delta)` | Deep link (see below); next/previous page (`Ctrl+Tab`). |
 | `app.page`, `app.pageParams`, `app.windowFocused`, `app.shortcutsOpen`, `app.demo` (the demo variant, "" when off) | State |
 | `app.home`, `app.helperPath`, `app.devicedPath`, `app.repoPath`, `app.configDir`, `app.stateDir`, `app.cacheDir`, `app.demoDir` | Paths. `configDir`/`stateDir`/`cacheDir` follow `$XDG_CONFIG_HOME`/`$XDG_STATE_HOME`/`$XDG_CACHE_HOME` like the helper (`core/appdirs.py`; unset or empty = the default), so the app reads the daemon's `device.json` and the helper's `builds.json` where they were written; `app.xdgConfigHome`/`xdgStateHome`/`xdgCacheHome` are the base folders |
@@ -207,6 +209,7 @@ error ? "error" : "ready"` (DeviceInspectView `treeStatus`/`auditStatus`). Tests
 | `Model.clock(sec)`, `Model.elapsedSeconds(t, nowMs?)` | `"4:59"`, `"1:02:03"` for timers and countdowns · seconds since a time (Date, s/ms epoch, ISO). |
 | `Util.fileUrl(path)` (qs.Commons) | `file://` URL with each segment encoded, for `Image.source`; use it instead of `"file://" + path`. |
 | `Util.clamp` (qs.Commons), `CommandCheck` (core/) | Clamp in QML · is a program on PATH (`CommandCheck.check(name)`, `CommandCheck.found[name]`). |
+| `Clock.now()` (core/) | Milliseconds that only go forward, for ages, limits and durations. `Date.now()` jumps when the clock is set: only for dates. |
 
 ## Model.js (`lib/Model.js`)
 
@@ -355,6 +358,11 @@ main call to action.
 dims it and blocks clicks but keeps hover and the tooltip: use it whenever the tooltip explains why the button
 can't be used yet.
 
+`target`: what a click acts on, as text, for a button that stays while that changes (a list's row, a call). A press
+counts only for the target it began on, whatever changed until the release; with `null` the button takes none.
+`strict: true` is for a target that changes by itself: a button that became another one's under a resting pointer takes no
+click until the pointer has left it once. Never use a delay for this.
+
 Every button of a size has the same height, glyph or not, so a text-only Cancel beside an icon button in a Row
 (a Sheet footer) lines up on the same text baseline.
 ```qml
@@ -453,7 +461,8 @@ Sparkline { Layout.fillWidth: true; Layout.preferredHeight: Style.space(36); ser
 
 Standard page: margins, `PageHeader`, and a scrolling, width-capped ColumnLayout. Props: `title`,
 `subtitle`, `glyph`, `actions`, `status`, `scrollable` (false = content fills the remaining height, for
-LogView or big ListViews), `maxContentWidth`, `spacing`; `scrollToItem(item)`; `flickable`.
+LogView or big ListViews), `maxContentWidth`, `spacing`; `scrollToItem(item)`; `pinToTop(item)` (a section stays at the
+top while what is above it loads and grows, until the user scrolls or leaves; for deep links); `flickable`.
 ```qml
 PageFrame {
   required property var app
@@ -733,12 +742,15 @@ the keyboard. `Host.covers(item, Host.top)` is true while an overlay is open and
 (the pointer hasn't moved, so their hover would otherwise keep the tooltip up over the dim layer). Do the same for a
 hand-made `PanelToolTip`.
 
+- **PageSlot** (`components/common/PageSlot.qml`): the Loader around each page in `shell.qml`. Only with `keys` (the page
+  is on screen and no overlay is open) can anything in the page have the keyboard focus. The field that had it gets it back
+  after a dialog or sheet, not after another page. A page needs nothing for this, and must not rely on `visible` alone.
 - **ConfirmHost** is the Sheet's panel and `SheetHeader` without the close button, with the buttons at the right
   edge (Cancel, then the answer). `destructive` makes the badge, the border and the confirm button urgent.
 - **ToastHost**: a stack at the bottom right. Each toast is a card (`Theme.radius`, hairline; urgent border for
   errors): a level `IconBadge` centred on the text, the text (bold over a dim `body` when there is one) and an
   optional action. Toasts slide in from the right and fade and slide out. See `app.toast` above.
-- **ShortcutSheet** lists `Model.SHORTCUTS` by `group`, with a "Pages" grid (1–8) after the first group, every key
+- **ShortcutSheet** lists `Model.SHORTCUTS` by `group`, with a "Pages" grid (1–9) after the first group, every key
   as a `KeyCombo`. The keys sit in one shared column, as wide as the widest single alternative, so every
   description starts at the same x; the first keycap row and the first text line share a centre line. Two
   balanced columns when there is room, one otherwise; it scrolls (scrollbar, fade at the bottom) on a small window.
@@ -753,7 +765,7 @@ hand-made `PanelToolTip`.
   caption). Props: `text`, `compact` (18 px instead of 20), `hot` (brighter, for hover or the cursor). Every key the
   UI shows uses it.
 - **KeyCombo**: a shortcut string as keycaps. `"Ctrl+Tab"` (or `"Ctrl Tab"`) joins caps with a faint `+`; `"j k"`
-  sets them side by side; two spaces (or `" / "`) separate alternatives with a faint `/`; `"1 – 8"` is a range.
+  sets them side by side; two spaces (or `" / "`) separate alternatives with a faint `/`; `"1 – 9"` is a range.
   Props: `keys`, `compact`, `hot`; read-only `stacked`, `widestAlternative`. Given a `width` too narrow for one
   line, the alternatives stack one per line on the left edge, without the `/`.
   ```qml
@@ -1472,6 +1484,44 @@ live mirror when no frame can be seen). Frames are double-buffered: the next one
   with `app keybinding --enabled true --key …`, Remove with `--enabled false`, Esc cancels. Add takes the helper's
   suggestion (Super + Alt + I). While capturing, a Wayland shortcuts inhibitor (Quickshell 0.2+, when the
   compositor offers it) lets combos Hyprland already binds reach the box, so a taken one is named instead of run.
+- **CallsSection**: the Settings › Phone calls card. Props: `app`. The switch (`app.callSetup.setEnabled(on)`), the
+  switch Contacts and recent calls (`app.callSetup.setContacts(on)`), under each a row for the step that is next
+  (`app.callSetup.current`), and where a call's sound goes. Deep link:
+  `app.nav("settings", { section: "calls" })`, or `ios-studio settings:calls`.
+- **CallSetupService** (`app.callSetup`, `services/CallSetupService.qml`): whether phone calls are on and the guided setup.
+  `info` (helper `calls status`, loaded when a page that shows calls opens), `enabled_`, `ready`,
+  `connectedText`, `connecting`, `busy`. `guide` is the step to show, `{step, id, title, text, label, action, wait, hint}`
+  from `CallSetup.guide` in `lib/CallSetup.js` (null: nothing to show; step 4: the lists just came, until `finish()`);
+  `current` is the same also after Not now, for Settings. It follows the state by itself, and `hint` appears after 30 s.
+  `notNow()` and `resume()` leave out the contacts and bring them back (setting `callsContactsLater`), `aside` says so.
+  `setEnabled(on)`, `run(step)` (does what its button says: connect, Omarchy's Bluetooth panel, its Bluetooth switch, its update menu, its
+  sound restart, or the calls service again; nothing in demo mode), `load(force)`. For contacts: `contactsOn`
+  and `setContacts(on)`, which also installs the package. The Calls page sets `pageShown`, Settings `sectionShown`. `wanted` is the switch
+  on *and* Settings or the Calls page on screen: `app.calls` (**CallService**, the client of the listener's socket, see
+  [calls-protocol.md](calls-protocol.md)) is `active` only then, so otherwise there is no socket and no timer.
+- **PhoneBook** (`app.phoneBook`, `services/PhoneBook.qml`): contacts, recent calls and pictures from that socket, only while
+  the Calls page is on screen; leaving it forgets them. `contacts`, `recents` and `results` (of `query`, asked for 120 ms
+  after the last key) are **PagedList**s; `searched` says that `results` match what is typed. `photo(id)` with
+  `wantPhoto(id)` and `forgetPhoto(id)`: one picture at a time, for rows on screen.
+- **PagedList** (`services/PagedList.qml`): a list of any length of which only 12 pages of 50 rows are here.
+  `fetch(offset, limit, done)` gets one, `read(item)` checks a row, `show(first, last)` says what is on screen, `row(i)` is
+  null until it is there (read `revision` first in a binding), `total` is -1 until the first answer. One request at a
+  time: a changed question is asked after the running one, and the answer to the old one is dropped. While `hold` is true a
+  changed list waits (`late`), so rows don't change under the pointer.
+- **PeopleList** (`components/people/`): a `ListView` over a PagedList with one selected row (`picked`, `selected`,
+  `step(by)`, `select(i)`, `act()`). Props: `source`, `photos` (PhoneBook), `describe(person)` → `{title, detail, level}`,
+  `action` and `actionGlyph` of the row's one button, `disabled` with its `tooltip`, `selectFirst`, `busyWith` (its menu is
+  open). Signal `acted(person, row, key)`. A click only selects. The selection follows its person, and a click counts only
+  for the person the pointer came to; a new list waits while the pointer is on it, at most 5 s. **PersonRow** is a row,
+  **PersonCircle** the picture, else the initials, else an icon. **NumberMenu** picks one of several numbers:
+  `openAt(row, person, first, key)`, signal `picked(number)`; the Enter that opened it (`key`) has to be released before
+  Enter picks; it opens upwards near the bottom of the window. None of them knows about calls.
+- **CallGuide** (`components/callspage/`): the step that is next, large, under the marks of the three. Props: `guide`,
+  `busy`, `computer`, `arrived`; signals `action()` and `later()`. **SyncContactsPicture** (`components/common/`): where Sync
+  Contacts is on the iPhone, drawn from shapes. Prop: `computer`, the name the iPhone shows.
+- **RunningCalls** (`components/callspage/`): a slim row per call beside the page's title: who, how long, End, or Answer and
+  Decline. Each call keeps its row, and nothing on the page moves for it. Props: `app`, `shown` (its clock runs and its
+  buttons work only then). **Keypad**: a popup with signals `key(k)`, `erased()`, `called()`; hold 0 for +.
 - **AgentsSection**: the Settings › AI agents card (helper `agents` group). Props: `app`. Public
   `refresh()` and `prepare(repair)`; SettingsPage deep-links to it with `nav("settings", {section: "agents"})`.
 - **DeviceNetworkView / DeviceCaptureView**: the iPhone page's Network tab. Props: `app`, `active` (loads the

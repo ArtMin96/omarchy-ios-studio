@@ -13,8 +13,9 @@ convention they describe. Run `/doctor prompt-audit` now and then to find stale 
 A Linux desktop app for Omarchy that builds, signs, installs and debugs iPhone apps without a Mac. Four
 processes: a Quickshell/QML UI, a stdlib-only Python helper CLI (one JSON object per call, JSON lines for
 jobs), one shared device daemon per user (pymobiledevice3; the only tunnel to the phone) and an MCP server for
-AI agents. Read [ARCHITECTURE.md](ARCHITECTURE.md) (the map) and [CONTRIBUTING.md](CONTRIBUTING.md) (setup,
-recipes, PR rules) before larger changes; [docs/development.md](docs/development.md) is the full reference.
+AI agents. Phone calls, off by default, add a listener and its popup ([docs/features/calls.md](docs/features/calls.md)).
+Read [ARCHITECTURE.md](ARCHITECTURE.md) (the map) and [CONTRIBUTING.md](CONTRIBUTING.md) (setup, recipes, PR rules)
+before larger changes; [docs/development.md](docs/development.md) is the full reference.
 
 ## Commands
 
@@ -29,7 +30,7 @@ ln -sfn "$OMARCHY_PATH/shell/Commons" Commons && ln -sfn "$OMARCHY_PATH/shell/Ui
 .venv/bin/pytest tests/helper                          # helper + daemon modules in process
 .venv/bin/pytest tests/cli                             # the helper as a subprocess with fake tools
 .venv/bin/pytest tests/mcp                             # MCP tools
-.venv/bin/pytest tests/qml                             # Resource, lib/Model.js (needs qmltestrunner)
+.venv/bin/pytest tests/qml                             # Resource, lib/*.js; ui/: real clicks on pages (needs qmltestrunner)
 .venv/bin/ruff check                                   # lint (CI pins ruff 0.17.4)
 /usr/lib/qt6/bin/qmllint path/to/File.qml              # fails only on syntax errors; read your file's warnings
 ```
@@ -77,6 +78,7 @@ another tool module; a device feature never imports `real/daemon.py`.
 - The owner's live install runs from `~/Projects/omarchy-ios-studio`. Never switch branches, commit or leave
   files there. Work in a git worktree under `~/Projects/ios-studio-wt/`.
 - Never use `git stash`: the stash is shared by every worktree. Make a temporary commit or copy to scratch.
+- Phone calls have no MCP tool, IPC call or deep link, on purpose: only a click answers, ends or dials (SECURITY.md).
 - Only one daemon may hold the phone. Ask the owner before stopping their live daemon or using the real iPhone.
 - Real-iPhone tests use `~/Projects/CrashLab`. Don't create new test apps and don't commit to CrashLab.
 - A feature ships complete in one PR: helper + daemon + UI + MCP tool with bounded output (paging, truncation,

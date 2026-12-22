@@ -1,7 +1,7 @@
 #!/bin/bash
 # iOS Studio launcher: focus the running window or start the app.
 #   ios-studio            open / focus
-#   ios-studio <page>     open / focus, then jump to a page (home, setup, account, device, projects, logs, toolchain, settings)
+#   ios-studio <page>     open / focus, then jump to a page (home, setup, account, device, calls, projects, logs, toolchain, settings)
 #   ios-studio logs:crashes   open a tab on that page (also: ios-studio crashes)
 #   ios-studio --demo[=ready|expiring|fresh] [page]   run on a made-up account, iPhone and projects (for screenshots)
 #   ios-studio --log [-f|-t N]   print the log of the running app (qs log options pass through)

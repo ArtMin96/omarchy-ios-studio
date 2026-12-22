@@ -6,13 +6,30 @@ Include what you found, how to reproduce it, and which version or commit you use
 
 ## What's in scope
 
-Everything in this repository: the app, the helper (`bin/iosstudio-helper`), the device daemon (`bin/iosstudio-deviced`), the MCP server (`bin/iosstudio-mcp`), the root script Setup runs through pkexec (`helper/root/root-tasks.sh`), the Omarchy plugin (`plugin/`) and `install.sh`. I care most about bugs that could:
+Everything in this repository: the app, the helper (`bin/iosstudio-helper`), the device daemon (`bin/iosstudio-deviced`), the MCP server (`bin/iosstudio-mcp`), the root script Setup runs through pkexec (`helper/root/root-tasks.sh`), the calls listener and its popup (`helper/iosstudio/calls/`, `calls.qml`), the Omarchy plugin (`plugin/`) and `install.sh`. I care most about bugs that could:
 
 - leak Apple ID credentials, 2FA codes, signing keys or certificates
 - let something install, launch or remove apps, change settings or pair with an iPhone without the owner's consent
+- answer, end or place a phone call, or learn who is calling, without the owner's click
 - run commands or write files outside what a feature is meant to do, including through an AI agent connected to the MCP server
 
 Bugs in xtool, pymobiledevice3, omarchy-apple-dev or Omarchy itself belong in those projects, though a heads-up here is welcome if iOS Studio exposes them.
+
+## Phone calls
+
+Off by default. Once it's on, a background service (`ios-studio-calls.service`, your user, no root) can answer, end and place calls on the iPhone you paired over Bluetooth.
+
+- **The socket.** The popup and the window reach it through `$XDG_RUNTIME_DIR/ios-studio/calls.sock`. The folder is 0700, the socket 0600, and the service checks that the program on the other end runs as your user. Lines, clients and buffers have limits. Nothing listens on the network.
+- **Who can use it.** Any program running as you. Such a program can already reach the same calls through PipeWire on the session bus, so the socket gives it nothing new. It doesn't protect you from malware in your own account.
+- **Who can connect a phone.** Any iPhone you paired and connected over Bluetooth. Pairing happens in Omarchy's Bluetooth panel.
+- **Only on a click.** The service never answers, declines or dials by itself. In the window, dialling needs a Call button or Enter on the Calls page while that page is on screen; no link, IPC call or clipboard text can do it.
+- **No tool for agents.** The MCP server has none for calls. A call costs money, reaches a real person and can't be taken back, and an agent can be steered by text it reads. Who calls you and who your contacts are is private too.
+- **Text from outside.** A caller's number and name come from the phone network, contacts from the iPhone. They are shortened, stripped of control and direction characters and shown as plain text.
+- **Contacts and recent calls.** A second switch, off by default. The service reads them over Bluetooth, keeps them in its memory only and forgets them when you turn the switch off. The Calls page asks for a few rows at a time. Pictures are files in the socket's folder, which is in memory and only yours; they are deleted when the call ends or the page is left. The contacts pass through such a file while they are read; its name is deleted before the iPhone's data is in it. Any program running as you can ask the socket for them while the switch is on.
+- **Nothing kept.** iOS Studio writes no number, name, time or sound of a call, and no contact, to disk or a log. But if the app's window crashes, the core dump that systemd keeps of it can hold the contacts and recent calls that the Calls page had loaded; the service and the popup leave no core dump, and BlueZ's `obexd`, which reads the contacts for the service, is told not to leave one either.
+- **The right person.** A click or Enter counts only for the person and number, or the call, it began on, also when the list or the call changes meanwhile.
+
+The details are in [docs/calls-protocol.md](docs/calls-protocol.md).
 
 ## Bounties
 

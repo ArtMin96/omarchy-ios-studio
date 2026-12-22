@@ -30,35 +30,34 @@ PageFrame {
   function refresh() {
     integrationRes.load(true)
     aboutRes.load(true)
+    page.app.callSetup.load(page.integration !== null)     // the first load comes with the page (CallSetupService.shown)
   }
   function activated(params) {
     if (!page.integration) refresh()
     var p = params || {}
-    if (p.section === "editor") {
+    if (p.section === "editor" || p.tab === "editor") {
       page.app.projects.loadEditors()
-      Qt.callLater(function() { page.scrollToTop(editorSection) })
+      Qt.callLater(function() { page.pinToTop(editorSection) })
     }
     if (p.section === "agents" || p.tab === "agents" || String(p.action || "").indexOf("agents") === 0) {
       agents.refresh()
       if (p.action === "agents-repair") agents.prepare(true)
-      Qt.callLater(function() { page.scrollToTop(agents) })
+      Qt.callLater(function() { page.pinToTop(agents) })
     }
+    // Settings › Phone calls: app.nav("settings", { section: "calls" })
+    if (p.section === "calls" || p.tab === "calls") Qt.callLater(function() { page.pinToTop(callsSection) })
     // Settings › Project folders (where to type a folder when the desktop has no chooser):
     // app.nav("settings", { section: "projects" }), the `projects pick-folder` error's fix.
     if (p.section === "projects") {
-      Qt.callLater(function() { page.scrollToTop(foldersCard); foldersFlash.restart(); rootField.forceActiveFocus() })
+      Qt.callLater(function() { page.pinToTop(foldersCard); foldersFlash.restart(); rootField.forceActiveFocus() })
     }
     // Settings › General › Toolchain versions (the update channel): app.nav("settings", { section: "updates" })
     if (p.section === "updates" || p.section === "channel" || p.section === "toolchain") {
-      Qt.callLater(function() { page.scrollToTop(channelRow); channelFlash.restart() })
+      Qt.callLater(function() { page.pinToTop(channelRow); channelFlash.restart() })
     }
   }
-  // Brings a section to the top of the page (with the page's section gap above it).
-  function scrollToTop(item) {
-    var f = page.flickable
-    var y = item.mapToItem(f.contentItem, 0, 0).y - Theme.pageGap
-    f.contentY = Math.max(0, Math.min(y, f.contentHeight - f.height))
-  }
+  // Brings a section to the top of the page (with the page's section gap above it), and keeps it there for a moment:
+  // on the first visit the sections above it still load and change their height.
   Component.onCompleted: refresh()
 
   // Saved folders, or (until the user edits the list) the detected defaults the helper scans.
@@ -302,6 +301,9 @@ PageFrame {
       NumberAnimation { target: channelGlow; property: "opacity"; to: 0; duration: Theme.dur(600) }
     }
   }
+
+  // ---------------------------------------------------------------- phone calls
+  CallsSection { id: callsSection; Layout.fillWidth: true; app: page.app }
 
   // ---------------------------------------------------------------- code editor (+ Swift completion)
   EditorSection { id: editorSection; Layout.fillWidth: true; app: page.app }

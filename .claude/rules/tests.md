@@ -13,6 +13,7 @@ Reference: [docs/development.md#tests](../../docs/development.md#tests).
 | `tests/helper/` | helper and daemon modules in process, stdlib + pytest only | none |
 | `tests/cli/` | the helper as a subprocess with fake tools | `slow` |
 | `tests/mcp/` | MCP tools through the real `@tool` wrapper | `mcp` |
+| `tests/qml/ui/` | `tst_*.qml` that click and type at real pages and components, offscreen (stand-ins: `tests/support/qml/`) | none |
 | `tests/qml/` | `tst_*.qml` for `core/Resource.qml`, `lib/Model.js` (qmltestrunner) | none |
 | `tests/e2e/` | real Swift toolchain; add `network` if it needs the internet | `slow` |
 

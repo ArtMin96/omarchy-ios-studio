@@ -167,7 +167,8 @@ def test_the_root_program_is_valid_bash_that_fits_in_one_argument():
 def test_run_root_passes_pkexec_the_text_and_no_path_of_ours(monkeypatch):
     ran: list[list[str]] = []
     monkeypatch.setattr(rt, "DRY", False)
-    monkeypatch.setattr(rt.shutil, "which", lambda name, *a, **k: "/usr/bin/pkexec")
+    monkeypatch.delenv("IOSSTUDIO_NO_ROOT")                  # nothing is started: run_stream only records
+    monkeypatch.setattr(rt.shutil, "which", lambda name, *a, **k: "/usr/bin/pkexec" if name == "pkexec" else None)
     monkeypatch.setattr(rt, "run_stream", lambda argv, *a, **kw: ran.append(argv) or 0)
     rt.run_root(["--avahi"], "uxplay", "Installing UxPlay")
     assert ran == [["pkexec", "/usr/bin/bash", "--noprofile", "--norc", "-c", rt.root_program(),

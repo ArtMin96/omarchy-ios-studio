@@ -16,12 +16,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from support import HELPER, isolated_env
+from support import HELPER, isolated_env, real_system
 from support.hot_reload_setup import FAKE_SWIFT, make_templates
 from support.projects import package_project
 
 BEGIN = "// >>> iOS Studio hot reload"
-CRASHLAB = Path.home() / "Projects" / "CrashLab"     # the owner's real-iPhone test app: only ever copied
+CRASHLAB = real_system.real_home() / "Projects" / "CrashLab"     # the owner's real-iPhone test app: only ever copied
 
 
 class CLI(unittest.TestCase):

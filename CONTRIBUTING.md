@@ -47,6 +47,7 @@ export IOSSTUDIO_DEMO=1
 | The helper as a subprocess, with fake xtool/swift (`slow`) | `tests/cli/` | `.venv/bin/pytest tests/cli` |
 | MCP tools (`mcp`) | `tests/mcp/` | `.venv/bin/pytest tests/mcp` |
 | QML core (`Resource`, `lib/Model.js`); needs `qmltestrunner` from `qt6-declarative`, skipped without it | `tests/qml/` | `.venv/bin/pytest tests/qml` |
+| QML pages and components with real clicks and keys, offscreen | `tests/qml/ui/` | `.venv/bin/pytest tests/qml/test_qml_ui.py` |
 | Real Swift toolchain and network (`slow`, `network`) | `tests/e2e/` | `.venv/bin/pytest tests/e2e -m ""` |
 | Everything CI runs | `tests/` | `.venv/bin/pytest` (skips `network`; `-m "not slow"` for a quick run) |
 
@@ -58,6 +59,12 @@ export IOSSTUDIO_DEMO=1
 Tests never need xtool, pymobiledevice3, an iPhone or your home folder: `tests/conftest.py` isolates every
 XDG folder, and `tests/support/` has the fakes (`isolated_env()`, `helper_json()`, fake tools, `FakeMCP`,
 a pymobiledevice3 stub). Add tests in a new file named for your change.
+
+Tests never become root and never reach your home folder or your D-Bus: `tests/support/real_system.py` sets the kernel's
+`no_new_privs` flag (a real `pkexec` or `sudo` then can't gain rights), `IOSSTUDIO_NO_ROOT=1` (Setup refuses its root step), a
+`HOME` of the run and bus addresses that lead nowhere, for every process a test starts. A fake `pkexec` on `PATH` is
+skipped, because Setup puts `/usr/bin` first: use `tests/support/fake_root.py`. A test that has to read something from your
+real home folder (a Swift SDK) says so with `real_system.real_home()`, and never writes there.
 
 Every test has a hard limit (`tests/support/hang_guard.py`, loaded by `tests/conftest.py`): a test still running
 after `IOSSTUDIO_TEST_TIMEOUT` seconds (default 600; `0` turns it off) ends the whole run with exit status 1 and

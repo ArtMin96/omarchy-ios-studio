@@ -14,18 +14,22 @@ core/                  non-visual QML plumbing
   Resource.qml           one piece of backend data and its state
   Host.qml               overlay stack (singleton)
   CommandCheck.qml       cached `command -v` (singleton)
+  Clock.qml              time that only goes forward (singleton)
   ThemeWatcher.qml       follows the Omarchy theme
 lib/Model.js           pure helpers: glyphs, PAGES, SHORTCUTS, formatting, run preset rules
+lib/PhoneBook.js       pure: contacts and recent calls from the calls listener, which page of a long list to load next
 services/              one service per area: Account, Device, EditorDebug, HotReload, Log, Project, Setup, Test,
-                       Toolchain, Watch (+ PathResults)
+                       Toolchain, Watch, CallSetup, PhoneBook (+ PathResults, PagedList)
 pages/                 one page per sidebar entry
 components/            UI building blocks, one folder per area (APIs in components.md)
   common/                shared widgets: Card, ListRow, Sheet, StateView, Theme, LogView, …
   device/                the iPhone page: hero, tabs (Device*View), app data, debug, perf chart, screenshot compare
+  people/                lists of people: circle, row, long list, a person's numbers (nothing about calls in them)
+  callspage/             the Calls page: running calls, keypad (the popup's parts are in calls/)
   projects/              the Projects page: cards, build panel, sheets (new, packages, format, presets, build settings, unit tests)
   logs/                  the Logs page: device/console/build log tabs, crash browser
   account/               the Apple ID page: sign-in sheet, revoke warning
-  settings/              Settings parts: AI agents, editor setup
+  settings/              Settings parts: AI agents, editor setup, phone calls
 helper/
   run.py                 starts a module of the package (`python3 -I helper/run.py iosstudio …`); bin/ uses it
   root/                  scripts that run as root through pkexec (root-tasks.sh, the Swift hold hook, xcspec.py)
@@ -44,7 +48,14 @@ helper/
       desktop.py             show_in_folder() (FileManager1 over D-Bus, nautilus, xdg-open) and choose() (the portal's
                              file chooser through portal_chooser.py, zenity, kdialog): each way feature-detected
       portal_chooser.py      a child-process script for the system Python with PyGObject (never imported by the helper)
+    calls/                 phone calls: the background listener (systemd user unit), not part of the helper's commands
+                             ([calls-protocol.md](calls-protocol.md)). listener.py joins protocol.py, model.py, commands.py, server.py
+                             (the socket), mic.py (mute), popup.py and settings.py; telephony.py (D-Bus) imports gi, bluetooth.py knows the paired iPhones, demo.py is a
+                             made-up iPhone. Contacts and recent calls: contacts.py (vCards, search), phonebook.py (when to
+                             read, and obexd over D-Bus), sdp.py (where the iPhone's phonebook service is), lists.py (the Calls page's commands)
     features/              one module or package per helper group, plus logic the daemon features share
+      calls/                 group `calls`: unit.py (ios-studio-calls.service), requirements.py, commands.py,
+                             contacts.py (the switch for names, installing bluez-obex)
       projects/              groups `projects`, `build`: model.py (discovery, templates), store.py (projects.json, builds.json,
                              build-logs/), build.py (the build flow), runner.py (BuildRunner: xtool output -> events),
                              renew.py (auto-renew timer), commands.py (flags in, JSON out)
@@ -148,7 +159,7 @@ Theme changes reach the window two ways: `ThemeWatcher.qml` watches the theme it
 bin/iosstudio-helper <group> <action> [--flag value ...]
 ```
 
-Groups and their modules are in `MODULES` in `helper/iosstudio/cli.py`: `setup`, `toolchain` (features/setup/), `account`, `projects`, `build` (features/projects/), `app` (appconfig.py), `agents` (features/agents/, see [mcp.md](mcp.md)), `debug` (debugger.py; its `editor*` actions in editor_debug.py and editor_debug_bridge.py, see [features/editor-debugging.md](features/editor-debugging.md)), `screenshots`, `editor` (features/editor_setup/), `watch` (features/watch/), `packages` (features/packages/), `hotreload` (features/hotreload/, see [features/hot-reload.md](features/hot-reload.md)) and `test` (features/testing/: `test info` and `test run`, see [features/unit-tests.md](features/unit-tests.md)). `format` and `format-lint` are short for `projects format` / `projects format-lint`. Each feature's commands and flags are in its page under [features/](features/README.md). `cli.py` imports modules lazily, so one broken module doesn't take the others down. With `IOSSTUDIO_DEMO` set, every command goes to `demo/demo.py` instead.
+Groups and their modules are in `MODULES` in `helper/iosstudio/cli.py`: `setup`, `toolchain` (features/setup/), `account`, `projects`, `build` (features/projects/), `app` (appconfig.py), `agents` (features/agents/, see [mcp.md](mcp.md)), `debug` (debugger.py; its `editor*` actions in editor_debug.py and editor_debug_bridge.py, see [features/editor-debugging.md](features/editor-debugging.md)), `screenshots`, `editor` (features/editor_setup/), `watch` (features/watch/), `packages` (features/packages/), `hotreload` (features/hotreload/, see [features/hot-reload.md](features/hot-reload.md)), `test` (features/testing/: `test info` and `test run`, see [features/unit-tests.md](features/unit-tests.md)) and `calls` (features/calls/, see [calls-protocol.md](calls-protocol.md#helper-commands-group-calls)). `format` and `format-lint` are short for `projects format` / `projects format-lint`. Each feature's commands and flags are in its page under [features/](features/README.md). `cli.py` imports modules lazily, so one broken module doesn't take the others down. With `IOSSTUDIO_DEMO` set, every command goes to `demo/demo.py` instead.
 
 A one-shot command prints exactly one JSON object and exits 0 (ok), 1 (handled error) or 2 (bad usage):
 
@@ -277,6 +288,35 @@ Demo mode, `ios-studio --demo[=ready|expiring|fresh] [page]`, runs the whole app
 
 `setup install` accepts `--dry-run`. `IOSSTUDIO_DEMO_FAIL=linker` or `=package` makes demo builds fail with parsed linker or package errors, without a toolchain. `IOSSTUDIO_DEMO_DELAY` multiplies the demo's pretend-work pauses (build steps, installs, the demo iPhone's UI and debugger); `0` makes them instant, which the tests use. `IOSSTUDIO_DEMO_DDI=old` starts the demo iPhone with an older developer image, to try the update, `=none` without one; `IOSSTUDIO_DEMO_FAIL=ddi` makes its download fail halfway. Two variants for screenshots of fallback states: `IOSSTUDIO_DEMO_DEBUG=plain` debugs as if lldb couldn't be prepared for iOS (no iOS SDK), so `debug check` and sessions report `swiftExpressions` false with the real `expressionsNote` / `lldb-plain` notice and Swift expressions fail as they do in real mode; `IOSSTUDIO_DEMO_APPLE_DEV=outdated` (ready and expiring) puts our omarchy-apple-dev checkout at the previous pin, so Setup's iOS build scripts row offers Update, worded as the real `steps.py` words it, and Toolchain › Updates lists the same update (until a demo update installs the scripts). Toolchain updates have two more: `IOSSTUDIO_DEMO_UPDATES=rollback` makes every demo update fail its post-update check and roll back (the kept failure note), and `IOSSTUDIO_DEMO_UPDATES=interrupted` starts with an ipsw update that was interrupted, so Toolchain › Updates offers Put back until an apply puts it back. The demo's updates state lives in `$XDG_STATE_HOME/ios-studio/demo-updates.json`; delete it to start the story over.
 
+Phone calls have a demo of their own, without D-Bus or Bluetooth: a listener with a made-up iPhone on which every command
+works (answer, hang up, swap, mute, tones, dial). `IOSSTUDIO_DEMO_CALLS` picks what is going on when it starts: `incoming`,
+`active`, `waiting` (a second call), `withheld`, `dialing`, `none`, or `no-bluetooth` / `no-telephony` for the states without an
+iPhone. It doesn't open the popup by itself; `IOSSTUDIO_DEMO_POPUP=1` makes it. It has 40 made-up
+contacts in many scripts, some with a drawn picture, and 30 recent calls with times relative to its start.
+`IOSSTUDIO_DEMO_CONTACTS` is `ready` (the default), `off`, `loading`, `not-allowed` or `unavailable` (the package is missing,
+until `calls contacts --install`). For the Calls page without a call, start it with `IOSSTUDIO_DEMO_CALLS=none`.
+
+`IOSSTUDIO_DEMO_CALLS=setup` starts from nothing, for the guided setup: calls and contacts are off, the package is missing and no
+iPhone is paired. What the user does outside the app has a stand-in:
+
+| Step | In the demo |
+|---|---|
+| pairing in the Bluetooth panel | the socket's `connect` while `iphone` is `none`: it answers at once, then `paired`, `connected` and `ready` follow, 3 s apart. The real listener answers `no-phone` there |
+| the password for `bluez-obex` | `calls contacts --install`. Until then `contacts` is `unavailable` |
+| Sync Contacts on the iPhone | 8 s under `contacts-watch`: `not-allowed` until then, `loading`, and `ready` 3 s later |
+
+Everything else answers as in the other demos. The switches and the package are remembered in `$XDG_STATE_HOME/ios-studio/`
+(`demo-calls*.json`), the rest by the listener: delete those files and start it again to begin anew.
+
+```bash
+export IOSSTUDIO_RUNTIME_DIR=$XDG_RUNTIME_DIR/ios-$NAME      # here the folder of calls.sock itself
+IOSSTUDIO_DEMO=1 IOSSTUDIO_DEMO_CALLS=incoming /usr/bin/python3 -I helper/run.py iosstudio.calls.listener
+```
+
+For the helper's `calls` commands the same values mean that calls are on, `no-bluetooth` that the adapter is off, and `off` (the
+default), `setup`, `old-pipewire` and `no-adapter` that they are off. The demo's switches and choice of sound are in
+`$XDG_STATE_HOME/ios-studio/demo-calls.json`.
+
 ## Tests
 
 | Area | Folder | Command |
@@ -285,7 +325,8 @@ Demo mode, `ios-studio --demo[=ready|expiring|fresh] [page]`, runs the whole app
 | The helper as a subprocess, fake xtool/swift/swift-format (`slow`) | `tests/cli/` | `.venv/bin/pytest tests/cli` |
 | MCP tools (`mcp`; need mcp, pydantic, pillow) | `tests/mcp/` | `.venv/bin/pytest tests/mcp` |
 | QML core: Resource, lib/Model.js (`qmltestrunner` from `qt6-declarative`; skipped without it) | `tests/qml/` | `.venv/bin/pytest tests/qml` |
-| Real Swift toolchain, network (`slow`, `network`) | `tests/e2e/` | `.venv/bin/pytest tests/e2e -m ""` |
+| QML pages and components with real clicks and keys, offscreen (same program) | `tests/qml/ui/` | `.venv/bin/pytest tests/qml/test_qml_ui.py` |
+| Real Swift toolchain, network (`slow`, `network`); the calls popup on a compositor without a screen (needs `sway`, `grim`) | `tests/e2e/` | `.venv/bin/pytest tests/e2e -m ""` |
 | Everything CI runs | `tests/` | `.venv/bin/pytest --durations=10` |
 
 `pytest` skips `network` tests by default (`addopts` in `pyproject.toml`); `-m ""` runs everything, `-m "not slow"` skips
@@ -295,6 +336,15 @@ run's folder rotates out too) and sets `IOSSTUDIO_DEMO_DELAY=0`. Shared fakes ar
 `tests/fixtures/<area>/`, and `pyproject.toml` puts `helper/`, `mcp/` and `tests/` on the path. Patch a shared folder
 or output where the code reads it (`mock.patch.object(appdirs, "STATE_DIR", …)`). No test needs xtool, pymobiledevice3,
 an iPhone or your home folder; tests that use Swift, `swift-format` or `llvm-symbolizer` skip without them.
+
+`tests/support/real_system.py` keeps tests away from the real system. The kernel's `no_new_privs` flag is set on the test
+process and so on everything it starts: a setuid program (`pkexec`, `sudo`, `su`) gains no rights, however it is called.
+`IOSSTUDIO_NO_ROOT=1` makes `runtime.run_root()` refuse before it starts anything (it can only refuse, never allow), `HOME` is a
+folder of the run (`real_system.real_home()` is for the few tests that read a Swift SDK or CrashLab), and D-Bus addresses
+lead nowhere. All three are in the environment of every process a test starts, also when the test wrote that environment
+itself. The test process also refuses to start a system `pkexec`, `sudo` or `swift sdk remove`, bare or behind `env`,
+`timeout`, `bash -c` and the like, so that the test that tries it fails with a clear message. Setup's programs run with `/usr/bin` first on `PATH`, so a
+fake on `PATH` is skipped there: patch the call, or use `tests/support/fake_root.py`, which replaces `pkexec` by its path.
 
 Every test has a hard limit: `tests/support/hang_guard.py` (a pytest plugin that `tests/conftest.py` loads) ends the
 whole run with exit status 1 when one test runs longer than `IOSSTUDIO_TEST_TIMEOUT` seconds (default 600; `0` turns it
@@ -313,16 +363,35 @@ pipe, so there's no race over ports between parallel runs, and logs to a file a 
 
 Hot reload's tests (listed in [features/hot-reload.md](features/hot-reload.md#tests)) use these hooks: `IOSSTUDIO_HOT_RELOAD_TEMPLATES` replaces `templates/hot-reload/` (stand-in runtime packages), `IOSSTUDIO_XTOOL_DATA` replaces xtool's data folder `~/.config/xtool/data` (a throwaway signing identity made with openssl, never yours), `IOSSTUDIO_RCODESIGN` is the rcodesign to run (a fake), and `IOSSTUDIO_SWIFT` the `swift` that checks `Package.swift` (shared with the packages feature). `IOSSTUDIO_E2E_CRASHLAB` points `tests/helper/test_hot_reload_e2e.py` at an already built copy of CrashLab, which it edits in place, to skip the first build of about 4 minutes.
 
+Phone calls ([calls-protocol.md](calls-protocol.md)): `tests/helper/test_calls_logic.py` tests everything but D-Bus in process.
+`tests/cli/test_calls_listener.py` runs the real listener on a private `dbus-daemon` with `tests/support/fake_telephony.py`:
+PipeWire's telephony interfaces, objects, signals and errors, a BlueZ and a notification service. The test plays the iPhone
+through it (`bus.op("call", State="incoming")`) and the popup through the socket; `tests/support/calls.py` has both sides and
+stand-ins for `qs`, `pw-dump` and `pw-cli`. They need `dbus-daemon` and PyGObject for `/usr/bin/python3` (Omarchy has both)
+and skip without them, unless `IOSSTUDIO_TESTS_DBUS=required` is set, as in CI. `tests/cli/test_calls_command.py` covers the
+`calls` commands and the unit with a fake `systemctl`. `tests/cli/test_calls_unit_limits.py` runs the listener and a read of
+the contacts under the unit's own restrictions, with the real systemd: a unit of its own name that is gone afterwards, private
+folders and the fake services. It skips without a user manager or Bluetooth sockets. A kind of socket that the unit doesn't
+allow also fails a test that needs neither. `tests/helper/test_calls_bluetooth.py` has which paired device is an iPhone. Contacts and recent calls: `tests/helper/test_calls_contacts.py` (vCards;
+`IOSSTUDIO_FUZZ=60` runs its fuzz test for a minute), `test_calls_phonebook.py` (when to read, and the D-Bus code against
+`tests/support/fake_obex.py`, a stand-in for BlueZ's obexd that crashes when a session doesn't use RFCOMM), `test_calls_sdp.py` (the phone's answers about its
+services, over a local socket) and `test_calls_lists.py` (the Calls page's commands). No test uses the real obexd or this
+computer's Bluetooth.
+
+`tests/qml/ui/tst_*.qml` load the app's real pages and components and click and type at them. `tests/support/qml/` stands in
+for what qmltestrunner doesn't have: `Quickshell` and Omarchy's `qs.Commons` and `qs.Ui`, only as much as the tested files
+use. `test_qml_ui.py` runs them on a copy of the tree made of links, with `qmldir` files that make the singletons known. Time
+is under the test's control: `Date.passed` adds to `Clock.now()`.
+
 Unit tests (the `test` group, [features/unit-tests.md](features/unit-tests.md)) run against a fake `swift`: `IOSSTUDIO_SWIFT` points at `tests/support/fake_swift_tests.py`, which answers `dump-package`, `build` and `test` from real Swift 6.4.2 output in `tests/fixtures/swift-test/` (XCTest consoles, Swift Testing event streams, a crash, a compile error, filters). `FAKE_SWIFT_SCENARIO` picks the outcome (`pass`, `fail`, `crash`, `compile`, `nomodule`, `noproduct`, `notests`, `nonative`, `nofound`, `slow`, `hang`), and `IOSSTUDIO_TEST_BUILD_TIMEOUT` / `IOSSTUDIO_TEST_RUN_TIMEOUT` shorten the 20 and 10 minute limits. `tests/helper/test_template_app_with_tests.py` also builds the App with unit tests template and runs its tests with the real `/usr/bin/swift` when it's installed.
 
 ## CI
 
 `.github/workflows/ci.yml` runs on every pull request, on pushes to `main` and by hand (Actions › CI › Run workflow). A newer push to the same branch cancels the older run. It has three jobs:
 
-- Python, on 3.11 (the oldest the helper runs on, because of `tomllib`), 3.14 (what Omarchy ships) and 3.15. It compiles every file in `helper/`, `mcp/` and `tests/`, runs `tests/helper` and `tests/cli` with that Python and only pytest installed (the helper must stay stdlib-only), makes the dev venv with `uv sync --group dev` and runs every test but the `network` ones in it with `--durations=10`, then checks that `bin/iosstudio-mcp --prepare` (the same uv path users get) still builds the MCP venv from `mcp/requirements.lock` with hashes required. No test needs xtool, pymobiledevice3, an iPhone or your home folder: they use fake tools, fixtures and temp folders.
+- Python, on 3.11 (the oldest the helper runs on, because of `tomllib`), 3.14 (what Omarchy ships) and 3.15. It installs PyGObject and `dbus-daemon` for the system Python, so the D-Bus tests run instead of skipping, compiles every file in `helper/`, `mcp/` and `tests/`, runs `tests/helper` and `tests/cli` with that Python and only pytest installed (the helper must stay stdlib-only), makes the dev venv with `uv sync --group dev` and runs every test but the `network` ones and the phone call ones (`test_calls_*.py`, which the step before has just run and which need nothing of the venv) in it with `--durations=10`, then checks that `bin/iosstudio-mcp --prepare` (the same uv path users get) still builds the MCP venv from `mcp/requirements.lock` with hashes required. No test needs xtool, pymobiledevice3, an iPhone or your home folder: they use fake tools, fixtures and temp folders.
 - Lint: ruff 0.17.4 with the rules in `pyproject.toml`: pyflakes, pycodestyle's real errors (unused imports and variables, undefined names, syntax) and import order (`I`, fixable with `ruff check --fix`), no style rules. `E731` (a lambda assigned to a name) and `E741` (names like `l`) are off. Then shellcheck at warning level on `install.sh`, `plugin/app.sh`, the shell scripts in `bin/`, `helper/root/`, `.github/scripts/` and the dSYM fixture's `build.sh`.
-`tests/qml` is skipped there (no `qmltestrunner` on the runner); run it locally.
-- QML: qmllint on every `.qml` file in an `archlinux:latest` container with `qt6-declarative` and `quickshell` from Arch's repos. `qs.Commons` and `qs.Ui` are symlinks into Omarchy's shell that only `install.sh` makes, so their imports don't resolve there. qmllint's default levels only fail on syntax errors; the thousands of unresolved-import, unqualified and missing-property warnings that follow from that are counted in the log but don't fail the job.
+- QML: qmllint on every `.qml` file in an `archlinux:latest` container with `qt6-declarative` and `quickshell` from Arch's repos. `qs.Commons` and `qs.Ui` are symlinks into Omarchy's shell that only `install.sh` makes, so their imports don't resolve there. qmllint's default levels only fail on syntax errors; the thousands of unresolved-import, unqualified and missing-property warnings that follow from that are counted in the log but don't fail the job. The same job runs `tests/qml` with `IOSSTUDIO_TESTS_QML=required`, so a missing `qmltestrunner` fails it instead of skipping; the Python job, which has none, skips them. They use the stand-ins in `tests/support/qml/`, not Omarchy's kit.
 
 To run the same checks locally:
 
@@ -386,6 +455,7 @@ The paths below are the defaults: `$XDG_CONFIG_HOME`, `$XDG_STATE_HOME`, `$XDG_C
 | Hot reload in a project: the runtime package (or its no-op stub) and a `.gitignore` of `*`; the managed block at the end of `Package.swift` | `<project>/.iosstudio/hot-reload/` |
 | Hot reload sessions: `hotreload-<key>.lock`, `hotreload-<key>.json` (snapshot and the last 20 reloads), `hotreload-<key>-control.json` (pause/resume); a stopped session's files go after 24 hours, lock files without a holder or a state file after a minute | `$XDG_RUNTIME_DIR/ios-studio/` (same base as watch mode) |
 | Watch mode (lock, status, events, owners, log; demo mode uses `ios-studio-demo/`) | `$XDG_RUNTIME_DIR/ios-studio/watch*` (`$IOSSTUDIO_RUNTIME_DIR` overrides the base; without `XDG_RUNTIME_DIR`, `/run/user/<uid>` when it's yours, else `/tmp/ios-studio-<uid>`: `device/client.py: runtime_base()`, shared with the device daemon) |
+| Phone calls: the unit (only while they're on), where a call's sound goes and whether to read the contacts, and the listener's socket and lock. No numbers or names in files, except a contact's photo while its call runs or the Calls page shows it, and the phonebook for the moment `obexd` needs to open its file (both in the runtime folder, which is memory) | `~/.config/systemd/user/ios-studio-calls.service`, `~/.local/state/ios-studio/calls.json` and `calls-contacts.json`, `$XDG_RUNTIME_DIR/ios-studio/calls.sock`, `calls.lock`, `call-photos/` and `phonebook-*/` |
 | Compiled Python modules of the helper, daemon and MCP server | `~/.cache/ios-studio/pycache/` |
 | Debug symbols, per iOS version | `~/.cache/ios-studio/DeviceSupport/` |
 | App data: copies of an app's SwiftData / Core Data stores (pulled again when they change; the 5 most recently used apps) its preferences file before each change (the newest 10 per app), and its recent changes for the `reverted` check (`writes.json`) | `~/.cache/ios-studio/appdata/<bundle id>/` |

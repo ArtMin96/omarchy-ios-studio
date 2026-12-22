@@ -235,6 +235,61 @@ The phone gives the app a terminal for its output, so `print()` should show up l
 
 The note under "Where it crashed" says why. "No build on this computer matches" means the crash came from a build iOS Studio didn't keep: one made before iOS Studio started keeping builds, one made on another computer, or one you rebuilt over. "Pruned" means it was kept but is older than the last 10 builds of the project. Rebuild that exact version (same code and settings), install it with Run, reproduce the crash and open the new report. "No debug info" means a release build: it shows function names only; use the debug configuration for lines. See [features/crash-symbolication.md](features/crash-symbolication.md).
 
+## Phone calls
+
+Start on the Calls page: it shows the step that is missing. How it works is in [Phone calls](features/calls.md).
+
+### The iPhone rings, but no popup shows
+
+- Settings › Phone calls should say your iPhone is connected. If it says it isn't, press Connect, or tap this computer's name in the iPhone's Settings › Bluetooth.
+- If it says the calls service isn't running, press Start it again.
+- The iPhone can be paired but connected for music only. On the iPhone, open Settings › Bluetooth, tap the i next to this computer, choose Forget This Device, and pair again.
+- FaceTime and calls in other apps may not come through at all.
+
+### The other side doesn't hear me
+
+This is a known problem. In our tests with one iPhone and one laptop (Intel Bluetooth, 8087:0a2b), the caller was heard on the computer, but the other side didn't hear the laptop's microphone. The cause isn't known yet, and neither is whether other computers have it.
+
+- Check first that this computer's microphone isn't muted, in the popup and in Omarchy's audio panel, and that it works in other apps.
+- To go on with the call, press the audio button on the iPhone's call screen and choose iPhone. You then talk on the phone.
+- To talk on the phone in every call, choose iPhone under Sound of a call in Settings › Phone calls. You still answer and end calls here.
+
+### I can't hear the caller
+
+- Check Sound of a call in Settings › Phone calls. With iPhone chosen, the sound stays on the phone.
+- Check that this computer's own speakers work. With a Bluetooth headset connected, the sound goes to the headset.
+- Turn Bluetooth off and on at the iPhone, then try another call.
+- Restart the sound service: Omarchy menu › Update › Hardware › Audio. Sound stops for a few seconds. WirePlumber, which carries the sound of calls, restarts with it.
+
+### The call's sound is on the wrong device
+
+- Between the iPhone and this computer: Sound of a call in Settings › Phone calls, or the sound button on the iPhone's call screen.
+- Between this computer's speakers and a headset: choose the output in Omarchy's audio panel, as for any other sound.
+
+### Contacts or recent calls don't show
+
+- The Calls page says what is missing. If you chose Not now, press Set up there.
+- "Share your contacts from the iPhone": on the iPhone, open Settings › Bluetooth, tap ⓘ next to this computer's name and turn on Sync Contacts. The page notices by itself. If the switch isn't there, close that page and open it again after a few minutes. Some iPhones may offer it only to cars.
+- Reading many contacts with photos can take a minute or two after the iPhone connects, and waits while a call is going on.
+- A new contact shows after the next read: when the iPhone connects again after 10 minutes or more, or when you turn Contacts and recent calls in Settings off and on.
+- A number that belongs to two different contacts shows no name.
+
+### Music from the iPhone plays on this computer
+
+A connected iPhone treats this computer as a speaker. Choose iPhone as the output in its Control Center, or disconnect it in Omarchy's Bluetooth panel. Calls don't show here while it's disconnected.
+
+### "This computer's sound service isn't ready for calls"
+
+PipeWire is new enough, but it isn't offering calls. Press Restart sound. If the message comes back, your own WirePlumber settings (`~/.config/wireplumber`) may turn off hands-free (`bluez5.roles` without `hfp_hf`) or PipeWire's telephony service.
+
+### "PipeWire is too old for calls"
+
+Calls need PipeWire 1.4 or newer. Press Update Omarchy, choose Omarchy in the menu that opens, and restart the computer afterwards.
+
+### The caller has no name
+
+iOS Studio shows a name when the phone network sends one, or when Contacts and recent calls is on in Settings and the number belongs to one of your contacts.
+
 ## Building
 
 ### "Your code has N errors"

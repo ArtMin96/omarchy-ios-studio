@@ -18,6 +18,7 @@ import pytest
 
 from iosstudio.features.setup import facts, installers, sdk_version, steps
 from iosstudio.features.setup import runtime as rt
+from support import real_system
 from support.macho_version import BuildVersion, build_version
 from support.setup_upgrade import setup_machine
 
@@ -240,7 +241,7 @@ def test_the_row_when_the_script_could_not_be_written_or_is_unknown(machine, mon
 
 # ------------------------------------------------------------------ a real link
 
-REAL = Path.home() / ".config/swiftpm/swift-sdks/darwin.artifactbundle"
+REAL = real_system.real_home() / ".config/swiftpm/swift-sdks/darwin.artifactbundle"
 CLANG = Path(os.path.realpath("/usr/bin/swift")).parent / "clang"
 
 

@@ -49,6 +49,15 @@ jobs:
           d="$(find /usr/lib -maxdepth 3 -path '/usr/lib/llvm-*/bin/llvm-symbolizer' 2>/dev/null | sort -V | tail -n1 | xargs -r dirname)"
           if [ -n "$d" ]; then echo "$d" >> "$GITHUB_PATH"; echo "using $d/llvm-symbolizer"; else echo "no llvm-symbolizer: those tests skip"; fi
 
+      # The phone call and file chooser tests run a private D-Bus with services written with PyGObject, under the
+      # system's own Python. Without these packages they skip; here that would be an error.
+      - name: Install PyGObject and dbus-daemon for the D-Bus tests
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends python3-gi gir1.2-glib-2.0 dbus-daemon
+          /usr/bin/python3 -I -c 'import gi; gi.require_version("Gio", "2.0"); from gi.repository import Gio; print("PyGObject", gi.__version__)'
+          echo "IOSSTUDIO_TESTS_DBUS=required" >> "$GITHUB_ENV"
+
       - name: Compile every Python file
         run: python -m compileall -q helper mcp tests
 
@@ -62,8 +71,10 @@ jobs:
       - name: Create the dev venv
         run: uv sync --group dev --python "$(which python)"
 
+      # Without the phone call tests: they need nothing of this venv, and the step above has just run them with this
+      # Python (their listener runs under the system's Python in both).
       - name: All tests (not network)
-        run: uv run --no-sync pytest -m "not network" --durations=10
+        run: uv run --no-sync pytest -m "not network" --ignore-glob="*/test_calls_*.py" --durations=10
 
       # The same script users run: it creates the venv with uv and installs mcp/requirements.lock (hashes required).
       - name: Create the MCP venv with bin/iosstudio-mcp --prepare
@@ -90,7 +101,7 @@ jobs:
             helper/root/*.sh tests/fixtures/crash-symbolication/build.sh .github/scripts/*.sh
 
   qml:
-    name: QML (qmllint)
+    name: QML (qmllint, tests)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # Arch, like Omarchy: Ubuntu's Qt 6 is older than the QML here, and quickshell is in Arch's extra repo.
@@ -99,8 +110,8 @@ jobs:
       run:
         shell: bash
     steps:
-      - name: Install Qt Declarative and Quickshell
-        run: pacman -Syu --noconfirm --needed qt6-declarative quickshell findutils grep
+      - name: Install Qt Declarative, Quickshell, pytest and a font
+        run: pacman -Syu --noconfirm --needed qt6-declarative quickshell findutils grep python-pytest ttf-jetbrains-mono-nerd
       - uses: actions/checkout@v7
       # qs.Commons and qs.Ui are symlinks into Omarchy's shell (made by install.sh), so their imports don't
       # resolve here. qmllint's default levels only fail on syntax errors; unresolved imports, unqualified
@@ -117,3 +128,9 @@ jobs:
             grep -A2 -E '\[syntax\]|^Error:|^Critical:' "$RUNNER_TEMP/qmllint.log" || cat "$RUNNER_TEMP/qmllint.log"
             exit "$status"
           fi
+      # Real clicks and keys on the real pages, offscreen. tests/support/qml/ stands in for Quickshell and Omarchy's UI kit,
+      # so nothing of Omarchy is needed. Without qmltestrunner they would skip; here that is an error.
+      - name: QML tests (tests/qml)
+        env:
+          IOSSTUDIO_TESTS_QML: required
+        run: python -m pytest tests/qml

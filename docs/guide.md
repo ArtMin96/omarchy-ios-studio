@@ -2,7 +2,7 @@
 
 A short tour of each page, then the tasks you'll do most. For error messages, see [troubleshooting](troubleshooting.md).
 
-Open iOS Studio from the app launcher. You can also jump straight to a page with `ios-studio <page>`: `home`, `setup`, `account`, `device`, `projects`, `logs`, `toolchain` or `settings`. Add a tab after a colon (`ios-studio logs:crashes`), or use the shortcut `ios-studio crashes`. If iOS Studio is already open, it comes to the front instead of opening twice. If you added the iOS Studio bar button (an Omarchy plugin), clicking it does the same.
+Open iOS Studio from the app launcher. You can also jump straight to a page with `ios-studio <page>`: `home`, `setup`, `account`, `device`, `calls`, `projects`, `logs`, `toolchain` or `settings`. Add a tab after a colon (`ios-studio logs:crashes`), or use the shortcut `ios-studio crashes`. If iOS Studio is already open, it comes to the front instead of opening twice. If you added the iOS Studio bar button (an Omarchy plugin), clicking it does the same.
 
 In a narrow window, such as tiled next to your editor, the sidebar shrinks to icons. Hover an icon to see the page name. Badges turn into dots.
 
@@ -208,6 +208,7 @@ Below that are the installed versions of xtool, Swift, the iOS SDK, pymobiledevi
 - Notifications for a finished build, a connected iPhone or signing that's about to expire. They only appear while you're in another window.
 - Toolchain versions: Tested (the default) installs the versions this iOS Studio release was tested with; Latest offers the newest releases, marked untested. Toolchain › Updates uses it (see [Toolchain](#toolchain)).
 - Re-sign apps automatically: adds a background job that checks once a day at 10:00 and renews the apps you marked with Auto-renew. See [Renew before the 7 days run out](#renew-before-the-7-days-run-out).
+- Phone calls (off by default): answer your iPhone's calls in a popup on this computer, show your contacts and recent calls, and choose whether a call's sound is here or on the iPhone. See [Answer iPhone calls on this computer](#answer-iphone-calls-on-this-computer).
 - AI agents: connects coding agents such as Claude Code to iOS Studio, and Add agent instructions to new apps (on by default). See [AI agents](#connect-an-ai-agent) below.
 - Launcher shortcut: the keys that open iOS Studio from anywhere. Add takes the suggestion (Super + Alt + I, free on stock Omarchy), or click the keys and press the ones you want; they must start with Super. iOS Studio checks them against your Hyprland key bindings and Omarchy's, and if they're taken it says what uses them. Save writes the shortcut to `~/.config/hypr/bindings.lua`; click the keys again to change it, or Remove it. iOS Studio backs up the file first and never creates it if it's missing. If Hyprland doesn't reload, can't be checked, or reports a new error (errors you already had don't count), iOS Studio puts the file back exactly as it was and says so. When Hyprland isn't running, the change is checked against a copy of your config first.
 - Window: tile like other apps, or open as a floating window.
@@ -606,6 +607,20 @@ SwiftLint is used too when it's installed and on your PATH, with your `.swiftlin
 In the list, the arrows button updates one package to the newest version its rule allows, and Update all updates them all; the sheet then says what changed ("swift-collections 1.1.3 → 1.1.4") or "Everything is up to date". "Unresolved" means some packages aren't fetched yet: Resolve fetches them. The bin button removes a package: you see the change to `Package.swift` first, and nothing is written until you press Remove. If iOS Studio can't make that edit safely, it says so and shows the change so you can make it by hand.
 
 Packages that ship prebuilt binaries for Apple platforms only, or that need macOS-only plugins, can't build with xtool; Check build shows that. Details: [features/packages.md](features/packages.md).
+
+### Answer iPhone calls on this computer
+
+![The popup for a ringing iPhone: photo, name and number, Decline and Answer](screenshots/calls-popup-ringing.png)
+
+1. Open Calls in the sidebar and press Turn on phone calls. The page shows one step at a time and goes on by itself.
+2. On the iPhone, open Settings › Bluetooth and stay there. Press Open Bluetooth, pick your iPhone in Omarchy's Bluetooth panel and confirm the code on both. You do this once.
+3. For names, photos and your recent calls, press Show contacts, then turn on Sync Contacts on the iPhone: Settings › Bluetooth, ⓘ next to this computer. If a part is missing, the button installs it with one password. Not now skips this step.
+4. The iPhone's calls show in a small popup, also while iOS Studio is closed. Answer or decline there. During a call it's a slim bar: the arrow opens the keypad and the rest, and you can drag it where you like.
+5. To call someone, open Calls and type a name or a number.
+
+![Calls › Recents](screenshots/calls.png)
+
+This works over Bluetooth, so the iPhone has to be near, and while it's connected it may play its other sound here too. Nothing about your calls or contacts is stored on disk. Known problem: on the one laptop we tested, the other side didn't hear the computer's microphone; [talk on the iPhone](features/calls.md#if-the-other-side-doesnt-hear-you) if that happens. [Phone calls](features/calls.md) has the limits, and [troubleshooting](troubleshooting.md#phone-calls) helps when something doesn't work.
 
 ### Connect an AI agent
 

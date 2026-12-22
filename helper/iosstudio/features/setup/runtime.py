@@ -353,6 +353,8 @@ def run_root(args: list[str], step_id: str, label: str) -> None:
                         mutating=False)
         must(rc, "root-failed", "The root script rejected these arguments (dry run).", step_id)
         return
+    if os.environ.get("IOSSTUDIO_NO_ROOT"):      # the tests set it (tests/support/real_system.py); it can only refuse
+        raise HelperError("no-root", "Administrator work is switched off here (IOSSTUDIO_NO_ROOT).")
     if not shutil.which("pkexec"):
         raise HelperError("no-pkexec", "This computer has no way to ask for your password (polkit is missing).")
     argv = ["pkexec", "/usr/bin/bash", "--noprofile", "--norc", "-c", root_program(), "ios-studio-root", *args]

@@ -596,6 +596,9 @@ def _demo_install_steps(action: str, flags: dict) -> None:
 
 def run(group: str, action: str, flags: dict) -> int:
     key = f"{group} {action}"
+    if group == "calls":
+        from iosstudio.demo import calls_demo
+        return calls_demo.run(action, flags)
     if group == "agents":
         from iosstudio.features import agents
         return agents.demo(action, flags)

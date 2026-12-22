@@ -1,0 +1,123 @@
+import QtQuick
+import QtQuick.Layouts
+import qs.Commons
+import "../common"
+import "../../lib/CallSetup.js" as CallSetup
+import "../../lib/Model.js" as Model
+
+// The Calls page until everything is there: the one step that is next, large, under the marks of the three. It says what to
+// do and ticks the step off by itself. What the steps are and say is in CallSetup.guide, for Settings too.
+//   CallGuide { guide: setup.guide; busy: setup.acting; onAction: setup.run(guide); onLater: setup.notNow() }
+ColumnLayout {
+  id: root
+  property var guide: null
+  property bool busy: false
+  property string computer: ""
+  property string arrived: ""                    // step 4: what came, "" while it is read
+  readonly property int step: guide ? guide.step : 0
+  signal action()
+  signal later()
+  spacing: 0
+
+  Row {
+    Layout.alignment: Qt.AlignHCenter
+    visible: root.step > 0
+    spacing: Theme.gapMd
+    Repeater {
+      model: CallSetup.STEPS
+      delegate: Row {
+        id: mark
+        required property string modelData
+        required property int index
+        readonly property bool done: index + 1 < root.step
+        readonly property bool next: index + 1 === root.step
+        spacing: Theme.gapMd
+        Rectangle {
+          visible: mark.index > 0
+          anchors.verticalCenter: parent.verticalCenter
+          width: Style.space(20)
+          height: Style.spacing.hairline
+          color: Theme.hairlineHot
+        }
+        IconBadge {
+          anchors.verticalCenter: parent.verticalCenter
+          size: Style.space(20)
+          glyph: mark.done ? Model.Glyph.check : ""
+          text: mark.done ? "" : String(mark.index + 1)
+          tint: mark.done ? Theme.success : mark.next ? Theme.accent : Theme.fg
+          fillAlpha: mark.done || mark.next ? 0.16 : 0.06
+          glyphColor: mark.done ? Theme.success : mark.next ? Theme.accent : Theme.dim
+        }
+        AppText {
+          anchors.verticalCenter: parent.verticalCenter
+          text: mark.modelData
+          size: "small"
+          tone: mark.next ? "primary" : "dim"
+          strong: mark.next
+        }
+      }
+    }
+  }
+
+  AppText {
+    Layout.fillWidth: true
+    Layout.topMargin: Style.space(48)
+    horizontalAlignment: Text.AlignHCenter
+    text: !root.guide ? "" : root.step === 4 ? (root.arrived === "" ? "Reading your contacts and recent calls" : "All set") : root.guide.title
+    size: "display"
+    strong: true
+    wrapMode: Text.Wrap
+  }
+  AppText {
+    Layout.fillWidth: true
+    Layout.topMargin: Theme.gapLg
+    visible: text !== ""
+    horizontalAlignment: Text.AlignHCenter
+    text: !root.guide ? "" : root.step === 4 ? root.arrived : root.guide.text
+    tone: "dim"
+    wrapMode: Text.Wrap
+    lineHeight: 1.3
+  }
+  SyncContactsPicture {
+    Layout.alignment: Qt.AlignHCenter
+    Layout.topMargin: Theme.gapXxl
+    visible: !!root.guide && root.guide.id === "sync-contacts"
+    computer: root.computer || "This computer"
+  }
+  ActionButton {
+    Layout.alignment: Qt.AlignHCenter
+    Layout.topMargin: Theme.gapXxl
+    visible: !!root.guide && root.guide.label !== ""
+    text: root.guide ? root.guide.label : ""
+    kind: "primary"
+    busy: root.busy
+    target: root.guide ? root.guide.id : null        // a click on one step's button never does the next one's
+    onClicked: root.action()
+  }
+  Row {
+    Layout.alignment: Qt.AlignHCenter
+    Layout.topMargin: Theme.gapXxl
+    visible: !!root.guide && root.guide.wait !== ""
+    spacing: Theme.gapMd
+    Spinner { anchors.verticalCenter: parent.verticalCenter; size: Style.font.body; running: root.visible && !!root.guide && root.guide.wait !== "" }
+    AppText { anchors.verticalCenter: parent.verticalCenter; text: root.guide ? root.guide.wait : ""; size: "small"; tone: "dim" }
+  }
+  AppText {
+    Layout.fillWidth: true
+    Layout.topMargin: Theme.gapMd
+    visible: text !== ""
+    horizontalAlignment: Text.AlignHCenter
+    text: root.guide ? root.guide.hint : ""
+    size: "small"
+    wrapMode: Text.Wrap
+    lineHeight: 1.2
+  }
+  ActionButton {
+    Layout.alignment: Qt.AlignHCenter
+    Layout.topMargin: Theme.gapLg
+    visible: root.step === 3
+    text: "Not now"
+    kind: "ghost"
+    onClicked: root.later()
+  }
+}

@@ -73,6 +73,12 @@ uninstall() {
     # The daily re-sign timer (a systemd user unit) and AI agent registrations point into this folder.
     "$REPO/bin/iosstudio-helper" projects autorenew --disable >/dev/null 2>&1 || true
     say "turned off automatic re-signing (if it was on)"
+    # The background service for iPhone calls (another systemd user unit).
+    if "$REPO/bin/iosstudio-helper" calls disable >/dev/null 2>&1; then
+      say "turned off iPhone calls (if they were on)"
+    else   # the unit's ConditionPathExists: without this folder it doesn't start any more
+      say "couldn't turn off iPhone calls: run this again, or delete this folder and log in again"
+    fi
     local clients
     clients=$("$REPO/bin/iosstudio-helper" agents list 2>/dev/null | /usr/bin/python3 -I -c '
 import json, sys
@@ -286,6 +292,9 @@ fi
 if command -v hyprctl >/dev/null 2>&1; then
   "$REPO/bin/iosstudio-helper" app titlebar --hide on >/dev/null 2>&1 || say "couldn't add the titlebar rule"
 fi
+
+# 10. iPhone calls: when they are on, the background service runs this folder's code from now on. Off: nothing happens.
+"$REPO/bin/iosstudio-helper" calls refresh >/dev/null 2>&1 || say "couldn't restart the service for iPhone calls; turn it off and on in Settings"
 
 refresh_icons
 echo "Done. Launch \"iOS Studio\" from the app launcher, or run: ios-studio"

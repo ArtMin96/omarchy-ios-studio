@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 
 from iosstudio.features.hotreload.macho import MachO
+from support import real_system
 
 ROOT = Path(__file__).resolve().parents[2] / "templates" / "hot-reload"
 FULL, STUB = ROOT / "full", ROOT / "stub"
@@ -126,7 +127,7 @@ struct Probe: View {
 def _sdks_path() -> Path | None:
     """The folder holding darwin.artifactbundle. Looked up in the real home, since the test run points
     XDG_CONFIG_HOME (where SwiftPM looks by default) at a temp folder."""
-    for p in (Path.home() / ".config/swiftpm/swift-sdks", Path.home() / ".swiftpm/swift-sdks"):
+    for p in (real_system.real_home() / ".config/swiftpm/swift-sdks", real_system.real_home() / ".swiftpm/swift-sdks"):
         if (p / "darwin.artifactbundle").is_dir():
             return p
     return None

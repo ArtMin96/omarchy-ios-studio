@@ -24,11 +24,12 @@ import pytest
 from iosstudio.core import appdirs, subproc
 from iosstudio.core.output import HelperError
 from iosstudio.features.hotreload import buildinfo, macho, patch, signing
+from support import real_system
 from support.hot_reload import OPENSSL, make_identity
 
-CRASHLAB = Path.home() / "Projects/CrashLab"
+CRASHLAB = real_system.real_home() / "Projects/CrashLab"
 XTOOL = subproc.which("xtool")
-SDK = appdirs.sdk_bundle(Path.home() / ".config", Path.home())
+SDK = appdirs.sdk_bundle(real_system.real_home() / ".config", real_system.real_home())
 BODY = "_$s8CrashLab11ContentViewV4bodyQrvg"
 FLAG_BLOCK = """
 for target in package.targets where target.name == "CrashLab" {
@@ -63,7 +64,7 @@ class CrashLabPatch(unittest.TestCase):
             os.utime(stale, (time.time() - 3600,) * 2)
             snap = buildinfo.snapshot_sources(proj, tmp / "cache")
             t0 = time.monotonic()
-            env = subproc.tool_env("xtool", {"XDG_CONFIG_HOME": str(Path.home() / ".config")})
+            env = subproc.tool_env("xtool", {"XDG_CONFIG_HOME": str(real_system.real_home() / ".config")})
             rc = subproc.Runner().run([XTOOL, "dev", "build", "--ipa"], cwd=proj, env=env, timeout=1200)
             self.assertEqual(rc, 0, "xtool dev build --ipa failed")
             timings["build"] = time.monotonic() - t0

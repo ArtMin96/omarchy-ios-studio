@@ -15,6 +15,8 @@ import tempfile
 import types
 from pathlib import Path
 
+from support import real_system
+
 _VARS = ("XDG_STATE_HOME", "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_RUNTIME_DIR")
 
 
@@ -28,6 +30,7 @@ def isolate() -> None:
         os.makedirs(os.environ[var], mode=0o700, exist_ok=True)
     os.environ["IOSSTUDIO_RUNTIME_DIR"] = str(tmp / "runtime")
     os.environ.setdefault("IOSSTUDIO_DEMO_DELAY", "0")
+    real_system.install(tmp / "home")
     os.environ.pop("IOSSTUDIO_DEMO", None)
 
 

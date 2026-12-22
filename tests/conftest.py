@@ -11,6 +11,8 @@ tests by folder.
 - IOSSTUDIO_DEMO_DELAY=0 makes the demo's pretend-work sleeps instant (see demo_delay in helper/iosstudio/core/subproc.py).
 - Each test gets os.environ and the machine-wide device state files (device.json, last-device, devices.json) back
   as they were, so a test that runs the real daemon can't leave a "known iPhone" behind for later tests.
+- No test reaches the real root, the user's home folder or their D-Bus: no_new_privs, IOSSTUDIO_NO_ROOT=1, a HOME of the run
+  and bus addresses that lead nowhere, for this process and every process it starts (support/real_system.py).
 - tests/cli/ is marked `slow`, tests/mcp/ `mcp`, tests/e2e/ `slow` (network tests there add `network` themselves).
 - A test that runs longer than IOSSTUDIO_TEST_TIMEOUT seconds (default 600) stops the run with every thread's stack
   (support/hang_guard.py), so a hang fails the suite instead of keeping it open forever.
@@ -24,6 +26,8 @@ import tempfile
 from pathlib import Path
 
 import pytest
+
+from support import real_system
 
 _XDG = ("XDG_STATE_HOME", "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_RUNTIME_DIR")
 _SOCKET_ROOM = 60   # the daemon's socket names go under the runtime dir; AF_UNIX paths stop at 107 bytes
@@ -75,6 +79,7 @@ def pytest_configure(config):
     os.environ["IOSSTUDIO_RUNTIME_DIR"] = str(runtime)
     (_TMP / "tmp").mkdir(mode=0o700, exist_ok=True)
     os.environ["TMPDIR"] = tempfile.tempdir = str(_TMP / "tmp")
+    real_system.install(_TMP / "home")
     os.environ["IOSSTUDIO_TESTS_TMP"] = str(_TMP)   # tells support.devtest.isolate() it's already done
     os.environ["PATH"] = _without_mise(os.environ.get("PATH", ""))
     os.environ.setdefault("IOSSTUDIO_DEMO_DELAY", "0")
