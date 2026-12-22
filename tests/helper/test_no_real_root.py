@@ -73,7 +73,8 @@ def test_the_systems_pkexec_is_told_from_a_stand_in(root):
     ["env", "pkexec", "true"], ["env", "-i", "A=1", "/usr/bin/pkexec", "true"], ["timeout", "5", "pkexec", "true"],
     ["bash", "-c", "cd /; pkexec true"], ["/bin/sh", "-ec", "true&&pkexec"], ["setsid", "timeout", "5", "sh", "-c", "pkexec true"],
     ["nice", "-n", "5", "pkexec"], ["xargs", "pkexec"], "true; pkexec true"])
-def test_a_wrapped_root_program_is_recognised(command):
+def test_a_wrapped_root_program_is_recognised(command, monkeypatch):
+    monkeypatch.setattr(real_system, "_which", lambda word, path=None: f"/usr/bin/{os.path.basename(word)}")   # CI has no pkexec
     assert real_system.is_real_root(command, {"PATH": "/usr/bin"}, shell=isinstance(command, str)) == "become root"
 
 

@@ -212,8 +212,12 @@ class Transfer:
         return False                 # "hang": the iPhone never answers
 
     def more(self):
+        """Far over every limit of the listener, but not until a slow disk is full (it held up a CI machine for minutes)."""
         self.write(self.data)
-        return True
+        if os.fstat(self.fd).st_size < 128 << 20:
+            return True
+        self.timer = 0
+        return False
 
     def go(self):
         self.write(self.data[len(self.data) // 2:])

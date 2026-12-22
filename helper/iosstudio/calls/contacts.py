@@ -87,15 +87,22 @@ def normalize(number: str) -> str:
     number, rest = _NUMBER.fullmatch(number).groups()
     if rest and not _EXTENSION.match(rest):                          # letters: not a number we can compare
         return ""
-    international = number.lstrip(" (").startswith(("+", "00"))
-    if international:
-        number = number.replace("(0)", "")                           # +44 (0)20 …
-    digits = "".join(re.findall(r"[0-9*#]", number))[:40]
-    if not international or "*" in digits or "#" in digits:
+    plus = re.match(r"[^0-9*#]*\+", number)
+    digits = _digits(number)
+    if not plus and not digits.startswith("00"):
         return digits
-    if "+" not in number:
+    trunk = _digits(number.replace("(0)", ""))                       # +44 (0)20 …
+    if plus or trunk.startswith("00"):
+        digits = trunk
+    if "*" in digits or "#" in digits:
+        return digits
+    if not plus:
         digits = digits[2:]
     return "+" + digits if digits else ""
+
+
+def _digits(number: str) -> str:
+    return "".join(re.findall(r"[0-9*#]", number))[:40]
 
 
 def same_number(a: str, b: str) -> bool:

@@ -58,6 +58,22 @@ def test_normalize(raw, normal):
     assert normalize(raw) == normal
 
 
+@pytest.mark.parametrize("raw, normal", [
+    ("-00 374 99 000000", "+37499000000"), (". +374 99 000000", "+37499000000"), ("-000000", "+0000"), ("0(0)44", "+44"),
+    ("0(0)0 44", "+44"), ("00*1", "00*1"), ("00+44", "+44"),
+])
+def test_normalize_is_done_once(raw, normal):
+    """Cleaning a clean number changes nothing, whatever stands around its first digits."""
+    assert normalize(raw) == normalize(normalize(raw)) == normal
+
+
+def test_normalize_any_number_is_done_once():
+    rng = random.Random(1)
+    for _ in range(20_000):
+        raw = "".join(rng.choice(["0", "00", "(0)", "+", "4", "37", " ", "-", "(", ")", ".", "*", "#", ",", "x1"]) for _ in range(rng.randrange(9)))
+        assert normalize(normalize(raw)) == normalize(raw), raw
+
+
 @pytest.mark.parametrize("a, b, same", [
     # Armenia: +374, 0 at home, 8 digits
     ("+374 99 000000", "099 000000", True), ("+374 99 000000", "00374 99 000000", True),
