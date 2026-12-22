@@ -62,7 +62,9 @@ A typical check: `ios_appearance_set(text_size="accessibilityExtraLarge")`, then
 
 | Code | Meaning |
 |---|---|
-| `appearance-unavailable` | The iPhone doesn't offer the service, or answered for no setting. Reconnect; if that doesn't help, restart the iPhone so the newest developer disk image gets mounted. |
+| `ddi-outdated` | The developer image on the iPhone is older than this service. Update developer image replaces it (agents: `ios_device_prepare(update_image=true)`). |
+| `service-missing` | This iPhone doesn't have the service, and no newer image adds it. |
+| `appearance-unavailable` | The iPhone answered for no setting. Unlock it and try again. |
 | `not-supported` | This iPhone's iOS refused that setting. |
 | `busy` | A screenshot matrix is changing the settings. |
 | `developer-mode-off`, `ddi`, `locked`, `unreachable` | As everywhere (see [deviced-protocol.md](../deviced-protocol.md#common-error-codes)). |

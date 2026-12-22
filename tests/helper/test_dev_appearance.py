@@ -36,10 +36,6 @@ async def fast_sleep(delay, result=None):
     return await _SLEEP(0, result)
 
 
-class InvalidServiceError(Exception):
-    pass
-
-
 class Client:
     def __init__(self, name):
         self.name = name
@@ -130,14 +126,12 @@ class Case(unittest.IsolatedAsyncioTestCase):
         self.ap = d.registry.lookup("appearance.get").__self__
         self.ap.store = core.Store(self.folder)
         s = self.s = self.daemon_mod.Session(d, UDID)
-        self.services = {self.g["SERVICE"]}
-
-        def port(name):
-            if name not in self.services:
-                raise InvalidServiceError(name)
-            return 1234
-        s.rsd = types.SimpleNamespace(udid=UDID, all_values={}, get_service_port=port)
+        s.rsd = types.SimpleNamespace(udid=UDID, all_values={}, peer_info={"Services": {self.g["SERVICE"]: {}}})
         s.where = {"transport": "usb"}
+
+        async def mounted():
+            pass
+        s.ensure_ddi = mounted
         s.connected.set()
         d.session = s
         self.addAsyncCleanup(d.shutdown)
@@ -183,14 +177,11 @@ class Reading(Case):
         self.assertEqual(self.phone.sets, [])          # refused before anything changed
 
     async def test_service_missing(self):
-        self.services = set()
-        mounted = []
-
-        async def ensure():
-            mounted.append(1)
-        self.s.ensure_ddi = ensure
-        e = await self.fails("appearance-unavailable", self.call("appearance.get"))
-        self.assertEqual((mounted, e.fix["action"]), ([1], "reconnect"))
+        async def missing(name, what):
+            raise HelperError("ddi-outdated", f"{name} {what}", {"action": "ddi-update"})
+        with mock.patch.object(self.s, "require_ddi_service", missing):
+            e = await self.fails("ddi-outdated", self.call("appearance.get"))
+        self.assertEqual(e.message, "com.apple.coredevice.configuration appearance settings")
 
         async def off():
             raise HelperError("developer-mode-off", "Developer Mode is off on your iPhone.")

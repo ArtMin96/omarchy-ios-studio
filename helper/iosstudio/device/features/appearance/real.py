@@ -12,9 +12,8 @@ from pymobiledevice3.exceptions import CoreDeviceError
 from pymobiledevice3.remote.core_device.configuration_service import ConfigurationService
 
 from iosstudio.core import appdirs
-from iosstudio.core.output import fix
 from iosstudio.device.features.appearance import core
-from iosstudio.device.real.core import dlog, emit, err
+from iosstudio.device.real.core import dlog, emit
 
 SERVICE = "com.apple.coredevice.configuration"
 ACTION_S = 10
@@ -25,23 +24,7 @@ METHODS = {"style": "user_interface_style", "textSize": "device_text_size", "inc
 
 
 async def require_service(_d, s) -> None:
-    """The iPhone offers the service, mounting the developer disk image if none is. The one place that checks it."""
-    rsd = await s.get_rsd()
-
-    def offered() -> bool:
-        try:
-            return bool(rsd.get_service_port(SERVICE))
-        except Exception as exc:  # noqa: BLE001
-            if type(exc).__name__ in ("InvalidServiceError", "DeveloperDiskImageServiceError"):
-                return False
-            raise
-    if offered():
-        return
-    await s.ensure_ddi()          # raises for Developer Mode off, a locked phone or no internet
-    if not offered():             # a tunnel lists the services from when it connected
-        raise err("appearance-unavailable", "Your iPhone isn't offering its appearance switches yet. Reconnect and try "
-                  "again. If that doesn't help, restart the iPhone, so iOS Studio can load Apple's newest developer "
-                  "tools onto it.", fix("Reconnect", "device", action="reconnect"))
+    await s.require_ddi_service(SERVICE, "appearance settings")
 
 
 class Phone:

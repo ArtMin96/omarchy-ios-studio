@@ -67,22 +67,42 @@ ColumnLayout {
   }
 
   // ---------------------------------------------------------------- summary + restore
+  // Not a Card header: its actions sit on the title's line, and here Restore belongs to both lines.
   Card {
     Layout.fillWidth: true
-    title: root.held ? "A screenshot run is changing these"
-         : root.changed ? Model.plural(root.changed, "setting") + " changed by iOS Studio" : "Test in other conditions"
-    subtitle: root.held ? "It puts them back when it ends. Restore does it now."
-            : root.changed ? "The whole iPhone stays like this until you restore."
-            : "Your own settings are remembered: one press puts them back."
-    glyph: Model.Glyph.contrast
-    glyphBadge: true
-    glyphColor: root.changed || root.held ? Theme.warn : Theme.hueDevice
     prominent: root.changed > 0 || root.held
     accent: Theme.warn
-    contentSpacing: 0
-    actions: [
+    RowLayout {
+      Layout.fillWidth: true
+      spacing: Theme.gapLg
+      IconBadge {
+        Layout.alignment: Qt.AlignVCenter
+        glyph: Model.Glyph.contrast
+        tint: root.changed || root.held ? Theme.warn : Theme.hueDevice
+      }
+      ColumnLayout {
+        Layout.fillWidth: true
+        Layout.alignment: Qt.AlignVCenter
+        spacing: Theme.gapXxs
+        AppText {
+          Layout.fillWidth: true
+          size: "title"; strong: true
+          wrapMode: Text.Wrap
+          text: root.held ? "A screenshot run is changing these"
+              : root.changed ? Model.plural(root.changed, "setting") + " changed by iOS Studio" : "Test in other conditions"
+        }
+        AppText {
+          Layout.fillWidth: true
+          size: "small"; tone: "dim"
+          wrapMode: Text.Wrap
+          text: root.held ? "It puts them back when it ends. Restore does it now."
+              : root.changed ? "The whole iPhone stays like this until you restore."
+              : "Your own settings are remembered: one press puts them back."
+        }
+      }
       ActionButton {
         readonly property bool useful: root.changed > 0 || root.held
+        Layout.alignment: Qt.AlignVCenter
         text: "Restore"; glyph: Model.Glyph.undo
         kind: useful ? "primary" : "secondary"
         busy: root.restoring
@@ -90,7 +110,7 @@ ColumnLayout {
         tooltip: useful ? "" : "Everything is as you had it"
         onClicked: root.restore()
       }
-    ]
+    }
   }
 
   // ---------------------------------------------------------------- the settings

@@ -1442,6 +1442,10 @@ live mirror when no frame can be seen). Frames are double-buffered: the next one
   copyable; no copy button on an empty "—" value), Profiles tab (read-only, expired ones behind `showExpired`; a `StateView` on
   `app.device.profilesResource`, nothing shown before the first load) and Location tab (a simulated GPS
   location from presets or latitude/longitude). Props: `app`.
+- **DeviceAppearanceView**: the iPhone › Appearance tab. Props: `app`, `active` (loads `appearance.get` when it turns
+  true). A banner with Restore (`appearance.reset`), then the settings as `SettingRow`s: a changed one says what the
+  user's own value was, one the phone can't report shows no value until it's set, one this iOS lacks is hidden. The
+  number of changed settings lives in `app.device.appearanceChanged` for the tab badge.
 - **EditorSection**: Settings › Code editor (a Card). Props: `app` (uses `app.projects`: `editorInfo`,
   `loadEditors()`, `editorSetup(id, confirm, …)`). "Your editor" is an AppSelect (Omarchy default, each installed
   editor, Other command… with a field) that writes `editorSetup` (the helper's `preferred`) and `editorCommand`

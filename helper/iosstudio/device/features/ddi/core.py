@@ -9,7 +9,7 @@ from iosstudio.device.protocol import DeviceError
 FREE = frozenset({"pcap"})
 LABELS = {"mirror": "screen mirroring", "record": "a screen recording", "debug": "the debugger",
           "debug.symbols": "the symbol download", "metrics": "performance monitoring",
-          "condition": "a network condition"}
+          "condition": "a network condition", "appearance": "a temporary change of the display settings"}
 
 
 async def in_use(ctx, location) -> list[str]:
