@@ -15,6 +15,7 @@ import asyncio
 import contextlib
 import hashlib
 import importlib.metadata
+import inspect
 import logging
 import os
 import plistlib
@@ -26,6 +27,8 @@ BONJOUR_TIMEOUT_S = 10
 RSD_TIMEOUT_S = 30
 LOCKDOWN_DIR = Path("/var/lib/lockdown")
 REMOTE_DIR = Path.home() / ".local/share/pymobiledevice3"
+# pycrashreport (a pymobiledevice3 dependency) sends a report's addresses to the symbol server named here.
+SYMBOL_SERVER_ENV = "PYCRASHREPORT_SERVER"
 
 
 class UnreachableError(Exception):
@@ -42,6 +45,7 @@ class ApiError(Exception):
 
 def load_pmd3() -> argparse.Namespace:
     """Every pymobiledevice3 name the daemon uses (raises ApiError with details)."""
+    os.environ.pop(SYMBOL_SERVER_ENV, None)   # iOS Studio names frames on this computer: nothing leaves it
     try:
         version = importlib.metadata.version("pymobiledevice3")
     except importlib.metadata.PackageNotFoundError as exc:
@@ -275,8 +279,10 @@ async def wifi_rsd(pmd3, udid: str):
     tunnel_logger.addHandler(skipped)
     tunnel_logger.setLevel(logging.DEBUG)
     try:
-        services = await pmd3.tunnel_service.get_remote_pairing_tunnel_services(
-            bonjour_timeout=BONJOUR_TIMEOUT_S, udid=udid)
+        find = pmd3.tunnel_service.get_remote_pairing_tunnel_services
+        # pymobiledevice3 before 11.57 connects to every address; the extra ones are closed below.
+        first = {"first_address_only": True} if "first_address_only" in inspect.signature(find).parameters else {}
+        services = await find(bonjour_timeout=BONJOUR_TIMEOUT_S, udid=udid, **first)
     finally:
         tunnel_logger.removeHandler(skipped)
         tunnel_logger.setLevel(level)

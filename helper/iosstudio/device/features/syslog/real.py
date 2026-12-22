@@ -27,6 +27,12 @@ BATCH_WAIT_S = 0.05      # a partial batch goes out after this long
 LEVELS = {"debug": 0, "info": 1, "default": 2, "error": 3, "fault": 4}
 # os_trace raw level byte -> our name
 RAW_LEVEL = {0x00: "default", 0x01: "info", 0x02: "debug", 0x03: "default", 0x10: "error", 0x11: "fault"}
+# MessageFilter: log messages only. Activities would come along otherwise and read as "info" lines that hold just
+# the activity's name (pymobiledevice3 before 11.82 has no name for the value).
+MESSAGE_FILTER_LOG = 0x4
+# Record types that aren't a log line, in case an iOS version sends them anyway: activity create, legacy trace,
+# user action, transition. Their fields after the image size differ from a log record's.
+NOT_LOG = frozenset({0x02, 0x04, 0x10, 0x20})
 
 
 class PhoneSyslog:
@@ -89,7 +95,7 @@ class PhoneSyslog:
                     if decode is not None and hasattr(ost, "service"):
                         records, parse = raw_records(ost, pid), decode
                     else:   # an unexpected pymobiledevice3: its own parser, still filtered on the worker
-                        records, parse = ost.syslog(pid=pid), self._entry
+                        records, parse = ost.syslog(pid=pid, message_filter=MESSAGE_FILTER_LOG), self._entry
                     batcher = Batcher(lambda b: hub.feed_batch(b, parse))
                     try:
                         async with contextlib.aclosing(records) as entries:
@@ -147,7 +153,7 @@ class Batcher:
             self.sink(items)
 
 
-_HDR = struct.Struct("<9xI8x16x18xI4xIxB6x8x8x16xHH2x4xII4x")   # pid, seconds, µs, level, sizes
+_HDR = struct.Struct("<9xI8x16x18xI4xIxB6x8x8x16xHI4xII4x")     # pid, seconds, µs, level, sizes
 HEADER_SIZE = _HDR.size                                          # 129
 
 
@@ -179,6 +185,11 @@ def fast_entry(raw: bytes, min_level: int) -> dict | None:
             "subsystem": subsystem, "category": category, "message": msg, "image": posixpath.basename(image)}
 
 
+def is_log(raw: bytes) -> bool:
+    """Is this record a log line (its type, the u32 after the version byte)?"""
+    return int.from_bytes(raw[1:5], "little") not in NOT_LOG
+
+
 def same_entry(a: dict | None, b: dict | None) -> bool:
     """Equal entries; timestamps within a millisecond (pymobiledevice3 goes through datetime)."""
     if a is None or b is None:
@@ -202,6 +213,8 @@ def raw_decoder():
     chosen: list = []
 
     def parse(raw: bytes, min_level: int) -> dict | None:
+        if not is_log(raw):
+            return None
         if chosen:
             return chosen[0](raw, min_level)
         ref = slow(raw, 0)
@@ -219,14 +232,11 @@ def raw_decoder():
 async def raw_records(ost, pid: int):
     """The os_trace_relay activity stream as raw record bytes (OsTraceService.syslog() without the
     decoding, which runs on the worker instead)."""
-    from pymobiledevice3.services.os_trace import (
-        OS_TRACE_RELAY_MESSAGE_FILTER_ALL,
-        OS_TRACE_RELAY_STREAM_FLAGS_DEFAULT,
-    )
+    from pymobiledevice3.services.os_trace import OS_TRACE_RELAY_STREAM_FLAGS_DEFAULT
     await ost.connect()
     svc = ost.service
-    await svc.send_plist({"Request": "StartActivity", "MessageFilter": OS_TRACE_RELAY_MESSAGE_FILTER_ALL,
-                          "Pid": pid, "StreamFlags": OS_TRACE_RELAY_STREAM_FLAGS_DEFAULT})
+    await svc.send_plist({"Request": "StartActivity", "MessageFilter": MESSAGE_FILTER_LOG, "Pid": pid,
+                          "StreamFlags": OS_TRACE_RELAY_STREAM_FLAGS_DEFAULT})
     (length_length,) = struct.unpack("<I", await svc.recvall(4))
     length = int.from_bytes(await svc.recvall(length_length), "little")
     response = plistlib.loads(await svc.recvall(length))

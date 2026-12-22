@@ -97,7 +97,8 @@ its own filters, whatever its subscription.
 / `syslog.stop` only changes its own subscription; filtering happens in the daemon per client, with
 the same batching and limits per client (100 ms, ≤200 entries per batch, 1000-entry buffer,
 `dropped` counted per client). The phone-side filter is a single `pid` when every subscriber
-filters on exactly that one pid; otherwise the phone sends everything and entries below every
+filters on exactly that one pid; otherwise the phone sends every process's log messages (not the
+activities and signposts of the same relay) and entries below every
 subscriber's `minLevel` are skipped before they're decoded. The event loop only reads the raw
 records off the tunnel and hands them on in batches (256 records or 50 ms); decoding and every
 client's filter run on one worker thread, so a chatty log never delays other requests. When that
