@@ -209,9 +209,11 @@ Rules:
 | `not-paired` | No pairing record for Wi-Fi. fix → `{page:"device", action:"pair"}` |
 | `developer-mode-off` | Developer Mode is off. fix → `{page:"device", action:"devmode"}` |
 | `ddi` | The developer disk image couldn't be mounted (needs internet). |
+| `ddi-outdated` | The mounted developer image lacks a service a newer one has. fix → `{page:"device", action:"ddi-update"}` |
+| `service-missing` | The iPhone lacks a service, and no developer image update would add it. |
 | `not-found` | App / crash report / process not found. |
 | `bad-args` | Missing or invalid argument. |
-| `busy` | Another exclusive operation (pairing) is running. |
+| `busy` | Another exclusive operation (pairing) is running, or something uses what this would replace (`ddi.update`). |
 | `pmd3-api` | The installed pymobiledevice3 lacks an API. fix → `{page:"setup", step:"pymobiledevice3"}` |
 | `needs-usb` | The feature only works over a USB cable (packet capture). |
 | `unsafe-over-wifi` | That network condition would cut the Wi-Fi link to this computer; USB only. |
@@ -320,16 +322,18 @@ DeviceInfo:
   "hardwareModel": "V53AP", "ios": "27.2", "build": "24B115", "cpu": "arm64e",
   "deviceClass": "iPhone", "serial": "", "wifiAddress": "aa:bb:…", "timeZone": "Europe/Berlin",
   "transport": "wifi", "address": "fe80::…%wlp2s0",
-  "battery": {"level": 84, "charging": false, "external": false, "cycleCount": 322, "health": 91},
+  "battery": {"level": 84, "charging": false, "external": false, "cycleCount": 322, "health": 91, "temperature": 29.4},
   "storage": {"total": 256000000000, "free": 120000000000, "used": 136000000000},
-  "developerMode": true, "ddiMounted": true, "locked": false, "passcodeSet": true,
+  "developerMode": true, "ddiMounted": true, "ddiBuild": "27C47", "ddiOutdated": false,
+  "locked": false, "passcodeSet": true,
   "wifiPaired": true, "usbPaired": true, "pymobiledevice3": "11.82.0"
 }
 ```
 
 Feature modules add their own fields: `location` (`{lat, lon}` or `null`), `condition` (see
 [Network conditions](#network-conditions)) `debugSymbols` (bool: a usable set is there) and `debugSymbolsState` (the `state` below, see [Debugging](#debugging-debug-used-by-iphone--debug-and-the-debug-helper-group)).
-Any field may be `null` when unknown (e.g. `battery` if the diagnostics service failed).
+Any field may be `null` when unknown (e.g. `battery` if the diagnostics service failed, or its `temperature`, in °C,
+when the iPhone doesn't report one).
 
 ### Apps and processes
 
@@ -727,10 +731,16 @@ documentation address ranges.
 
 | cmd | args | reply data |
 |---|---|---|
-| `ddi.status` | `{udid?}` | `{mounted}` |
-| `ddi.mount` | `{udid?}` | `{mounted: true}` (downloads the personalized image; needs internet) |
+| `ddi.status` | `{udid?}` | `{mounted, build, latest, outdated}` (`build`: `""` when the iPhone doesn't say; `latest`: the build a mount installs; `outdated`: `null` when that can't be told) |
+| `ddi.mount` | `{udid?}` | the same, `mounted: true` (downloads the personalized image; needs internet). A mounted image stays, even an outdated one |
+| `ddi.update` | `{udid?}` | the same plus `replaced`. Replaces an outdated or unidentified image, mounts one when there is none |
 | `devmode.status` | `{udid?}` | `{enabled}` |
 | `devmode.reveal` | `{udid?}` | `{}` (makes the Developer Mode switch appear in Settings; USB lockdown only) |
+
+Replacing the image cuts off whatever runs on it, so only `ddi.update` does it, and it answers `busy`, naming them,
+while the mirror, a recording, a debugger, a symbol download, performance monitoring, a network condition, a
+simulated location or an app's console is active. The old image goes only after the new one is downloaded. `ddiMounted`,
+`ddiBuild` and `ddiOutdated` go out as `deviceInfo`.
 
 ### Profiles
 

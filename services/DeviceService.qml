@@ -120,6 +120,7 @@ Item {
   function _timeoutFor(cmd) {
     if (cmd === "app.install") return 600000
     if (cmd === "crash.list" || cmd === "apps.list" || cmd === "app.launch" || cmd === "ddi.mount") return 90000
+    if (cmd === "ddi.update") return 250000   // the daemon gives it 240 s: download, sign, load
     if (cmd === "crash.pull" || cmd === "profiles.list" || cmd === "screenshot" || cmd === "app.uninstall") return 60000
     // Walking the screen element by element takes ~10 s on a busy screen; a press re-reads it.
     if (cmd === "ui.tree" || cmd === "ui.audit" || cmd === "ui.press") return 60000
@@ -791,6 +792,18 @@ Item {
       root.mountingDdi = false
       if (ok) { root.info = Object.assign({}, root.info, { ddiMounted: true }); root.app.toast("Developer tools are ready on your iPhone", "ok") }
       else root.app.toastError(d)
+    })
+  }
+
+  // Replace an older developer image; the daemon refuses while something uses it, and names it.
+  function updateDdi() {
+    if (root.mountingDdi) return
+    root.mountingDdi = true
+    request("ddi.update", {}, function(ok, d) {
+      root.mountingDdi = false
+      if (!ok) { root.app.toastError(d); return }
+      root.info = Object.assign({}, root.info, { ddiMounted: true, ddiBuild: d.build, ddiOutdated: d.outdated })
+      root.app.toast(d.replaced ? "Developer image updated" : "The developer image is up to date", "ok")
     })
   }
 

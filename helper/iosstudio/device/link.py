@@ -71,12 +71,17 @@ def load_pmd3() -> argparse.Namespace:
         from pymobiledevice3.services.dvt.instruments.screenshot import Screenshot
         from pymobiledevice3.services.installation_proxy import InstallationProxyService
         from pymobiledevice3.services.misagent import MisagentService
+        from pymobiledevice3.services.mobile_image_mounter import LATEST_DDI_BUILD_ID as ddi_latest
         from pymobiledevice3.services.mobile_image_mounter import (
             MobileImageMounterService,
             auto_mount,
             image_type_for_device,
         )
         from pymobiledevice3.services.os_trace import OsTraceService
+        try:
+            from pymobiledevice3.remote import ddi_services
+        except ImportError:       # before 11.53
+            ddi_services = None
         try:
             from pymobiledevice3.common import get_home_folder
             remote_dir = Path(get_home_folder())
@@ -130,6 +135,8 @@ def load_pmd3() -> argparse.Namespace:
         MobileImageMounterService=MobileImageMounterService,
         auto_mount=auto_mount,
         image_type_for_device=image_type_for_device,
+        ddi_latest=ddi_latest,        # the build auto_mount installs
+        ddi_services=ddi_services,    # which build has which service (None: this version doesn't say)
         OsTraceService=OsTraceService,
         remote_dir=remote_dir,
     )
@@ -326,6 +333,23 @@ async def usb_rsd(pmd3, udid: str):
     tunnel = pmd3.UserspaceRsdTunnel(serial=udid, autopair=False, remotepairing_fallback=False)
     async with tunnel as rsd:
         yield rsd, {"transport": "usb", "address": "usb", "interface": ""}
+
+
+def offers(rsd, service: str) -> bool:
+    """Is the service in the list the phone sent when `rsd` connected (or was refreshed)?"""
+    return service in ((getattr(rsd, "peer_info", None) or {}).get("Services") or {})
+
+
+async def refresh_services(pmd3, rsd) -> None:
+    """Read the phone's service list again, over the same tunnel. A connection only has the list from when it
+    opened, so the services of a developer image mounted since (or their new ports) are missing from it."""
+    fresh = pmd3.RemoteServiceDiscoveryService(rsd.service.address, open_connection=rsd.open_connection)
+    await asyncio.wait_for(fresh.connect(), RSD_TIMEOUT_S)
+    try:
+        rsd.peer_info = fresh.peer_info
+    finally:
+        with contextlib.suppress(Exception):
+            await fresh.close()
 
 
 def rsd_for(pmd3, transport: str, udid: str):

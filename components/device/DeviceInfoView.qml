@@ -79,10 +79,11 @@ ColumnLayout {
       onCopied: function(val) { root.copied(val) }
       rows: [
         { label: "Battery", value: root.b.level !== undefined ? root.b.level + "%" + (root.b.charging ? ", charging" : (root.b.external ? ", plugged in" : "")) : "—" },
+        { label: "Battery temperature", value: root.has(root.b.temperature) ? Number(root.b.temperature).toFixed(1) + " °C" : "—" },
         { label: "Charge cycles", value: root.v(root.b.cycleCount) },
         { label: "Storage", value: root.s ? Model.formatBytes(root.s.free) + " free of " + Model.formatBytes(root.s.total) : "—" },
         { label: "Developer Mode", value: root.d.developerMode === true ? "On" : (root.d.developerMode === false ? "Off" : "—"), level: root.d.developerMode === true ? "ok" : (root.d.developerMode === false ? "warn" : "") },
-        { label: "Developer tools (DDI)", value: root.d.ddiMounted === true ? "Loaded" : (root.d.ddiMounted === false ? "Not loaded" : "—"), level: root.d.ddiMounted === true ? "ok" : "" }
+        { label: "Developer tools (DDI)", value: root.d.ddiMounted === true ? "Loaded" + (root.d.ddiBuild ? "  (" + root.d.ddiBuild + ")" : "") + (root.d.ddiOutdated === true ? ", update available" : "") : (root.d.ddiMounted === false ? "Not loaded" : "—"), level: root.d.ddiMounted === true ? "ok" : "" }
       ]
     }
   }
