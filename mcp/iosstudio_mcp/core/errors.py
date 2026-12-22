@@ -27,6 +27,10 @@ DEVICE_NEXT: dict[str, str] = {
     "locked": "Ask the user to unlock the iPhone, then retry.",
     "developer-mode-off": "Call ios_device_prepare: it tells the user how to turn on Developer Mode.",
     "ddi": "Call ios_device_prepare(mount=true); mounting the developer disk image needs internet.",
+    "ddi-downloading": "The download goes on by itself. Call ios_device_prepare: it shows the progress and loads the "
+                       "image when it's there. Then retry.",
+    "ddi-download": "This is the computer's internet connection, not the iPhone. Once GitHub can be reached, call "
+                    "ios_device_prepare(mount=true), or update_image=true for an update.",
     "ddi-outdated": "Call ios_device_prepare(update_image=true).",
     "busy": "Another operation (e.g. pairing in the iOS Studio window) is running. Wait a moment and retry.",
     "pmd3-api": "The iPhone tools need an update: ios_toolchain_check, then ios_toolchain_install.",

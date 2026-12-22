@@ -14,6 +14,7 @@ What the broker calls:
     async syslog_close()
     async syslog_resolve(bundle_id) -> (executable | None, full bundle id)
     async client_gone(client)                   a client disconnected (after its resources)
+    busy() -> bool                              work without a client: the idle exit waits for it
     async shutdown()                            close the tunnel and everything else
 """
 from __future__ import annotations
@@ -135,6 +136,10 @@ class Backend:
             return protocol.reply_error(rid, self.error_json(exc, cmd))
 
     # -- broker hooks
+    def busy(self) -> bool:
+        """Work that should finish although no client is left (a download): the broker's idle exit waits for it."""
+        return False
+
     async def welcome(self) -> list:
         return await self.registry.welcome(self)
 

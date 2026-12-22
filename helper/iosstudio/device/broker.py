@@ -652,6 +652,9 @@ class Broker:
 
     def _idle_exit(self):
         if not self.clients and not self._connecting:   # a slow first start mustn't drop its first client
+            if self.backend is not None and self.backend.busy():
+                self._idle_handle = self.loop.call_later(max(1.0, self.idle), self._idle_exit)
+                return
             log(f"no clients for {self.idle:g} s, exiting")
             self.stop()
 

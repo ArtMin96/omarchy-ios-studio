@@ -67,7 +67,7 @@ A typical check: `ios_appearance_set(text_size="accessibilityExtraLarge")`, then
 | `appearance-unavailable` | The iPhone answered for no setting. Unlock it and try again. |
 | `not-supported` | This iPhone's iOS refused that setting. |
 | `busy` | A screenshot matrix is changing the settings. |
-| `developer-mode-off`, `ddi`, `locked`, `unreachable` | As everywhere (see [deviced-protocol.md](../deviced-protocol.md#common-error-codes)). |
+| `developer-mode-off`, `ddi`, `ddi-downloading`, `ddi-download`, `locked`, `unreachable` | As everywhere (see [deviced-protocol.md](../deviced-protocol.md#common-error-codes)). |
 
 ## Demo mode
 

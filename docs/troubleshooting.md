@@ -99,6 +99,20 @@ Unlock it and try again. Installing and launching apps need an unlocked phone.
 
 Some features, like screenshots and location, need Apple's developer disk image loaded on the phone. Press Try again. Keep the phone unlocked and connected while it loads.
 
+### "Couldn't download the developer image"
+
+The image comes from GitHub (about 20 MB), so this is about your computer's internet connection, not the iPhone. The message says what went wrong: your computer is offline, GitHub can't be reached or is limiting downloads, or no data arrived for 30 seconds. Check the connection, then press Try again. An image that's already on the iPhone keeps working.
+
+If it says GitHub sent another image than expected, or doesn't have it, update the iPhone tools in Setup first.
+
+### "iOS Studio is downloading the developer image for your iPhone"
+
+The feature you opened needs the developer image, and it isn't on this computer yet. The iPhone page shows how far the download is. On a slow connection it takes a few minutes, and you can use everything else meanwhile. Try again when it's done.
+
+### "Couldn't reach Apple's signing server"
+
+Apple approves the developer image for your iPhone each time it's loaded. Check your computer's internet connection and press Try again. The image isn't downloaded again.
+
 ### "The iPhone service keeps stopping as it starts"
 
 The background process that talks to the phone failed four times in a row before it was ready, so iOS Studio stopped restarting it. The message names its log (`deviced.log` in `$XDG_RUNTIME_DIR/ios-studio/`); the last lines there say why. Fix that (often the iPhone connection tools need repair, see below), then press Retry on the iPhone page.

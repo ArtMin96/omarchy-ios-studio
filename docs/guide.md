@@ -75,7 +75,7 @@ If no phone is paired, the page offers two ways to pair: with a cable (any iPhon
 | Profiles | The signing profiles on the phone, active and expired. |
 | Info | Name, model, iOS version, UDID, serial number, network addresses, battery (level, temperature, charge cycles), storage and the developer image. Under Maintenance: collect a sysdiagnose and restart the iPhone. |
 
-The developer image is what Apple's developer tools on the iPhone run from. iOS Studio loads it once per restart. When yours is older than the newest one, the iPhone page shows Update developer image. Updating refuses while mirroring, a debugger, a measurement or another session uses the image: stop that first.
+The developer image is what Apple's developer tools on the iPhone run from. iOS Studio loads it once per restart. The first time, and after an update of the iPhone tools, it downloads the image (about 20 MB); the iPhone page shows the progress, and everything that doesn't need the image keeps working. When yours is older than the newest one, the iPhone page shows Update developer image. Updating refuses while mirroring, a debugger, a measurement or another session uses the image: stop that first.
 
 The link button at the top pairs another iPhone. The phone reconnects by itself whenever it's reachable.
 

@@ -32,6 +32,7 @@ from ..backends.device import (
     install_status,
     launch,
     package_for,
+    prepare_image,
     resolve_app,
     start_install,
     wait_install,
@@ -58,8 +59,6 @@ from ..models import (
     ScreenshotInfo,
 )
 from ..state import AppState, get_state
-
-MOUNT_TIMEOUT = 300   # ddi.mount / ddi.update download the image: a job (kind = the command) that later calls join
 
 DDI_HINTS = {"busy": "End what the message names (ios_debug_session_end, ios_metrics_stop, ios_location_clear, "
                      "ios_network_condition_clear; mirroring in the iOS Studio window), then retry."}
@@ -269,17 +268,17 @@ def register(mcp: MCPServer) -> None:
                 cmd = "ddi.update" if update else "ddi.mount"
 
                 async def do_mount(job: Job) -> dict:
-                    job.report(None, "downloading and mounting the developer disk image")
-                    return await dcall(state, cmd, udid=udid, timeout=MOUNT_TIMEOUT, hints=DDI_HINTS) or {}
+                    return await prepare_image(state, cmd, udid, job, DDI_HINTS)
                 job = shared_job(state, cmd.replace(".", "-"), udid or "", do_mount,
                                  title="Update the developer disk image" if update else "Mount the developer disk image",
                                  reuse_seconds=0 if update else 60)
                 await settle(state, ctx, job)
                 if not job.finished:
                     ddi, job_id = None, job.id
-                    actions.append("Mounting the developer disk image (downloading it from Apple)…")
-                    nxt.append("The mount keeps going: call ios_device_prepare again in a minute; it reports "
-                               "ddi_mounted=true once it's done.")
+                    actions.append(f"Still {job.progress_detail}.")
+                    nxt.append("It keeps going: call ios_device_prepare again in a minute"
+                               f"{' with update_image=true' if update else ''}; it waits for this same work and "
+                               "says when it's done.")
                 else:
                     image = job_result(job)
                     ddi = bool(image.get("mounted"))

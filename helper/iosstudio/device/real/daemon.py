@@ -30,7 +30,7 @@ from iosstudio.device import backend, kit, link, protocol
 from iosstudio.device import broker as device_broker
 from iosstudio.device.backend import Backend
 from iosstudio.device.models import marketing_name
-from iosstudio.device.real import core
+from iosstudio.device.real import core, ddi_download
 from iosstudio.device.real.core import (
     DEVICE_CACHE,
     DEVICE_STATE,
@@ -51,7 +51,7 @@ BACKOFF = [3, 5, 10, 20, 30]
 HEALTH_EVERY_S = 60
 DISCOVERY_EVERY_S = 3
 SERVICE_OPEN_S = 30    # Session.open_service: an open that takes longer reads as a dropped link
-MOUNT_S = 240          # Session.mount_ddi: download, sign and load the developer image
+MOUNT_S = 240          # Session.mount_ddi: sign, send and load the developer image (its download is separate)
 SERVICE_CLOSE_S = 5    # ... and a close that takes longer is left behind
 INFO_FRESH_S = 10      # a `fresh` device.info joins a refresh started this recently instead of a new one
 DISCOVERY_WAIT_S = 10  # a request right after start waits this long at most for the first discovery pass
@@ -510,6 +510,10 @@ class Session:
                 build = core.ddi_build(await mounter.copy_devices())
             except Exception as exc:  # noqa: BLE001 - an older iOS doesn't say: the build stays unknown
                 dlog(f"developer image build: {exc!r}")
+        # another image than before (another tool swapped it, or it is gone): the service list may be the old one's
+        seen, self.tunnel_data["ddi_seen"] = self.tunnel_data.get("ddi_seen"), (mounted, build)
+        if not mounted or seen not in (None, (mounted, build)):
+            self.tunnel_data["services_old"] = True
         latest = p.ddi_latest
         known = p.ddi_services.DDI_BUILDS if p.ddi_services else None
         return {"mounted": mounted, "build": build, "latest": latest,
@@ -529,21 +533,57 @@ class Session:
         self.info.update(self._ddi_info(state))
         return state
 
-    async def ensure_ddi(self):
+    async def _ddi_mounted(self) -> bool:
+        rsd = await self.get_rsd()
+        async with self.open_service(self.pmd3.MobileImageMounterService) as m:
+            return bool(await m.is_image_mounted(self.pmd3.image_type_for_device(rsd)))
+
+    async def ensure_ddi(self, wait_for_download: bool = False):
         """Mount the developer image if none is. One that is mounted stays, even an outdated one: replacing it cuts
-        off whoever uses it (see require_ddi_service and the ddi.update command)."""
+        off whoever uses it (see require_ddi_service and the ddi.update command). An image that isn't on this
+        computer yet is downloaded first. That can take minutes, so after IMPLICIT_WAIT_S this raises
+        `ddi-downloading` and the download goes on; only the user's own request (ddi.mount) waits for it."""
         async with self.ddi_lock:
-            rsd = await self.get_rsd()
-            async with self.open_service(self.pmd3.MobileImageMounterService) as m:
-                mounted = await m.is_image_mounted(self.pmd3.image_type_for_device(rsd))
-            if not mounted:
+            if await self._ddi_mounted():
+                return
+            if await self.d.ddi_download.ready(self.d.ddi_download.kind(await self.get_rsd())):
                 await self.mount_ddi()
+                return
+        # without the lock: whoever needs it next mustn't wait for a download
+        await self.download_ddi(None if wait_for_download else ddi_download.IMPLICIT_WAIT_S)
+        async with self.ddi_lock:
+            if not await self._ddi_mounted():
+                await self.mount_ddi()
+
+    async def download_ddi(self, wait: float | None = None, action: str = "ddi"):
+        """Get the image this iPhone needs into the cache (ImageDownload.get). Nothing on the iPhone changes."""
+        download = self.d.ddi_download
+        kind = download.kind(await self.get_rsd())
+        await download.get(kind, None if core.ONCE else wait, action)    # --once: the download ends with the process
+        if self.closing:
+            raise err("cancelled", "Another iPhone was selected while the developer image was downloading.")
 
     async def mount_ddi(self, replace: bool = False) -> dict:
         """Mount the newest developer image (replace: in place of the mounted one); returns ddi_state(). The caller
-        holds ddi_lock. Features use ensure_ddi() or require_ddi_service()."""
+        holds ddi_lock and has the image in the cache (download_ddi). Features use ensure_ddi() or
+        require_ddi_service()."""
         dlog(f"{'replacing' if replace else 'mounting'} the developer disk image")
         rsd = await self.get_rsd()
+        publish = self.d.ddi_download.publish
+        publish("installing", udid=self.udid)
+        try:
+            state = await self._mount_ddi(rsd, replace)
+        except asyncio.CancelledError:
+            publish("cancelled", udid=self.udid)
+            raise
+        except Exception as exc:
+            publish("failed", udid=self.udid, error=classify(exc).to_json())
+            raise
+        publish("installed", udid=self.udid)
+        return state
+
+    async def _mount_ddi(self, rsd, replace: bool) -> dict:
+        self.tunnel_data["services_old"] = True         # until they are read again
         try:
             await asyncio.wait_for(self.pmd3.auto_mount(rsd, **({"replace": True} if replace else {})), MOUNT_S)
         except Exception as exc:  # noqa: BLE001
@@ -553,6 +593,10 @@ class Session:
             if type(exc).__name__ == "UnsupportedCommandError":
                 raise err("ddi", "This iOS version can't swap the developer image while it's running. Restart your "
                           "iPhone, then load the developer tools again.", None, repr(exc)) from exc
+            if type(exc).__module__.split(".")[0] == "requests":      # an OSError, but not the iPhone's connection
+                raise err("ddi", "Couldn't reach Apple's signing server, which approves the developer image for your "
+                          "iPhone. Check this computer's internet connection.",
+                          fix("Try again", "device", action="ddi-update" if replace else "ddi"), type(exc).__name__) from exc
             raise core.reclassify(exc, "ddi", "Couldn't prepare your iPhone for developer tools (the developer "
                                   "disk image). Check your internet connection and that the iPhone is unlocked.",
                                   fix("Try again", "device", action="ddi-update" if replace else "ddi")) from exc
@@ -563,25 +607,41 @@ class Session:
         return state
 
     async def _refresh_services(self, rsd):
+        tunnel = self.tunnel_data
         try:
             await link.refresh_services(self.pmd3, rsd)
-        except Exception as exc:  # noqa: BLE001 - the services from before still work
+        except Exception as exc:  # noqa: BLE001 - the services outside the image still work
             dlog(f"reading the iPhone's services again: {exc!r}")
+            return
+        for key in ("services_old", "ddi_seen"):
+            tunnel.pop(key, None)
+
+    def _offers(self, rsd, name: str) -> bool:
+        """Is `name` in the phone's service list, read since the image last changed?"""
+        return not self.tunnel_data.get("services_old") and link.offers(rsd, name)
 
     async def require_ddi_service(self, name: str, what: str = "this"):
         """The RSD, once the phone offers `name`, a service of the developer image (mounted if none is). Raises
         `ddi-outdated` when a newer image has it (its fix offers the update; nothing is replaced here) and
         `service-missing` when no update would help. `what` ends the message: "phone controls"."""
+        async with self.ddi_lock:       # an update that is replacing the image finishes first
+            rsd = await self.get_rsd()
+            if self._offers(rsd, name):
+                return rsd              # nothing to ask the phone
         await self.ensure_ddi()
         rsd = await self.get_rsd()
+        if self.tunnel_data.get("services_old"):
+            await self._refresh_services(rsd)
         # right after a mount the phone needs a moment to start the image's services
         for wait in (0, 1, 1, 2, 2) if time.monotonic() - self.ddi_mounted_at < 30 else (0,):
-            if link.offers(rsd, name):
+            if self._offers(rsd, name):
                 return rsd
             await asyncio.sleep(wait)
             await self._refresh_services(rsd)
-        if link.offers(rsd, name):
+        if self._offers(rsd, name):
             return rsd
+        if self.tunnel_data.get("services_old"):        # couldn't be read: a new connection brings the list
+            raise err("unreachable", "Your iPhone didn't say which developer services it has. Try again.", None, name)
         state, table = await self.ddi_state(), self.pmd3.ddi_services
         # without the table (pymobiledevice3 before 11.53) an update may help
         helps = state["outdated"] is not False and (table is None or name in table.DDI_SERVICES
@@ -689,6 +749,8 @@ class Daemon(Backend):
         self._last_device = core.MtimeFile(LAST_DEVICE, lambda p: p.read_text().strip(), "")
         self._state_old: dict | None = None
         super().__init__(resources, dlog)
+        self.ddi_download = ddi_download.ImageDownload(getattr(pmd3, "ddi_source", None), self.bg.spawn,
+                                                       lambda data: emit("ddiProgress", data), dlog)
 
     # -- devices
     def remember(self, udid: str, info: dict):
@@ -941,6 +1003,7 @@ class Daemon(Backend):
                 out.append(("connection", s.last_connection))
             if s.info:
                 out.append(("deviceInfo", {"udid": s.udid, **s.info, **self.registry.info(self, s)}))
+        out.extend(self.ddi_download.snapshot())
         out.extend(await super().welcome())
         return out
 
@@ -955,8 +1018,12 @@ class Daemon(Backend):
         """bundleId filter -> (executable, installed bundle id). Never waits for the tunnel."""
         return await self._syslog().resolve(self.session, bid)
 
+    def busy(self) -> bool:
+        return self.ddi_download.active
+
     async def shutdown(self):
         self.stopping.set()
+        self.ddi_download.close()
         if self.disc_task:
             self.disc_task.cancel()
         await super().shutdown()
