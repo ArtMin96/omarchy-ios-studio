@@ -23,7 +23,8 @@ iOS Studio is a desktop app for [Omarchy](https://omarchy.org/). It installs the
 
 On the iPhone page you can:
 
-- manage installed apps and fake the phone's location
+- manage installed apps and fake the phone's location, or move it along a GPX route
+- rotate or restart the phone, send copied text to it and back, and collect a sysdiagnose
 - watch the screen live, take screenshots and record short videos for bug reports
 - save a screenshot as a screen's baseline and compare later ones with it, with the changes highlighted (iPhone › Screen › Compare: baseline, current and diff side by side)
 - read the app on the screen as a list of buttons and texts, press them on the phone, and run Apple's accessibility audit

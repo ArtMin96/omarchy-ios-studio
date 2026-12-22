@@ -90,15 +90,15 @@ helper/
       real/                  the real daemon: daemon.py (session, tunnel, dispatch, --serve/--once), core.py (what features import)
       demo/                  the made-up iPhone: daemon.py (DemoBackend), core.py (its shared state)
       features/<name>/       real.py + demo.py (+ core.py and helpers): appdata, apps (index.py = AppIndex, lookup.py,
-                             install.py), cameratest, conditions, console, crashes, ddi, debug, files, hotreload, location, metrics
-                             (stats.py), mirror, pairing, pcap, profiles, screen, syslog, ui
+                             install.py), cameratest, conditions, console, controls, crashes, ddi, debug, files, hotreload, location,
+                             metrics (stats.py), mirror, pairing, pcap, profiles, screen, sysdiagnose, syslog, ui
 mcp/
   iosstudio_mcp/         the MCP server (see mcp.md#for-tool-authors)
     server.py, state.py, helper.py, models.py, prompts.py, resources.py, guide.md
     core/                  registry.py (@tool, slim_schemas), jobs.py (JobManager), job_status.py, deadline.py (25 s),
                            budget.py, params.py, errors.py
     backends/              device.py, projects.py, builds.py, console.py, crashes.py
-    tools/                 one module per area (113 tools), listed in tools/__init__.py MODULES
+    tools/                 one module per area (121 tools), listed in tools/__init__.py MODULES
   pyproject.toml         its dependencies (installed into a private venv on first run)
   requirements.lock      the exact, hash-pinned dependencies bin/iosstudio-mcp installs
   evaluation.xml, EVALUATION.md   demo-mode evaluation questions and results
@@ -361,7 +361,7 @@ The paths below are the defaults: `$XDG_CONFIG_HOME`, `$XDG_STATE_HOME`, `$XDG_C
 | Cache (screenshots, crash files, account lists, each iPhone's app list `apps-<udid>.json`) | `~/.cache/ios-studio/` |
 | Large MCP results saved to a file | `~/.cache/ios-studio/mcp/` |
 | Kept builds for crash symbolication (binary + dSYM per UUID; last 10 per project, 1 GB in total) | `~/.cache/ios-studio/symbols/` |
-| Screenshots, screen recordings, packet captures, metrics CSVs and memgraphs, camera test results (the oldest are deleted past a count and size cap, see `fileio.prune`) | `~/.cache/ios-studio/screens/`, `recordings/`, `captures/`, `metrics/`, `cameratest/` |
+| Screenshots, screen recordings, packet captures, metrics CSVs and memgraphs, camera test results, sysdiagnoses (the oldest are deleted past a count and size cap, see `fileio.prune`) | `~/.cache/ios-studio/screens/`, `recordings/`, `captures/`, `metrics/`, `cameratest/`, `sysdiagnose/` |
 | App executables unpacked from `.ipa` files for the debugger (the newest 2 per project) | `~/.cache/ios-studio/debug-builds/` |
 | The debugger's shadow toolchain (lldb, lldb-dap and liblldb as hard links, reflinks or copies, with the iOS SDK's Swift resource dir; `.stamp` decides reuse; one tree per toolchain, the newest 2 kept; `.build.*`/`.old.*` leftovers removed by the next build) | `~/.cache/ios-studio/lldb-ios/<hash>/` |
 | The editors' lldb-dap launcher: a small `sh` script at a fixed path that runs the shadow's lldb-dap, else the toolchain's own; rewritten only when its text changes (Debug in editor, Settings › Code editor); one file, nothing to prune | `~/.cache/ios-studio/lldb-ios/lldb-dap` |

@@ -1,38 +1,57 @@
-"""location.set, location.clear (DVT LocationSimulation). The simulated location is global state:
-it stays until cleared or until the daemon exits, whichever client set it."""
+"""location.set / clear and GPX routes (location.check / play / speed / stop / route) through DVT
+LocationSimulation; the commands themselves are in core.py.
+
+A place set with location.set is global state: it stays until it's cleared or until the daemon's DVT
+connection closes (iOS then goes back to the real position), whichever client set it. A route belongs to the
+client that plays it."""
 from __future__ import annotations
 
-from iosstudio.device.real.core import emit, err
+import asyncio
+
+from iosstudio.device.features.location import core
+from iosstudio.device.real.core import classify, dlog, emit, err
 
 KEY = "location"
+SET_S = 10     # one simulate / stop call
+
+
+class RealPhone:
+    emit = staticmethod(emit)
+
+    async def session(self, d, a):
+        s, _ = await d.rsd(a)
+        return s
+
+    async def _call(self, s, name: str, *args) -> None:
+        async def go():
+            loc = await s.dvt_instrument(KEY, s.pmd3.LocationSimulation)
+            async with s.dvt_lock:
+                await asyncio.wait_for(getattr(loc, name)(*args), SET_S)
+        await s.dvt_retry(go, err("failed", "Couldn't change the simulated location."))
+
+    async def put(self, s, lat: float, lon: float) -> None:
+        await self._call(s, "set", lat, lon)
+
+    async def clear(self, s) -> None:
+        await self._call(s, "clear")
+
+    def note(self, s, place: dict | None) -> None:
+        s.data[KEY] = place
+        emit("deviceInfo", {"udid": s.udid, "location": place})
+
+    def error(self, exc: BaseException) -> dict:
+        dlog(f"location: the route stopped: {exc!r}")
+        return classify(exc).to_json()
 
 
 def register(reg):
-    @reg.command("location.set")
-    async def c_location_set(d, a):
-        try:
-            lat, lon = float(a["lat"]), float(a["lon"])
-        except (KeyError, TypeError, ValueError):
-            raise err("bad-args", "Enter a latitude and longitude (numbers).")
-        if not (-90 <= lat <= 90 and -180 <= lon <= 180):
-            raise err("bad-args", "Latitude must be between -90 and 90, longitude between -180 and 180.")
-        s, _ = await d.rsd(a)
-        loc = await s.dvt_instrument(KEY, s.pmd3.LocationSimulation)
-        async with s.dvt_lock:
-            await loc.set(lat, lon)
-        s.data[KEY] = {"lat": lat, "lon": lon}
-        emit("deviceInfo", {"udid": s.udid, "location": s.data[KEY]})
-        return {"lat": lat, "lon": lon}
+    phone = RealPhone()
+    core.register(reg, phone)
 
-    @reg.command("location.clear")
-    async def c_location_clear(d, a):
-        s, _ = await d.rsd(a)
-        loc = await s.dvt_instrument(KEY, s.pmd3.LocationSimulation)
-        async with s.dvt_lock:
-            await loc.clear()
-        s.data[KEY] = None
-        emit("deviceInfo", {"udid": s.udid, "location": None})
-        return {}
+    @reg.on_tunnel_drop
+    def dropped(d, s):
+        if s.data.get(KEY):          # simulated over the connection that just closed: the real one is back
+            phone.note(s, None)
 
     @reg.info
     def info(d, s):
