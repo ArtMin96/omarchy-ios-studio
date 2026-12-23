@@ -27,6 +27,7 @@ services/              one service per area: Account, Device, EditorDebug, HotRe
 pages/                 one page per sidebar entry
 components/            UI building blocks, one folder per area (APIs in components.md)
   common/                shared widgets: Card, ListRow, Sheet, StateView, Theme, LogView, …
+  base/                  no files: a qmldir with the parts of common/ that the calls popup shares
   device/                the iPhone page: hero, tabs (Device*View), app data, debug, perf chart, screenshot compare
   people/                lists of people: circle, row, long list, a person's numbers (nothing about calls in them)
   calls/                 the calls popup (calls.qml): CallState (what it shows and does), CallPopup and its parts,
@@ -148,6 +149,11 @@ QML imports between these folders are relative, so qmllint can follow them: a pa
 resolves folders it found by following imports from `shell.qml`; pages load by URL, so `shell.qml` imports
 `"pages"` to make Quickshell scan them (and through them every `components/` folder). A new folder must be
 imported from a file that is already reached, or its types are "not a type" at runtime.
+
+`calls.qml` and `components/calls/` never import `components/common`, `pages` or `qs.Ui`: Quickshell reads every file of an
+imported folder before the first frame, and the popup starts at every call. They import `components/base`, a folder with
+only a `qmldir` naming the parts of `components/common` the popup shares. A new file in `components/common/` needs its
+line in `components/common/qmldir`; `tests/qml/test_calls_popup_start.py` says which.
 
 `shell.qml` creates one `AppState` (`app`), and `AppState` creates every service on it: `app.setup`, `app.toolchain`, `app.account`, `app.device`, `app.projects`, `app.logs`, `app.watch`. Each page gets `required property var app`. Every service exposes `status` (`unknown`, `loading`, `ready`, `needs-setup`, `error`), a `summary` for the Home page and sidebar badges, and `refresh()`.
 
@@ -279,7 +285,7 @@ python3 helper/run.py iosstudio.device.client device.info
 python3 helper/run.py iosstudio.device.client daemon.shutdown '{"all": true}'
 ```
 
-`IOSSTUDIO_RUNTIME_DIR` replaces `$XDG_RUNTIME_DIR` as the base of `ios-studio[-demo]/` (socket, lock, log, demo files) for `bin/iosstudio-deviced`, `device/client.py` and the MCP server. A real daemon started under it answers every request with `busy` while the default real daemon is running, because a second tunnel would break the first one's connection.
+`IOSSTUDIO_RUNTIME_DIR` replaces `$XDG_RUNTIME_DIR` as the base of `ios-studio[-demo]/` (socket, lock, log, demo files) for `bin/iosstudio-deviced`, `device/client.py`, the MCP server and the calls listener with its popup and helper commands. The 107 bytes count the whole path, such as `<base>/ios-studio-demo/deviced.sock`. A real daemon started under it answers every request with `busy` while the default real daemon is running, because a second tunnel would break the first one's connection.
 
 ## Running from source
 
@@ -331,7 +337,7 @@ Everything else answers as in the other demos. The switches and the package are 
 To start the listener by hand, in a terminal that stays open (Ctrl+C ends it):
 
 ```bash
-export IOSSTUDIO_RUNTIME_DIR=$XDG_RUNTIME_DIR/ios-$NAME      # here the folder of calls.sock itself
+export IOSSTUDIO_RUNTIME_DIR=$XDG_RUNTIME_DIR/ios-$NAME      # calls.sock is in ios-studio-demo/ inside it
 IOSSTUDIO_DEMO=1 IOSSTUDIO_DEMO_CALLS=incoming /usr/bin/python3 -I helper/run.py iosstudio.calls.listener
 ```
 
@@ -394,8 +400,10 @@ computer's Bluetooth or its sound. Numbers and names in them are placeholders.
   limits on a clock that jumps, `test_calls_fallback_notification.py` that the notification for a popup that can't be shown
   names nobody, `test_calls_bluetooth.py` which paired device is an iPhone, `test_calls_bluetooth_news.py` which of
   BlueZ's property changes are news at all (signal strength isn't), `test_calls_settings.py` what is remembered
-  when a settings file is damaged (only a saved `true` turns contacts on), and `test_calls_socket_path.py` where the
-  socket is in every case. Contacts and recent calls:
+  when a settings file is damaged (only a saved `true` turns contacts on), `test_calls_socket_path.py` where the
+  socket is in every case, `test_calls_leftovers.py` what is deleted after a crash, by its exact name,
+  `test_calls_state_lines.py` that a line goes out only when the state changed, and `test_calls_server_stop.py` that a stop
+  leaves no connection open. Contacts and recent calls:
   `test_calls_contacts.py` (vCards; `IOSSTUDIO_FUZZ=60` runs its fuzz test for a minute), `test_calls_pictures.py` (what
   a photo may cost a decoder), `test_calls_png_budget.py` (what the PNG photos of a whole phonebook may cost the
   listener: the bytes that come out of zlib are counted), `test_calls_number_lookup.py` (whose number it is, held
@@ -418,7 +426,9 @@ computer's Bluetooth or its sound. Numbers and names in them are placeholders.
   news about signal strength is dropped in the thread that receives it: what is handed to the loop is counted) and
   `test_calls_parity.py` (the demo's listener refuses what the real one refuses, in the same words). `test_calls_listener_lifecycle.py` has how the
   listener starts, restarts and stops: what it tells systemd, no PyGObject, a unit or runtime folder it can't write to,
-  and its socket; `test_calls_notify.py` has when it says READY. `PATIENT` in `tests/support/calls.py` gives the
+  and its socket; `test_calls_notify.py` has when it says READY, `test_calls_state_lines_listener.py` that repeated news
+  from D-Bus sends no line, `test_calls_core_limit.py` and `test_calls_popup_core.py` that neither it nor its popup can
+  leave a core dump, also without the unit. `PATIENT` in `tests/support/calls.py` gives the
   listener's own limits the tests' 15 s; a test about a limit passes its own in `tune`.
   `ListenerProcess(..., autostart=False)` and `spawn()` are for a test that watches the start. Folders for sockets come
   from `tests/support/short_dir.py` (`short_dir(prefix)`: inside the run's own runtime folder, never loose in `/tmp`;
@@ -429,23 +439,28 @@ computer's Bluetooth or its sound. Numbers and names in them are placeholders.
   `systemctl`, the unit checked by the real `systemd-analyze` where there is one), `test_calls_errors.py` (every error
   is a plain sentence with a way back to Settings, and a program that doesn't answer is ended), `test_calls_restart.py`
   (`calls restart`: the switch stays on, and what fails is the start), `test_calls_imports.py` (which modules a command
-  has loaded when it ends: nothing of the listener, so no asyncio), `test_calls_demo_listener.py` (plain demo mode
+  has loaded when it ends: nothing of the listener, so no asyncio, and nothing of projects),
+  `test_calls_status_limits.py` (how long they take when systemd, the listener or Bluetooth hangs), `test_calls_demo_listener.py` (plain demo mode
   starts and ends its own listener, and leaves none behind) and `test_install_sh_uninstall_calls.py` (uninstalling turns
   calls off first, and stops when it can't). Two run under the real systemd, with units of a name of their own that are
   gone afterwards, and skip without a user manager, unless `IOSSTUDIO_TESTS_SYSTEMD=required` is set, as in CI's Python
   jobs: `test_calls_unit_limits.py`
   (the listener and a read of the contacts under the unit's own restrictions; a kind of socket that the unit doesn't
   allow also fails a test that needs neither) and `test_calls_gave_up.py` (the notice when the listener has failed for
-  good, and that both units come and go together).
+  good, and that both units come and go together). `test_calls_unit_environment.py` has the PATH and the variables that the
+  units take out of the session's environment.
 - QML: `tests/qml/tst_calls_model.qml` (`lib/Calls.js`), `tst_calls_place.qml` (where the popup is),
   `tst_calls_app.qml`, `tst_calls_setup_steps.qml` and `tst_calls_setup_errors.qml` (`lib/CallSetup.js`),
-  `tst_phone_book.qml`; the pages and the popup with clicks in `tests/qml/ui/tst_calls_*.qml`.
+  `tst_phone_book.qml`, `tst_phone_book_photos.qml` and `tst_calls_row_dials.qml` (`lib/PhoneBook.js` and its service:
+  the pictures, and which numbers a row dials); the pages and the popup with clicks in `tests/qml/ui/tst_calls_*.qml`, the
+  lists of people in `tst_people_list_*.qml` and `tst_person_circle.qml`.
   `tests/qml/test_calls_fix_actions.py` holds every `fix.action` of the helper's `calls` group against the actions the
   app knows. Two tests start the popup's real window (`qs -n -p calls.qml`)
   on `tests/support/headless.py`, sway without a screen: `tests/qml/test_calls_popup_window.py` with a stand-in for
   the listener (`tests/support/calls_socket.py`) and for Omarchy's UI kit, so it runs in CI's QML job, and
   `tests/e2e/test_calls_popup.py` under the real listener with Omarchy's own kit, where every step waits for what
-  happens and none for a fixed time. Both need `sway`, `grim` and `qs`. The stand-in says what the real listener says
+  happens and none for a fixed time. `tests/qml/test_calls_popup_start.py` counts on the same screen which files the popup
+  reads before its first picture. All three need `sway`, `grim` and `qs`. The stand-in says what the real listener says
   (`tests/helper/test_calls_fake_shape.py`); `python3 tests/support/calls_socket.py` serves it at the socket where the
   popup looks, to try the popup by hand.
 - The docs: `tests/helper/test_docs_calls_protocol.py` holds [calls-protocol.md](calls-protocol.md) to the code (every

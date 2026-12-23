@@ -103,6 +103,11 @@ separately. A double click puts it back in the top right corner.
 Recents shows who called and whom you called, with missed calls in red and repeated calls in one row. Contacts lists the
 people on your iPhone. Point at a row, or select it, to see its Call button.
 
+A row calls only the number it shows. Someone with several numbers has "3 numbers" there instead, and the button opens
+the list of them. A service code (`*`, `#`) or a number over 20 digits goes into the number field first; its button says
+Check first. An iPhone can take such a code as an order (`**21*…#` forwards all calls), and a contact card that you got
+from somebody can have one. In the field you see all of it, and Call calls it.
+
 When the page needs more than a moment, it says what it waits for: Checking phone calls…, then Reading your iPhone's
 contacts and recent calls…. A list that can't be read says Couldn't load this list, with the reason and Try again.
 
@@ -118,8 +123,8 @@ with several numbers gets a short list to choose from. The button beside the fie
 
 A number can have digits, `+`, `*` and `#`, at most 40 of them. Spaces, dashes, dots and brackets are removed. iOS
 Studio dials only when you press a Call button or Enter: not from a link, not from the clipboard, not for an agent. A
-caller who hid their number is listed as Hidden number and can't be called back. While a call rings or is being dialled, or while two are going on, the
-Call buttons are off. With two iPhones connected, the line under the title says which one
+caller who hid their number is listed as Hidden number and can't be called back. While a call rings or is being dialled,
+or while two are going on, the Call buttons are off. With two iPhones connected, the line under the title says which one
 calls.
 
 The Calls page doesn't need the iPhone to be set up on the iPhone page; Bluetooth is enough.
@@ -188,15 +193,17 @@ Bluetooth that reads the contacts (`obexd`) is told not to leave a core dump fro
 
 PipeWire's Bluetooth support (run by WirePlumber) speaks the hands-free protocol to the iPhone and offers its calls to
 programs on the session bus. A small background service, the systemd user unit `ios-studio-calls.service`, listens
-there. It waits for events, so it does nothing between calls, and it sends the popup and the window a new state only when something changed. When a call appears it starts the popup, a separate
-process that ends with the call. The popup and the window talk to the service over a socket only you can open:
-[calls-protocol.md](../calls-protocol.md).
+there. It waits for events, so it does nothing between calls, and it sends the popup and the window a new state only when
+something changed. When a call appears it starts the popup, a separate process that ends with the call. The popup and the
+window talk to the service over a socket only you can open: [calls-protocol.md](../calls-protocol.md). Without a graphics
+card the caller's photo is painted by `CallPaintedPhoto.qml`.
 
 systemd starts the service again when it fails. After five failures in five minutes, or when a part of the system that
 it needs is missing, systemd gives up and runs a second unit once, `ios-studio-calls-failed.service`. That one only shows
 the notification Phone calls stopped working. Both units are there only while phone calls are on.
 
-The window connects to that socket only while the switch is on and Settings or the Calls page is on screen.
+The window connects to that socket only while the switch is on and Settings or the Calls page is on screen. When the Calls
+page opens it tries the socket at once, before it knows about the switch, so the lists don't wait for that check.
 The lists stay in the service: the page asks for 50 rows at a time around what you see, and forgets them when you leave.
 
 There is no agent (MCP) tool for calls, on purpose: see [SECURITY.md](../../SECURITY.md#phone-calls). `ios_open_app`
@@ -216,24 +223,27 @@ refuses the Calls page too.
 Tests:
 
 - `tests/helper/test_calls_*.py`: the listener's parts in process (contacts and recent calls, the phone book's reads and
-  their limits, mute, the popup's watchdog, pictures, the notifications' texts; where the socket is, that a state line
-  goes out only when something changed, and that a stop closes every connection)
+  their limits, mute, the popup's watchdog, pictures, the notifications' texts; where the socket is, what is deleted
+  after a crash, that a state line goes out only when something changed, and that a stop closes every connection)
 - `tests/cli/test_calls_*.py`: the helper's `calls` commands and the real listener as a process, against a fake PipeWire,
   BlueZ and obexd on a private D-Bus; how the listener starts, restarts and stops; the units' limits, PATH and
-  environment under the real systemd; no core dump of a listener that no unit started; how long the commands wait for
-  a systemd or a Bluetooth that hangs
+  environment under the real systemd; no core dump of a listener that no unit started, nor of its popup; how long the
+  commands wait for a systemd or a Bluetooth that hangs, and what they load
 - `tests/cli/test_install_sh_uninstall_calls.py`: uninstalling turns phone calls off before anything is removed, and
   stops with a reason when it can't
 - The logic without a window, `tests/qml/tst_calls_*.qml`: `tests/qml/tst_calls_app.qml` and
   `tests/qml/tst_calls_setup_steps.qml` (the steps of the setup, and the check of a number),
   `tests/qml/tst_calls_setup_errors.qml` (where an error is shown, with which button, and when it is over),
   `tests/qml/tst_calls_model.qml` (what the listener sends, and how a call reads on screen) and
-  `tests/qml/tst_calls_place.qml` (where the popup is); `tests/qml/tst_phone_book.qml` (the lists, the search and the
-  pictures)
+  `tests/qml/tst_calls_place.qml` (where the popup is); `tests/qml/tst_calls_row_dials.qml` (which numbers a row dials,
+  and which go into the field first); `tests/qml/tst_phone_book.qml` (the lists, the search and the pictures) and
+  `tests/qml/tst_phone_book_photos.qml` (a picture on screen stays, whatever else is asked for)
 - With real clicks and keys, `tests/qml/ui/tst_calls_*.qml`: `tests/qml/ui/tst_calls_setup.qml` (the setup from nothing
   to the first call, in and out of order), `tests/qml/ui/tst_calls_guide.qml` (the steps' buttons, also in a narrow
   window), `tests/qml/ui/tst_calls_page.qml` (the list or the call changes at every step of a click),
   `tests/qml/ui/tst_calls_page_states.qml` (nothing known yet, an error, an empty list, a slow one),
+  `tests/qml/ui/tst_calls_first_open.qml` (the page is there as soon as the listener has answered),
+  `tests/qml/ui/tst_calls_row_number.qml` (a row shows the number it calls, and Check first),
   `tests/qml/ui/tst_calls_page_narrow.qml` (the calls beside the title in a narrow window),
   `tests/qml/ui/tst_calls_settings.qml` (Settings › Phone calls and the links to it),
   `tests/qml/ui/tst_calls_failures.qml` (a switch or a step's button that fails says so beside it),
@@ -242,11 +252,14 @@ Tests:
   `tests/qml/ui/tst_calls_hidden_caller.qml` (one wording for a hidden number), `tests/qml/ui/tst_calls_popup.qml`
   and `tests/qml/ui/tst_calls_popup_look.qml` (the popup's clicks; its texts, layout in every corner and scale, keys,
   tips and photos), `tests/qml/ui/tst_calls_service.qml`, `tests/qml/ui/tst_calls_state.qml`,
-  `tests/qml/ui/tst_calls_pulse.qml`
+  `tests/qml/ui/tst_calls_pulse.qml`; the lists' own parts in `tests/qml/ui/tst_people_list_length.qml`,
+  `tests/qml/ui/tst_people_list_photos.qml` and `tests/qml/ui/tst_person_circle.qml`
 - `tests/qml/test_calls_fix_actions.py`: every button the helper names in an error or a missing part is one the app
   does something for
 - `tests/qml/test_calls_popup_window.py`: the popup's real window with a stand-in listener, on a compositor without a
   screen: shown, answered, dragged, its saved place (needs `sway`, `grim` and `qs`; runs in CI)
+- `tests/qml/test_calls_popup_start.py`: which files the popup reads before a ringing call shows, and that its files import
+  only small folders (the last test needs the same three programs)
 - `tests/e2e/test_calls_popup.py`: the real popup under the real listener, on a compositor without a screen (needs `sway`
   and `grim`)
 - `tests/mcp/test_mcp_no_calls.py`: no agent tool, link or IPC call reaches calls, contacts or the Calls page

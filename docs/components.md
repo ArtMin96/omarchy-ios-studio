@@ -17,12 +17,15 @@ Rules: sizes come only from `Style.font.*`, spacing from `Style.spacing.*` / `St
 `Theme.radius` / `radiusSmall` / `radiusLarge` (pills: `height / 2`), durations from `Theme.dur*`, and colours
 from `Commons.Color.*` or `Theme.*`. No hard-coded px, ms or hex values, and no `Style.cornerRadius` (it is 0
 when Hyprland rounding is off). See [Design language](#design-language) below.
-Quickshell picks up new files in a `components/` folder automatically (no qmldir). Add new shared pieces as
-**new files** in `components/common/`; parts of one page go in that area's folder:
+Quickshell picks up new files in a `components/` folder automatically, except in `components/common/`: that folder has a
+`qmldir`, and a new file there needs its line in it (`Name 1.0 Name.qml`; `tests/qml/test_calls_popup_start.py` says
+which one is missing). Add new shared pieces as **new files** in `components/common/`; parts of one page go in that
+area's folder:
 
 | Folder | What's in it |
 |---|---|
 | `components/common/` | widgets used by more than one area: everything documented below, plus `LogView`, `BuildDiagnosticRow`, `DiffView`, `StateView`, `PageViewport` |
+| `components/base/` | no files, only a `qmldir` that names the four parts of `components/common/` that the calls popup shares (`Theme`, `AppText`, `Icon`, `IconBadge`), so that Quickshell doesn't read all the others before a ringing call shows |
 | `components/device/` | the iPhone page: `DeviceHero`, the tab views (`Device*View`), app data, `Debug*`, `PerfChart`, `Screenshot*` |
 | `components/projects/` | the Projects page: `ProjectCard`, `ProjectChip`, `ProjectActionsMenu`, `BuildPanel`, `RunSplitButton`, `WatchStateLabel`, `EditorDebugBar`, `HotReloadBar`, `HotReloadStubNote`, `StyleWarningsSection`, its sheets |
 | `components/logs/` | the Logs page: `Log*Tab`, `LogSyslogView`, `Crash*` |
@@ -750,8 +753,8 @@ the keyboard. `Host.covers(item, Host.top)` is true while an overlay is open and
 hand-made `PanelToolTip`.
 
 - **PageSlot** (`components/common/PageSlot.qml`): the Loader around each page in `shell.qml`. Only with `keys` (the page
-  is on screen and no overlay is open) can anything in the page have the keyboard focus. The field that had it gets it back
-  after a dialog or sheet, not after another page. A page needs nothing for this, and must not rely on `visible` alone.
+  is on screen and no overlay is open) can anything in the page have the keyboard focus, and never something that isn't
+  visible. The field that had it gets it back after a dialog or sheet, not after another page. A page needs nothing for this, and must not rely on `visible` alone.
 - **ConfirmHost** is the Sheet's panel and `SheetHeader` without the close button, with the buttons at the right
   edge (Cancel, then the answer). `destructive` makes the badge, the border and the confirm button urgent.
 - **ToastHost**: a stack at the bottom right. Each toast is a card (`Theme.radius`, hairline; urgent border for
@@ -1524,23 +1527,32 @@ live mirror when no frame can be seen). Frames are double-buffered: the next one
   package. While the step about Sync Contacts is on screen it has the listener ask the iPhone (`watchContacts`), for as
   long as the listener says; then `watchOver` is true and the step's button asks again. The Calls page sets `pageShown`, Settings `sectionShown`. `wanted` is the switch
   on *and* Settings or the Calls page on screen: `app.calls` (**CallService**, the client of the listener's socket, see
-  [calls-protocol.md](calls-protocol.md)) is `active` only then, so otherwise there is no socket and no timer.
+  [calls-protocol.md](calls-protocol.md)) is `active` only then, so otherwise there is no socket and no timer. One exception:
+  the Calls page tries the socket as soon as it is shown, before `calls status` has answered (`early`), and shows its lists
+  when the listener says that an iPhone and its lists are there (`proven`).
 - **PhoneBook** (`app.phoneBook`, `services/PhoneBook.qml`): contacts, recent calls and pictures from that socket, only while
   the Calls page is on screen; leaving it forgets them. `contacts`, `recents` and `results` (of `query`, asked for 120 ms
   after the last key) are **PagedList**s; `searched` says that `results` match what is typed. `photo(id)` with
-  `wantPhoto(id)` and `forgetPhoto(id)`: one picture at a time, for rows on screen.
+  `wantPhoto(id)` and `forgetPhoto(id)`: a row says the first when it shows a person and the second when it doesn't any
+  more, once each. Pictures are asked for one at a time, the newest first, and `maxPhotos` (64, as many files as the
+  listener keeps) are here; one that a row still shows is asked for again when it had to go.
 - **PagedList** (`services/PagedList.qml`): a list of any length of which only 12 pages of 50 rows are here.
   `fetch(offset, limit, done)` gets one, `read(item)` checks a row, `show(first, last)` says what is on screen, `row(i)` is
   null until it is there (read `revision` first in a binding), `total` is -1 until the first answer. One request at a
   time: a changed question is asked after the running one, and the answer to the old one is dropped. While `hold` is true a
   changed list waits (`late`), so rows don't change under the pointer.
 - **PeopleList** (`components/people/`): a `ListView` over a PagedList with one selected row (`picked`, `selected`,
-  `step(by)`, `select(i)`, `act()`). Props: `source`, `photos` (PhoneBook), `describe(person)` → `{title, detail, level}`,
+  `step(by)`, `select(i)`, `act()`). Props: `source`, `photos` (PhoneBook), `describe(person)` → `{title, detail, number, level}`
+  (`number` is the one the button acts on; `action`, `actionGlyph` and `tip` when this person's button does something else
+  than the list's),
   `action` and `actionGlyph` of the row's one button, `disabled` with its `tooltip`, `selectFirst`, `busyWith` (its menu is
-  open). Signal `acted(person, row, key)`. A click only selects. The selection follows its person, and a click counts only
-  for the person the pointer came to; a new list waits while the pointer is on it, at most 5 s. **PersonRow** is a row,
+  open), `still` (the list came up under a pointer that hasn't moved since: no row takes a click). Signal `acted(person, row, key)`. A click only selects. The selection follows its person, and a click counts only
+  for the person the pointer came to; a new list waits while the pointer is on it, at most 5 s. The list grows and shrinks
+  at its end, so a new length keeps the rows and the place. **PersonRow** is a row; its `number` stands at the end of the
+  second line, and the words before it (`detail`) are cut first.
   **PersonCircle** the picture, else the initials, else an icon. **NumberMenu** picks one of several numbers:
-  `openAt(row, person, first, key)`, signal `picked(number)`; the Enter that opened it (`key`) has to be released before
+  `openAt(row, person, first, key)`, signal `picked(number)`; `note(number)` is said after a number's label when picking it
+  does something else, `pickedAt` is where the pointer was (null for a key). The Enter that opened it (`key`) has to be released before
   Enter picks; it opens upwards near the bottom of the window. None of them knows about calls.
 - **CallGuide** (`components/callspage/`): the step that is next, large, under the marks of the three. Props: `guide`,
   `busy`, `computer`, `arrived`, and `app` with `error` (`setup.failureAt("page")`): what the step's button failed with
@@ -1556,7 +1568,8 @@ live mirror when no frame can be seen). Frames are double-buffered: the next one
   signals `key(k)`, `erased()`, `called(number)`; hold 0 for +.
 - **The calls popup** (`components/calls/`, drawn by `calls.qml` in its own
   process; what it shows is in [features/calls.md](features/calls.md)). Nothing in the app's window uses these, and
-  they use `components/common/`, `core/`, `lib/` and `CallService`, no page and no other service.
+  they use `components/base/`, `core/`, `lib/` and `CallService`, no page and no other service. They never import
+  `components/common/`: see [QML wiring](development.md#qml-wiring).
   - **CallState** is the popup without its looks: which call has the buttons (`main`, `other`, `more`, `form` from
     `Calls.view`), the two sizes (`small`, `open`, `keypad`), the clock, the commands (`answer(id)`, `hangup(id)`,
     `swap(id)`, `toggleMute()`, `fetchSound()`, `type(key)`, `hide()`) and which of them is busy. Props: `service` (a
@@ -1569,7 +1582,7 @@ live mirror when no frame can be seen). Frames are double-buffered: the next one
     click that was on its way when a call changed does nothing, and never reaches another call.
   - **CallPopup** draws a CallState: the card while it rings or dials, the slim pill during the call, the card again
     when the pill is opened. Props: `popup`, `atLeft`, `atBottom` (the corner it grows away from); `shape` is the part
-    that takes the mouse. Its parts: `CallHeader`, `CallAvatar` (`CallPhoto`), `CallRinging`, `CallPill`, `CallActions`,
+    that takes the mouse. Its parts: `CallHeader`, `CallAvatar` (`CallPhoto`; without a graphics card `CallPaintedPhoto`), `CallRinging`, `CallPill`, `CallActions`,
     `CallTiles`, `CallKeypad`, `CallRow` (the other call), `CallSurface`, `CallTip`, `CallTime`, `CallGlyph`, `RingPulse`.
   - **CallPulse** answers the listener's ping (`CallService.pinged`) from the event loop, once the state before the
     question is drawn. Props: `service`, `popup`.

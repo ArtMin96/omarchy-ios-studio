@@ -276,11 +276,13 @@ The state has just `"book": 7`, a counter that goes up when either list changed;
   (without one: the same number) are one item with `count`, and the `number` and `time` of the newest. The iPhone shares about 100 calls of each kind (`ich`, `och`, `mch`; the combined list isn't
   reliable). A missed call that is among the incoming ones too counts once. Read when the iPhone connects, 5 s after a call, and with `book-refresh`; never while a call is there.
   A list that can't be read costs neither the others nor the names; the last recent calls then stay.
-- At most 64 pictures for the page are in `call-photos/`, the oldest goes first. All go when the last client that asked for
+- At most 64 pictures for the page are in `call-photos/`; the one asked for longest ago goes first. All go when the last client that asked for
   one disconnects, and with the switch.
 - `not-ready` is the code while the lists are off, not read yet or couldn't be read; its message says which. Ask again when
   `book` or `contacts` changes. Calls keep working without them.
-- A click on a contact or a recent call uses `dial` with that number. Nothing else dials.
+- A click on a contact or a recent call uses `dial` with that number, which the row shows. A service code (`*`, `#`) or a
+  number over 20 digits goes into the number field first, and only a click or Enter there dials it
+  (`PhoneBook.checkFirst` in `lib/PhoneBook.js`; the listener itself takes what the table above says). Nothing else dials.
 
 ## Helper commands (group `calls`)
 
@@ -393,7 +395,10 @@ too.
 ## For QML: `services/CallService.qml`
 
 A client of the socket, used by the popup and the app (`app.calls`). Connected while `active`; it connects again by
-itself after 0.25 s, then twice as long each time up to 15 s, and nothing runs while it isn't active.
+itself after 0.25 s, then twice as long each time up to 15 s, and nothing runs while it isn't active. The app sets `active` while
+calls are on and Settings or the Calls page is on screen. The Calls page doesn't wait for `calls status` to know that they
+are: it connects as soon as it is shown, and until the helper has answered, a listener that says that an iPhone and its
+lists are there is enough to show them (`early` and `proven` in `services/CallSetupService.qml`).
 
 | Member | |
 |---|---|

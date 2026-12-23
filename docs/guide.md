@@ -148,7 +148,7 @@ Packet capture needs a USB cable, because the phone only shares its traffic over
 Your iPhone's calls on this computer, over Bluetooth. Phone calls are off until you turn them on here or in Settings. They don't need the iPhone to be set up on the iPhone page.
 
 - The first time, the page shows three steps, one at a time: Turn on, Connect iPhone and Contacts. Each one goes on by itself when it is done. The third can wait: press Not now.
-- After that there is a field for a name or a number, and under it Recents and Contacts. Point at a row, or select it, to see its Call button. The button beside the field opens a keypad.
+- After that there is a field for a name or a number, and under it Recents and Contacts. Point at a row, or select it, to see its Call button. It calls the number that the row shows. The button beside the field opens a keypad.
 - A call that is going on has a row beside the page's title, with End, or with Answer and Decline while it rings.
 - While phone calls are on, a ringing iPhone also shows a small popup on this computer, with the window open or closed.
 

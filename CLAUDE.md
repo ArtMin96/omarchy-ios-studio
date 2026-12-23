@@ -41,7 +41,7 @@ Run things in demo mode with private folders, so nothing reaches the owner's set
 ```bash
 t=$(mktemp -d)
 export XDG_STATE_HOME=$t/state XDG_CONFIG_HOME=$t/config XDG_CACHE_HOME=$t/cache XDG_DATA_HOME=$t/data
-export IOSSTUDIO_RUNTIME_DIR=$t/run IOSSTUDIO_DEMO=1   # keep XDG_RUNTIME_DIR (Wayland); socket path ≤ 107 bytes
+export IOSSTUDIO_RUNTIME_DIR=$t/run IOSSTUDIO_DEMO=1   # keep XDG_RUNTIME_DIR (Wayland); $t/run/ios-studio-demo/deviced.sock ≤ 107 bytes
 bin/iosstudio-helper setup check                                   # helper
 python3 helper/run.py iosstudio.device.client device.info          # starts this checkout's demo daemon
 python3 helper/run.py iosstudio.device.client daemon.shutdown '{"all": true}'   # stop it when done
@@ -66,6 +66,7 @@ Real-path checks without a phone: the same commands without `IOSSTUDIO_DEMO` (th
   shared parameter types in `core/params.py`.
 - QML: data in a service in `services/` (as a `Resource`), plumbing in `core/`, pure helpers in `lib/Model.js`,
   widgets in `components/common/` (used by 2+ areas) or `components/<area>/`, one page per sidebar entry in `pages/`.
+  A new file in `components/common/` needs its line in that folder's `qmldir`; the calls popup imports `components/base`.
 - Tests: a new file named for your change in `tests/helper`, `tests/cli`, `tests/mcp` or `tests/qml`; fakes in `tests/support/`.
 
 Dependencies point down (pages → components → services → core → helper/daemon); a tool module never imports

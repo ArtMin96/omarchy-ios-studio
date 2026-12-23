@@ -47,6 +47,11 @@ APIs: [docs/components.md](../../docs/components.md). Wiring: [docs/development.
 - Imports between repo folders are relative so qmllint can follow them: pages import `"../components/common"`;
   `components/<area>/` imports `"../common"` and `"../../core"`; `lib/Model.js` as `Model` with the right `../`.
 - A new folder must be imported from a file `shell.qml` already reaches, or its types are "not a type" at runtime.
+- `calls.qml` and `components/calls/` never import `components/common`, `pages` or `qs.Ui`: Quickshell reads every file of
+  an imported folder before the first frame. They import `components/base`, a folder with only a `qmldir` naming the
+  parts of `components/common` the popup shares.
+- A new file in `components/common/` needs its line in `components/common/qmldir` (`Name 1.0 Name.qml`);
+  `tests/qml/test_calls_popup_start.py` says which.
 - A widget used by a second area moves to `components/common/`. Check new component names against
   `/usr/lib/qt6/qml/QtQuick/Controls/Basic/` (hence `Theme`, `FilterField`, `ProgressTrack`, `PageTabs`).
 

@@ -70,7 +70,7 @@ data with no side effects, on a separate socket (`ios-studio-demo/`).
 | QML helpers | `lib/` | `Model.js` (glyphs, pages, shortcuts, formatters), `Calls.js` (a call's wire format and wording), `CallSetup.js` (the guided setup of calls, the check of a typed number), `PhoneBook.js` (contacts and recent calls) |
 | QML data | `services/` | one service per area (Device, Project, Log, Account, Setup, Toolchain, Watch, Test, EditorDebug, HotReload, CallSetup, PhoneBook), `PagedList` (a long list of which only the pages around the visible rows are loaded) and `CallService`, which the calls popup uses too |
 | Omarchy plugin | `manifest.json`, `plugin/` | a bar button in the Omarchy shell that opens iOS Studio or installs it; separate from the app (see [docs/features/omarchy-plugin.md](docs/features/omarchy-plugin.md)) |
-| QML screens | `pages/`, `components/<area>/` | one page per sidebar entry; widgets in `common/`, `people/`, `device/`, `callspage/`, `calls/` (the calls popup, not part of the app's window), `projects/`, `logs/`, `account/`, `settings/`, `toolchain/` (`UpdatesSection.qml`) |
+| QML screens | `pages/`, `components/<area>/` | one page per sidebar entry; widgets in `common/`, `base/` (names the four of them that the calls popup shares), `people/`, `device/`, `callspage/`, `calls/` (the calls popup, not part of the app's window), `projects/`, `logs/`, `account/`, `settings/`, `toolchain/` (`UpdatesSection.qml`) |
 
 Dependencies point down: pages → components → services → `core/` → helper/daemon. A device feature never
 imports a daemon module (`real/daemon.py` runs as `__main__`), only `real/core.py` or `demo/core.py`. An MCP tool

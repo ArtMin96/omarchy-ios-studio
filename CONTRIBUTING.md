@@ -28,7 +28,7 @@ device daemon:
 ```bash
 t=$(mktemp -d)
 export XDG_STATE_HOME=$t/state XDG_CONFIG_HOME=$t/config XDG_CACHE_HOME=$t/cache XDG_DATA_HOME=$t/data
-export IOSSTUDIO_RUNTIME_DIR=$t/run    # the daemon socket and watch mode (keep XDG_RUNTIME_DIR: Wayland lives there)
+export IOSSTUDIO_RUNTIME_DIR=$t/run    # the sockets (daemon, phone calls) and watch mode (keep XDG_RUNTIME_DIR: Wayland lives there)
 export IOSSTUDIO_DEMO=1
 ```
 
@@ -166,7 +166,8 @@ the design system in `components/common/` (docs/components.md › Design languag
 show a shortcut. Colours come from `Commons.Color.*` / `Theme`, never hex; category hues only for icon badges and
 charts. Destructive actions go through `app.confirm(...)`. Check the view in demo mode with zoomed screenshots
 (one left edge per page, icon and text alignment, spacing, narrow widths). APIs:
-[docs/components.md](docs/components.md).
+[docs/components.md](docs/components.md). A new component in `components/common/` needs its line in that folder's `qmldir`
+(`Name 1.0 Name.qml`), or no page finds it; `tests/qml/test_calls_popup_start.py` names a missing one.
 
 ### Change what runs as root
 

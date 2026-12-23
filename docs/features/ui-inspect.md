@@ -137,6 +137,7 @@ A press taps the real phone, in whatever app is in front. So:
 | `press-failed` | The phone didn't accept the press. |
 | `wrong-app` | The app named by the bundle id isn't installed, isn't running or isn't in front. |
 | `no-app-in-front` | Without a bundle id, none of the newest running apps answered. The phone may be locked or on the home screen. |
+| `private-app` | The app you named, or the one in front, is one of the iPhone's own for calls, contacts or messages, or a system app. iOS Studio reads and presses in none of them: [Apps that are refused](../deviced-protocol.md#apps-that-are-refused). |
 | `ax-unavailable` | The accessibility service couldn't be reached. Unlock the phone and check Developer Mode. |
 | `bad-args` | No id or label for a press, a bad `max`, `timeout` or `types`. |
 
