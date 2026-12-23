@@ -401,8 +401,19 @@ slot), `clickable` + `clicked()`, `hasCursor`, `contentSpacing`, `padding`, and:
 | `accentEdge`, `edgeColor` | Older name for the prominent look (in `edgeColor`); `edgeColor` is also the hover border of a clickable card |
 
 A trailing ghost button (or `IconButton`) in the header actions moves out by its padding (`Theme.ghostBleed`), so
-its text or glyph ends on the content edge and its hover wash reaches into the card padding. A badge after the
-title keeps the full title (the free room goes after the badge).
+its text or glyph ends on the content edge and its hover wash reaches into the card padding; any other button's box
+ends on the content edge. A badge after the title keeps the full title (the free room goes after the badge), and
+short of room the title elides: the actions keep their width.
+
+Where the actions stand: in a card with only a header they are centred on the title and subtitle together, and the
+subtitle wraps before them. With a body (or `collapsible`) they sit on the title's line, centred on it. A button
+with a fill or an outline that is taller than that line (28 px on a 19 px title) reaches onto the subtitle's first
+line, so the subtitle keeps clear of the actions: it wraps `Theme.gapLg` before their left edge, or, where that
+would leave it less than half of the header, starts below them at full width. A subtitle never runs under a
+button's box. Ghost and icon buttons are bare until hovered and their text or glyph stays on the title's line, so
+the subtitle keeps its full width under them (an icon button that is `checked` is drawn on and counts as a box). A
+subtitle that ends before the actions, and the card's height with it, stay as without them
+(`tests/qml/ui/tst_card_header_actions.qml`).
 
 Hover on a clickable card lifts the fill and lights the border in `edgeColor`; press scales it to 0.985.
 Children go into a ColumnLayout, so use `Layout.fillWidth: true` on them. Without `glyphBadge` the glyph is
@@ -516,7 +527,12 @@ Badge { level: "warn"; text: "3" }
 
 `InfoRow`: `label`, `value`, `glyph`, `level` (tints the value and adds a glyph), `copyable` (a copy button right
 after the value, shown while the row is hovered; copies with wl-copy, emits `copied(value)`), `labelWidth`,
-`trailing` (at the far right).
+`trailing` (at the far right). The value takes its own width; one longer than the row's room elides in the middle
+(a path keeps its start and its file name), stays inside the row, and shows whole in a tooltip while it is pointed
+at. Its copy button stays with it: short of room, and last in the row, the button's glyph ends on the row's edge
+(its hover wash reaches `Theme.ghostBleed` past it, like a card header's icon button), so the button costs a value
+only its glyph's room. The label column is `labelWidth` wide, and half of a row narrower than twice that (it elides
+there, so the value keeps the other half) (`tests/qml/ui/tst_info_row_elide.qml`).
 `KeyValueList`: `rows: [{label, value, level?, glyph?, copy?}]`, `labelWidth`, `separators`; `copied(value)`.
 ```qml
 KeyValueList {
