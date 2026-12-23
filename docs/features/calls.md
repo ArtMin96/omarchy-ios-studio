@@ -36,7 +36,9 @@ If the Sync Contacts switch isn't there, leave that page on the iPhone and open 
 appear. Two other projects saw some iPhones offer it only to cars. An iPhone without any contacts and calls looks the same
 to iOS Studio as one that doesn't share them, so the step stays there; use Not now.
 
-A step that waits says so, and after half a minute it adds what usually helps. Step 2 can look different:
+A step that waits says so, and after half a minute it adds what usually helps. When a step's button or a switch in
+Settings › Phone calls doesn't work, the reason stands right under it, with a button when there is something to
+press. It goes away when you try again. Step 2 can look different:
 
 - Your iPhone was paired before and isn't connected: the step has Connect. Open Bluetooth beside it is for another
   iPhone, or for one that never connects: pair it again there.
@@ -116,7 +118,7 @@ with several numbers gets a short list to choose from. The button beside the fie
 
 A number can have digits, `+`, `*` and `#`, at most 40 of them. Spaces, dashes, dots and brackets are removed. iOS
 Studio dials only when you press a Call button or Enter: not from a link, not from the clipboard, not for an agent. A
-caller who hid their number can't be called back. While a call rings or is being dialled, or while two are going on, the
+caller who hid their number is listed as Hidden number and can't be called back. While a call rings or is being dialled, or while two are going on, the
 Call buttons are off. With two iPhones connected, the line under the title says which one
 calls.
 
@@ -203,8 +205,8 @@ refuses the Calls page too.
 ## Code and tests
 
 - `helper/iosstudio/calls/` (the listener; `helper/iosstudio/calls/gave_up.py` is the second unit's notification)
-- `helper/iosstudio/features/calls/` (the helper group `calls`: `status`, `enable`, `disable`, `contacts`, `refresh`; what
-  is missing, and the two systemd units)
+- `helper/iosstudio/features/calls/` (the helper group `calls`: `status`, `enable`, `restart`, `disable`, `contacts`,
+  `refresh`; what is missing, and the two [systemd units](../calls-protocol.md#the-units))
 - `calls.qml`, `components/calls/` (the popup), `services/CallService.qml` and `lib/Calls.js` (the socket's client)
 - `pages/CallsPage.qml`, `components/callspage/`, `components/people/` (lists of people, which know nothing about calls),
   `services/PhoneBook.qml`, `services/PagedList.qml` and `lib/PhoneBook.js` (the Calls page)
@@ -216,9 +218,13 @@ Tests:
 - `tests/helper/test_calls_*.py`: the listener's parts in process (contacts and recent calls, the phone book's reads and
   their limits, mute, the popup's watchdog, pictures, the notifications' texts)
 - `tests/cli/test_calls_*.py`: the helper's `calls` commands and the real listener as a process, against a fake PipeWire,
-  BlueZ and obexd on a private D-Bus; the units' limits under the real systemd
+  BlueZ and obexd on a private D-Bus; how the listener starts, restarts and stops; the units' limits under the real
+  systemd
+- `tests/cli/test_install_sh_uninstall_calls.py`: uninstalling turns phone calls off before anything is removed, and
+  stops with a reason when it can't
 - The logic without a window, `tests/qml/tst_calls_*.qml`: `tests/qml/tst_calls_app.qml` and
   `tests/qml/tst_calls_setup_steps.qml` (the steps of the setup, and the check of a number),
+  `tests/qml/tst_calls_setup_errors.qml` (where an error is shown, with which button, and when it is over),
   `tests/qml/tst_calls_model.qml` (what the listener sends, and how a call reads on screen) and
   `tests/qml/tst_calls_place.qml` (where the popup is); `tests/qml/tst_phone_book.qml` (the lists, the search and the
   pictures)
@@ -227,16 +233,22 @@ Tests:
   window), `tests/qml/ui/tst_calls_page.qml` (the list or the call changes at every step of a click),
   `tests/qml/ui/tst_calls_page_states.qml` (nothing known yet, an error, an empty list, a slow one),
   `tests/qml/ui/tst_calls_page_narrow.qml` (the calls beside the title in a narrow window),
-  `tests/qml/ui/tst_calls_settings.qml` (Settings › Phone calls and the links to it), `tests/qml/ui/tst_calls_popup.qml`
+  `tests/qml/ui/tst_calls_settings.qml` (Settings › Phone calls and the links to it),
+  `tests/qml/ui/tst_calls_failures.qml` (a switch or a step's button that fails says so beside it),
+  `tests/qml/ui/tst_calls_setup_actions.qml` (what each button of a step or an error does),
+  `tests/qml/ui/tst_calls_uninstall.qml` (Settings › Uninstall turns calls off first),
+  `tests/qml/ui/tst_calls_hidden_caller.qml` (one wording for a hidden number), `tests/qml/ui/tst_calls_popup.qml`
   and `tests/qml/ui/tst_calls_popup_look.qml` (the popup's clicks; its texts, layout in every corner and scale, keys,
   tips and photos), `tests/qml/ui/tst_calls_service.qml`, `tests/qml/ui/tst_calls_state.qml`,
   `tests/qml/ui/tst_calls_pulse.qml`
+- `tests/qml/test_calls_fix_actions.py`: every button the helper names in an error or a missing part is one the app
+  does something for
 - `tests/qml/test_calls_popup_window.py`: the popup's real window with a stand-in listener, on a compositor without a
   screen: shown, answered, dragged, its saved place (needs `sway`, `grim` and `qs`; runs in CI)
 - `tests/e2e/test_calls_popup.py`: the real popup under the real listener, on a compositor without a screen (needs `sway`
   and `grim`)
 - `tests/mcp/test_mcp_no_calls.py`: no agent tool, link or IPC call reaches calls, contacts or the Calls page
 - `tests/helper/test_docs_calls*.py`: the docs name the pages, keys, packages, messages, files and protocol fields that
-  exist
+  exist (`tests/helper/test_docs_calls_protocol.py` holds [calls-protocol.md](../calls-protocol.md) to the code)
 
 If something doesn't work, see [Troubleshooting](../troubleshooting.md#phone-calls).

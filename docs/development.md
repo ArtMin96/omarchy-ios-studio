@@ -298,11 +298,13 @@ Demo mode, `ios-studio --demo[=ready|expiring|fresh] [page]`, runs the whole app
 
 Phone calls have a demo of their own, without D-Bus or Bluetooth: a listener with a made-up iPhone on which every command
 works (answer, hang up, swap, mute, tones, dial). In a demo, turning calls on starts this listener by itself (`run.py
-iosstudio.demo.calls_demo <owner pid>`), as systemd starts the real one, so `ios-studio --demo` alone has a Calls page that
-works: calls are off at first, and after Turn on the made-up iPhone is connected, without a call and with the contacts
-still off. The listener ends when calls are turned off or when the program that turned them on ends (the app, a shell,
-a test). Once the switch is on, `calls status` starts it too, as a login would. A listener started by hand is used and
-left alone.
+iosstudio.demo.calls_demo <owner pid> <its start time>`), as systemd starts the real one, so `ios-studio --demo` alone has
+a Calls page that works: calls are off at first, and after Turn on the made-up iPhone is connected, without a call and
+with the contacts still off. The demo's listener ends when calls are turned off or when the program that turned them on
+ends (the app, a shell, a test); the pid and the start time together name that program for good. A helper whose own
+program has already ended starts none and answers as if the service didn't start. Once the switch is on, `calls status`
+starts it too, as a login would, and `calls restart` ends it and starts a new one. A listener started by hand is used
+and left alone.
 
 `IOSSTUDIO_DEMO_CALLS` picks what is going on when the listener starts: `incoming`,
 `active`, `waiting` (a second call), `withheld`, `dialing`, `none`, or `no-bluetooth` / `no-telephony` for the states without an
@@ -387,7 +389,9 @@ computer's Bluetooth or its sound. Numbers and names in them are placeholders.
   state, which command fits which calls, the socket, the microphone's stream), `test_calls_state_fields.py` what a state
   line is made of, `test_calls_mic.py` whose mute a mute is, `test_calls_popup_watchdog.py` the popup's process and its
   limits on a clock that jumps, `test_calls_fallback_notification.py` that the notification for a popup that can't be shown
-  names nobody, and `test_calls_bluetooth.py` which paired device is an iPhone. Contacts and recent calls:
+  names nobody, `test_calls_bluetooth.py` which paired device is an iPhone, `test_calls_settings.py` what is remembered
+  when a settings file is damaged (only a saved `true` turns contacts on), and `test_calls_socket_path.py` where the
+  socket is in every case. Contacts and recent calls:
   `test_calls_contacts.py` (vCards; `IOSSTUDIO_FUZZ=60` runs its fuzz test for a minute), `test_calls_pictures.py` (what
   a photo may cost a decoder), `test_calls_lists.py` and `test_calls_recents_list.py` (the Calls page's commands),
   `test_calls_phonebook.py` and `test_calls_phonebook_memory.py` (when to read, and what is remembered of which
@@ -402,23 +406,37 @@ computer's Bluetooth or its sound. Numbers and names in them are placeholders.
   (`reported()` says what the mixer was told). The same rig carries `test_calls_connecting.py` (one attempt per iPhone,
   BlueZ's "in progress", `connecting`), `test_calls_mute_earlier.py` (a mixer's mute of an earlier call),
   `test_calls_notification_text.py` (a notification's body goes out escaped) and `test_calls_parity.py` (the demo's
-  listener refuses what the real one refuses, in the same words). They need `dbus-daemon` and PyGObject for
+  listener refuses what the real one refuses, in the same words). `test_calls_listener_lifecycle.py` has how the
+  listener starts, restarts and stops: what it tells systemd, no PyGObject, a unit or runtime folder it can't write to,
+  and its socket; `test_calls_notify.py` has when it says READY. `PATIENT` in `tests/support/calls.py` gives the
+  listener's own limits the tests' 15 s; a test about a limit passes its own in `tune`.
+  `ListenerProcess(..., autostart=False)` and `spawn()` are for a test that watches the start. Folders for sockets come
+  from `tests/support/short_dir.py` (`short_dir(prefix)`: inside the run's own runtime folder, never loose in `/tmp`;
+  `support.headless.short_folder` is the same helper). They need `dbus-daemon` and PyGObject for
   `/usr/bin/python3` (Omarchy has both) and skip without them, unless `IOSSTUDIO_TESTS_DBUS=required` is set, as in CI;
   `tests/helper/test_calls_test_support.py` tests that rig itself: a computer that lacks a part makes them skip, not fail.
 - The helper's `calls` commands: `tests/cli/test_calls_command.py` (the commands and the unit files with a fake
   `systemctl`, the unit checked by the real `systemd-analyze` where there is one), `test_calls_errors.py` (every error
-  is a plain sentence with a way back to Settings, and a program that doesn't answer is ended) and
-  `test_calls_demo_listener.py` (plain demo mode starts and ends its own listener). Two run under the real systemd, with
-  units of a name of their own that are gone afterwards, and skip without a user manager: `test_calls_unit_limits.py`
+  is a plain sentence with a way back to Settings, and a program that doesn't answer is ended), `test_calls_restart.py`
+  (`calls restart`: the switch stays on, and what fails is the start), `test_calls_demo_listener.py` (plain demo mode
+  starts and ends its own listener, and leaves none behind) and `test_install_sh_uninstall_calls.py` (uninstalling turns
+  calls off first, and stops when it can't). Two run under the real systemd, with units of a name of their own that are
+  gone afterwards, and skip without a user manager, unless `IOSSTUDIO_TESTS_SYSTEMD=required` is set, as in CI's Python
+  jobs: `test_calls_unit_limits.py`
   (the listener and a read of the contacts under the unit's own restrictions; a kind of socket that the unit doesn't
   allow also fails a test that needs neither) and `test_calls_gave_up.py` (the notice when the listener has failed for
   good, and that both units come and go together).
 - QML: `tests/qml/tst_calls_model.qml` (`lib/Calls.js`), `tst_calls_place.qml` (where the popup is),
-  `tst_calls_app.qml` and `tst_calls_setup_steps.qml` (`lib/CallSetup.js`), `tst_phone_book.qml`; the pages and the
-  popup with clicks in `tests/qml/ui/tst_calls_*.qml`. Two tests start the popup's real window (`qs -n -p calls.qml`)
+  `tst_calls_app.qml`, `tst_calls_setup_steps.qml` and `tst_calls_setup_errors.qml` (`lib/CallSetup.js`),
+  `tst_phone_book.qml`; the pages and the popup with clicks in `tests/qml/ui/tst_calls_*.qml`.
+  `tests/qml/test_calls_fix_actions.py` holds every `fix.action` of the helper's `calls` group against the actions the
+  app knows. Two tests start the popup's real window (`qs -n -p calls.qml`)
   on `tests/support/headless.py`, sway without a screen: `tests/qml/test_calls_popup_window.py` with a stand-in for
   the listener (`tests/support/calls_socket.py`) and for Omarchy's UI kit, so it runs in CI's QML job, and
-  `tests/e2e/test_calls_popup.py` under the real listener with Omarchy's own kit. Both need `sway`, `grim` and `qs`.
+  `tests/e2e/test_calls_popup.py` under the real listener with Omarchy's own kit, where every step waits for what
+  happens and none for a fixed time. Both need `sway`, `grim` and `qs`. The stand-in says what the real listener says
+  (`tests/helper/test_calls_fake_shape.py`); `python3 tests/support/calls_socket.py` serves it at the socket where the
+  popup looks, to try the popup by hand.
 - The docs: `tests/helper/test_docs_calls_protocol.py` holds [calls-protocol.md](calls-protocol.md) to the code (every
   command, error code and state field, both ways), `tests/mcp/test_mcp_no_calls.py` keeps calls out of an agent's reach.
 
@@ -433,7 +451,7 @@ Unit tests (the `test` group, [features/unit-tests.md](features/unit-tests.md)) 
 
 `.github/workflows/ci.yml` runs on every pull request, on pushes to `main` and by hand (Actions › CI › Run workflow). A newer push to the same branch cancels the older run. It has three kinds of job:
 
-- Python, on 3.11 (the oldest the helper runs on, because of `tomllib`), 3.14 (what Omarchy ships) and 3.15: two jobs for each, side by side, because one after the other they no longer fit into the job's 15 minutes. Both install PyGObject and `dbus-daemon` for the system Python and set `IOSSTUDIO_TESTS_DBUS=required`, so the D-Bus tests run instead of skipping.
+- Python, on 3.11 (the oldest the helper runs on, because of `tomllib`), 3.14 (what Omarchy ships) and 3.15: two jobs for each, side by side, because one after the other they no longer fit into the job's 15 minutes. Both install PyGObject and `dbus-daemon` for the system Python and set `IOSSTUDIO_TESTS_DBUS=required`, so the D-Bus tests run instead of skipping. They also check that the runner's systemd user manager answers and set `IOSSTUDIO_TESTS_SYSTEMD=required`, so the tests of the calls units run instead of skipping; the QML job's container has no systemd and runs none of them.
   - "helper" compiles every file in `helper/`, `mcp/` and `tests/`, then runs `tests/helper` and `tests/cli` with that Python and only pytest installed (the helper must stay stdlib-only), with `--durations=15`.
   - "all" makes the dev venv with `uv sync --group dev` and runs every test but the `network` ones in it (`tests/helper` and `tests/cli` again, the phone call tests included: here Pillow and the MCP packages are installed, and the tests that need those skip in the other job), with `--durations=15`. Then it checks that `bin/iosstudio-mcp --prepare` (the same uv path users get) still builds the MCP venv from `mcp/requirements.lock` with hashes required.
 

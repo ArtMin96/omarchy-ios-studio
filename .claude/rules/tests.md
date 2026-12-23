@@ -32,7 +32,8 @@ Reference: [docs/development.md#tests](../../docs/development.md#tests).
 - `support.projects`: `app_project`, `package_project`, `project_with_files`.
 - Phone calls: `support.calls` (a private bus with `fake_telephony.py`, the real listener as a process, a client of its
   socket, stand-ins for `qs`, `pw-dump`, `pw-cli`), `support.fake_obex` (BlueZ's obexd), `support.calls_socket` (a
-  stand-in listener for the popup), `support.headless` (sway without a screen). Numbers and names are obvious
+  stand-in listener for the popup), `support.headless` (sway without a screen), `support.short_dir` (`short_dir(prefix)`:
+  a folder with a path short enough for a socket, inside the run's own runtime folder). Numbers and names are obvious
   placeholders, never real-looking ones.
 
 ## Isolation

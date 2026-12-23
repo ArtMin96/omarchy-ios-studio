@@ -47,6 +47,10 @@ iPhone ── Bluetooth HFP ── WirePlumber (org.pipewire.Telephony) ── D
 | a demo (`IOSSTUDIO_DEMO` or `IOSSTUDIO_DEMO_CALLS` is set) | `$XDG_RUNTIME_DIR/ios-studio-demo/`, so it never meets the real listener |
 | else | `$XDG_RUNTIME_DIR/ios-studio/` |
 
+Without `XDG_RUNTIME_DIR` the helper and the listener take `/run/user/<uid>`; the app and the popup
+(`services/CallSocket.qml`) then have no socket at all, which no window can meet: a Wayland client always has that
+variable (`tests/helper/test_calls_socket_path.py` has every case).
+
 Folder 0700, socket 0600, and the peer's uid (SO_PEERCRED) must be the listener's. One listener per folder
 (`calls.lock`). JSON lines, at most 16 KB each way per line; at most 8 clients, each with at most 16 commands waiting for
 an answer. A client that sends a longer or malformed line, or doesn't read, is disconnected. Two more clients than 8 get
@@ -277,7 +281,7 @@ The state has just `"book": 7`, a counter that goes up when either list changed;
 | `calls refresh` | for `install.sh`, after an update or a move: when the units are there, writes both for this folder and restarts the listener. During a call the listener isn't touched and renews itself after it. One that had failed is started. Then the same object |
 
 `contacts` is true or false: what the running listener does, else the saved choice (`calls-contacts.json`, which the listener
-reads when it starts). How reading them goes is the socket's `contacts`.
+reads when it starts; only a saved `true` is a yes, so a damaged file reads nobody's contacts). How reading them goes is the socket's `contacts`.
 
 `requirements[]` has these, in this order; `sync-contacts` only while `contacts` is on. `obex` is always there, so that the app
 can say beforehand that a password will be asked. Those two never keep calls from working and don't make calls incomplete. `message` says what is missing (or that it's fine), and `fix` is
@@ -307,7 +311,9 @@ Those of this group:
 | `not-installed` | `contacts --install`: the package is installed, and obexd's service file still isn't there | Try again |
 
 "Settings" is `{label: "Open Settings", page: "settings", section: "calls"}`: the page opens at Settings › Phone calls,
-where the same switch can be tried again. "Try again" is `{label: "Try again", page: "settings", action:
+where the same switch can be tried again. The app shows such an error under the switch or the step's button that
+failed (`CallSetup.failureAt` in `lib/CallSetup.js`), and leaves the button out where it would lead to the place the
+user is looking at. "Try again" is `{label: "Try again", page: "settings", action:
 "contacts-install"}`. `contacts --install` also passes on the code of whatever stopped Setup's root step (`cancelled`,
 `auth-cancelled`, `no-pkexec`, `pacman-locked` and the like), with that same "Try again".
 
@@ -340,10 +346,12 @@ New code alone is no exit: between calls the listener replaces itself with the n
 the same process go on.
 
 Five failures in five minutes (`StartLimitBurst=5`, `StartLimitIntervalSec=300`) or one exit 78, and systemd gives up:
-the unit is `failed`, and nothing starts the listener until `calls enable` or `calls refresh` (both take it out of the
-start limit) or the next login. A start that takes over 15 s and a listener that had to be killed count as failures
-too. Then, and only then, systemd starts `ios-studio-calls-failed.service`. (`RestartMode=direct` keeps `OnFailure=`
-from running at every restart; it needs systemd 254, and an older one ignores the line.) It shows one desktop
+the unit is `failed`, and nothing starts the listener until `calls enable`, `calls restart` or `calls refresh` (all
+three take it out of the start limit) or the next login. A start that takes over 15 s and a listener that had to be killed count as failures
+too. Then, and only then, systemd starts `ios-studio-calls-failed.service`. The "stopped working" notice needs no
+particular systemd: from 254 `RestartMode=direct` keeps restarts from counting as failures, older versions never
+counted them. The unit's `Result` differs by version (`start-limit-hit` from 260, else the last exit) and nothing
+reads it. It shows one desktop
 notification, "Phone calls stopped working", which says where to turn them on again and that a call muted on this
 computer stays muted. The text is the same every time, without a name or number, so `busctl` can carry it on its
 command line. It is only shown while calls are on: a listener that had to be killed to turn them off counts as failed

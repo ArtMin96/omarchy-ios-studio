@@ -271,7 +271,7 @@ The iPhone is connected over Bluetooth, but it doesn't pass its calls to this co
 
 ### "The calls service isn't running"
 
-The background service that watches for calls doesn't answer. Press Start it again, on the Calls page or in Settings › Phone calls. If it can't start, iOS Studio says so: restart the computer and try once more.
+The background service that watches for calls doesn't answer. Press Start it again, on the Calls page or in Settings › Phone calls. Phone calls stay on while it tries. If it can't start, iOS Studio says so under the button ("The background service for calls didn't start."): restart the computer and try once more.
 
 ### A notification says "Phone calls stopped working"
 

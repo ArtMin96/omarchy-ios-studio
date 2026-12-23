@@ -230,7 +230,7 @@ Below that are the installed versions of xtool, Swift, the iOS SDK, pymobiledevi
 - Keep the window solid (on by default): windows are solid unless Omarchy makes them see-through, with Window Transparency › Glassy or Super + Backspace. This keeps iOS Studio solid then, so text stays easy to read. Turn it off to let it fade like your other windows.
 - When the window floats, Omarchy 4.6 adds a titlebar to floating windows. iOS Studio has its own header, so it asks for none (Super + T still tiles it).
 - About shows versions and where iOS Studio keeps its files, plus Run setup again.
-- Uninstall iOS Studio removes the launcher entry, the icon, the `ios-studio` command, the theme hook and iOS Studio's Hyprland rules and shortcut, turns off automatic re-signing and phone calls (which removes their background service) and disconnects your AI agents, then quits. It's the same as `ios-studio --uninstall`. The toolchain stays; Toolchain › Remove everything removes it, including the UxPlay firewall rules, and avahi if Setup enabled it.
+- Uninstall iOS Studio removes the launcher entry, the icon, the `ios-studio` command, the theme hook and iOS Studio's Hyprland rules and shortcut, turns off automatic re-signing and phone calls (which removes their background service) and disconnects your AI agents, then quits. Phone calls are turned off first: if that fails, nothing is removed and the card says why, with a button that leads to Settings › Phone calls. It's the same as `ios-studio --uninstall`. The toolchain stays; Toolchain › Remove everything removes it, including the UxPlay firewall rules, and avahi if Setup enabled it.
 
 ## Keyboard shortcuts
 

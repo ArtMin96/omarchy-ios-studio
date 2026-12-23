@@ -113,8 +113,9 @@ def test_the_guide_says_what_the_keys_do_on_every_page_that_has_its_own():
 # ------------------------------------------------------------------ the texts that are quoted
 
 def shown() -> list[str]:
-    """Every text the calls feature can show: the helper's check in each of its answers, the notifications, and the
-    strings of the page's, the popup's and the settings' QML and JavaScript."""
+    """Every text the calls feature can show: the helper's check in each of its answers, its errors (they stand under the
+    switch or the step that failed), the notifications, and the strings of the page's, the popup's and the settings' QML
+    and JavaScript."""
     texts = [gave_up.TITLE, gave_up.BODY]
     for telephony, adapter, powered, pygobject in itertools.product((True, False), (True, False), (True, False, None),
                                                                     (True, False)):
@@ -124,9 +125,11 @@ def shown() -> list[str]:
     files = [ROOT / "lib" / "CallSetup.js", ROOT / "lib" / "Calls.js", ROOT / "pages" / "CallsPage.qml",
              ROOT / "components" / "settings" / "CallsSection.qml", ROOT / "services" / "CallSetupService.qml",
              ROOT / "helper" / "iosstudio" / "calls" / "listener.py",
+             ROOT / "helper" / "iosstudio" / "features" / "calls" / "unit.py",
+             ROOT / "helper" / "iosstudio" / "features" / "calls" / "contacts.py",
              *sorted((ROOT / "components" / "callspage").glob("*.qml")),
              *sorted((ROOT / "components" / "calls").glob("*.qml"))]
-    assert len(files) > 12
+    assert len(files) > 14
     for path in files:
         for literal in re.findall(r'"((?:[^"\\\n]|\\.)*)"', path.read_text()):
             texts.append(literal.replace("\\u00a0", " ").replace('\\"', '"'))
@@ -168,11 +171,16 @@ def test_the_units_of_the_background_service_are_named_where_the_install_is_desc
 
 
 def test_uninstall_is_described_as_install_sh_does_it():
-    """install.sh turns the two background jobs off by itself. No doc asks the reader to do one of them first."""
+    """install.sh turns the two background jobs off by itself, phone calls first (turn_off_calls, before anything is
+    removed). No doc asks the reader to do one of them first."""
     installer = (ROOT / "install.sh").read_text()
-    body = installer[installer.index("\nuninstall() {"):]
-    body = body[:body.index("\n}\n")]
-    assert "calls disable" in body and "autorenew --disable" in body, "install.sh changed: update this test"
+
+    def function(name: str) -> str:
+        body = installer[installer.index(f"\n{name}() {{"):]
+        return body[:body.index("\n}\n")]
+    body = function("uninstall")
+    assert "calls disable" in function("turn_off_calls") and "autorenew --disable" in body, "install.sh changed: update this test"
+    assert body.index("turn_off_calls") < body.index("rm -f") < body.index("autorenew --disable"), "install.sh changed: update this test"
     readme = README.split("\n## Uninstall\n", 1)[1].split("\n## ", 1)[0]
     bullets = [line for line in section(GUIDE, "The pages").splitlines() if line.startswith("- Uninstall iOS Studio ")]
     assert len(bullets) == 1, "docs/guide.md: the line about Settings › Uninstall moved"

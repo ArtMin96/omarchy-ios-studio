@@ -638,14 +638,18 @@ EmptyState { Layout.fillWidth: true; glyph: Model.Glyph.phone; title: "No iPhone
 Plain-language error with a one-click fix. `app` (needed for the fix button), `error` (the helper error
 object `{code, message, fix?: {label, page, step?, action?, url?}, detail?}`), or `message`; `title`,
 `compact`, `banner` (slim inline strip), `bleed` (banner only: reaches `Theme.rowPadX` past the content edges like
-`ListRow { bleed: true }`), `showRetry`, `retryText`; signals `retry()`, `fixed(fix)`.
-The fix button opens `fix.url` externally when present, else calls `app.nav(fix.page, fix)`.
+`ListRow { bleed: true }`), `showRetry`, `retryText`, `fixKind` (the fix button's kind, "primary"; "secondary" where
+the view has its primary button already, such as a step's own button above the strip); signals `retry()`,
+`fixed(fix)`. The fix button says `fixed(fix)` first, then opens `fix.url` externally when present, else calls
+`app.nav(fix.page, fix)`; a fix with neither goes nowhere and is for whoever hears `fixed`. A handler may take the
+error away: the button still goes where it said.
 "Show details" reveals `detail`, selectable. Fills and borders use `Theme.errorTint`. In a banner the error glyph
 sits on the message's first line when the message wraps (everything is centred when it's one line); the message
-takes the width the buttons leave and wraps anywhere, so a long unbroken error never runs under the button. The
-banner has ListRow's anatomy: the glyph's ink on the left edge of a `Theme.badgeSize` column at `Theme.rowPadX`,
-`Theme.gapLg`, then the message; with `bleed: true` next to bleeding rows the glyph sits on the content edge and the
-message on the rows' title x.
+takes the width the buttons leave and wraps anywhere, so a long unbroken error never runs under the button. In a
+banner the glyph's ink starts at `Theme.rowPadX` and the message follows after `Theme.gapLg`. With `bleed: true`,
+among a card's bleeding rows, the glyph stands in ListRow's `Theme.badgeSize` column, so it sits on the content edge
+and the message on the rows' title x; on its own the glyph takes only its own width. A strip above plain rows that
+don't bleed (RunPresetsSheet) stays without `bleed`: it would reach past the sheet's content edge.
 ```qml
 ErrorState { Layout.fillWidth: true; app: page.app; error: svc.error; visible: svc.status === "error"; onRetry: svc.refresh() }
 ErrorState { Layout.fillWidth: true; app: page.app; error: svc.error; banner: true }
@@ -1492,7 +1496,10 @@ live mirror when no frame can be seen). Frames are double-buffered: the next one
   (`app.callSetup.current`, with its second button before the first, or under it in a narrow window), and where a
   call's sound goes. A switch moves only when what it says is true, which can take about 10 s (a listener that fails at
   its start, a package with a password): meanwhile a spinner turns beside it, in room that is always there, so nothing
-  in the row moves. Deep link: `app.nav("settings", { section: "calls" })`, `ios-studio settings:calls`, or the `fix`
+  in the row moves. What a switch, or the button of the step under it, failed with stands under them as an ErrorState
+  strip (`app.callSetup.failureAt("calls")` and `failureAt("contacts")`), until something is tried again or it has come
+  true another way. Its button never leads to this section: the switch above the message is the way to try again.
+  Deep link: `app.nav("settings", { section: "calls" })`, `ios-studio settings:calls`, or the `fix`
   of an error of the `calls` group (`{page: "settings", section: "calls"}`; an `action` that begins with `calls` counts
   too). It shows the section and switches nothing.
 - **CallSetupService** (`app.callSetup`, `services/CallSetupService.qml`): whether phone calls are on and the guided setup.
@@ -1502,8 +1509,14 @@ live mirror when no frame can be seen). Frames are double-buffered: the next one
   `CallSetup.shown` in `lib/CallSetup.js` (null: nothing to show; step 4: the lists just came, until `finish()`);
   `current` is the same also after Not now, for Settings. It follows the state by itself, and `hint` appears after 30 s.
   `notNow()` and `resume()` leave out the contacts and bring them back (setting `callsContactsLater`), `aside` says so.
+  `failure` is what a switch or a step's button asked for and the helper refused, `{what, error}`;
+  `failureAt(where)` is that error as it is shown under the calls switch (`"calls"`), the contacts switch
+  (`"contacts"`) or the step of the Calls page (`"page"`), null when that isn't its place (`CallSetup.failureAt`,
+  `errorAt` and `over`). Only somebody who is on neither page when it fails gets a toast. `fixed(fix)` runs the
+  button of such an error when it is one of `run()`'s actions (`CallSetup.ACTIONS`).
   `setEnabled(on)`, `run(step)` does what the step's button says, `runOther(step)` what its second button says:
-  connect, turn calls or contacts on, install the package, start the calls service again, ask the iPhone again
+  connect, turn calls or contacts on, install the package, start the calls service again (one command, `calls restart`:
+  the switch stays on and what fails is the start), ask the iPhone again
   (`contacts-watch`), read `calls status` again, open the troubleshooting page, or one of Omarchy's own (its Bluetooth
   panel, its Bluetooth switch, its update menu, its sound restart). In demo mode Omarchy's own change nothing (a toast
   says so), except that the Bluetooth panel's button pairs the demo's iPhone; everything else runs against the demo's
@@ -1530,7 +1543,9 @@ live mirror when no frame can be seen). Frames are double-buffered: the next one
   `openAt(row, person, first, key)`, signal `picked(number)`; the Enter that opened it (`key`) has to be released before
   Enter picks; it opens upwards near the bottom of the window. None of them knows about calls.
 - **CallGuide** (`components/callspage/`): the step that is next, large, under the marks of the three. Props: `guide`,
-  `busy`, `computer`, `arrived`; signals `action()`, `other()` (the step's second, quieter button) and `later()`. **SyncContactsPicture** (`components/common/`): where Sync
+  `busy`, `computer`, `arrived`, and `app` with `error` (`setup.failureAt("page")`): what the step's button failed with
+  stands under it as an ErrorState strip, whose button is secondary while the step has its own; signals `action()`,
+  `other()` (the step's second, quieter button), `later()` and `fixed(fix)`. **SyncContactsPicture** (`components/common/`): where Sync
   Contacts is on the iPhone, drawn from shapes. Prop: `computer`, the name the iPhone shows.
 - **RunningCalls** (`components/callspage/`): a slim row per call beside the page's title: who, how long, End, or Answer and
   Decline. Each call keeps its row, and nothing on the page moves for it: three rows are always there, and more calls

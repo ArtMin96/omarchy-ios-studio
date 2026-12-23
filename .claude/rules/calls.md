@@ -64,3 +64,9 @@ Contract: [docs/calls-protocol.md](../../docs/calls-protocol.md). What the user 
   for the listener and the helper group; `.venv/bin/pytest tests/qml` for the popup, the page and `lib/Calls.js`.
 - Never use the real iPhone, Bluetooth or the owner's `ios-studio-calls.service` for a test: the fakes are
   `tests/support/fake_telephony.py`, `fake_obex.py`, `calls.py`, `calls_socket.py` and `headless.py`.
+- A calls test waits for what happens (a state line, a log entry, the end of a process), never for a time. A limit of
+  the listener that a test is about is passed in `tune`; all others get the tests' own (`PATIENT` in
+  `tests/support/calls.py`).
+- A folder for a socket comes from `tests/support/short_dir.py` (`short_dir(prefix)`), never from a loose
+  `mkdtemp(dir="/tmp")`. The tests under the real systemd skip without a user manager, and fail there when
+  `IOSSTUDIO_TESTS_SYSTEMD=required` is set (CI's Python jobs).
