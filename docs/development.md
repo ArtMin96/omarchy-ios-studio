@@ -413,8 +413,9 @@ computer's Bluetooth or its sound. Numbers and names in them are placeholders.
   popup through the socket; `tests/support/calls.py` has both sides and stand-ins for `qs`, `pw-dump` and `pw-cli`
   (`reported()` says what the mixer was told). The same rig carries `test_calls_connecting.py` (one attempt per iPhone,
   BlueZ's "in progress", `connecting`), `test_calls_mute_earlier.py` (a mixer's mute of an earlier call),
-  `test_calls_notification_text.py` (a notification's body goes out escaped) and `test_calls_parity.py` (the demo's
-  listener refuses what the real one refuses, in the same words). `test_calls_listener_lifecycle.py` has how the
+  `test_calls_notification_text.py` (a notification's body goes out escaped), `test_calls_bluez_storm.py` (BlueZ's
+  news about signal strength is dropped in the thread that receives it: what is handed to the loop is counted) and
+  `test_calls_parity.py` (the demo's listener refuses what the real one refuses, in the same words). `test_calls_listener_lifecycle.py` has how the
   listener starts, restarts and stops: what it tells systemd, no PyGObject, a unit or runtime folder it can't write to,
   and its socket; `test_calls_notify.py` has when it says READY. `PATIENT` in `tests/support/calls.py` gives the
   listener's own limits the tests' 15 s; a test about a limit passes its own in `tune`.

@@ -46,7 +46,7 @@ gi.require_version("Gio", "2.0")
 from gi.repository import Gio, GLib  # noqa: E402
 
 from iosstudio.calls import protocol  # noqa: E402
-from iosstudio.calls.bluetooth import ADAPTER, CONNECTED, DEVICE, Bluetooth  # noqa: E402
+from iosstudio.calls.bluetooth import ADAPTER, CONNECTED, DEVICE, Bluetooth, wanted  # noqa: E402
 from iosstudio.calls.bluetooth import READY as CONNECTED_FOR_CALLS  # noqa: E402
 from iosstudio.calls.model import NO_BLUETOOTH, NO_TELEPHONY, READY, Call, Phone, State  # noqa: E402
 from iosstudio.calls.protocol import Refused  # noqa: E402
@@ -166,9 +166,12 @@ class Bus:
         self.request(*args, reply, **kwargs)
         return await future
 
-    def subscribe(self, sender: str, iface: str, signal: str | None, arg0: str | None, handler: Callable) -> int:
+    def subscribe(self, sender: str, iface: str, signal: str | None, arg0: str | None, handler: Callable,
+                  wanted: Callable[[GLib.Variant], bool] | None = None) -> int:
+        """`wanted` looks at a signal in GLib's thread: one that it turns down never wakes the loop."""
         def on_signal(_conn, _sender, path, _iface, name, params):   # GLib's thread
-            self.post(handler, sender, path, name, params.unpack())
+            if wanted is None or wanted(params):
+                self.post(handler, sender, path, name, params.unpack())
         return self.conn.signal_subscribe(sender, iface, signal, None, arg0, Gio.DBusSignalFlags.NONE, on_signal)
 
     def watch(self, name: str, handler: Callable[[str | None], None]) -> int:
@@ -491,9 +494,11 @@ class Telephony:
         self.bluetooth.clear(known=not owner)
         self._bluetooth_was = ()
         if owner:
+            def news(params: GLib.Variant) -> bool:      # (interface, {property: value}, [properties without one])
+                return wanted(params.get_child_value(0).get_string(), params.get_child_value(1).keys())
             self._bluez_subs = [
-                self.system.subscribe(owner, PROPS_IFACE, "PropertiesChanged", ADAPTER, self._bluetooth_changed),
-                self.system.subscribe(owner, PROPS_IFACE, "PropertiesChanged", DEVICE, self._bluetooth_changed),
+                self.system.subscribe(owner, PROPS_IFACE, "PropertiesChanged", ADAPTER, self._bluetooth_changed, news),
+                self.system.subscribe(owner, PROPS_IFACE, "PropertiesChanged", DEVICE, self._bluetooth_changed, news),
                 self.system.subscribe(owner, OBJECTS_IFACE, None, None, self._bluetooth_objects)]
             self._ask_bluetooth(owner)
         self._update_service()
