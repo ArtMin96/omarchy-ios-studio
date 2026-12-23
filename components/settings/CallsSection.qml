@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Window
+import qs.Commons
 import "../common"
 import "../../lib/CallSetup.js" as CallSetup
 import "../../lib/Model.js" as Model
@@ -53,16 +54,39 @@ Card {
   component StepRow: SettingRow {
     id: row
     property var guide: null
+    property var setup: root.setup
+    readonly property bool narrow: width > 0 && width < Style.space(560)
     visible: guide !== null
     title: guide ? guide.title : ""
     description: guide ? guide.text.replace("\n", " ") : ""
     note: guide ? guide.hint || guide.wait : ""
-    ActionButton {
-      visible: text !== ""
-      text: row.guide ? row.guide.label : ""
-      busy: root.setup.acting
-      target: row.guide ? row.guide.id : null
-      onClicked: root.setup.run(row.guide)
+    // The step's button on the right edge and its second one before it; under it where two side by side would leave
+    // the text a narrow strip.
+    Item {
+      id: buttons
+      readonly property bool two: main.text !== "" && other.text !== ""
+      readonly property bool stacked: two && row.narrow
+      visible: main.text !== ""
+      implicitWidth: !two ? main.width : stacked ? Math.max(main.width, other.width) : other.width + Theme.buttonGap + main.width
+      implicitHeight: stacked ? main.height + Theme.buttonGap + other.height : main.height
+      ActionButton {
+        id: main
+        anchors.right: parent.right
+        text: row.guide ? row.guide.label : ""
+        busy: row.setup.acting
+        target: row.guide ? row.guide.id : null
+        onClicked: row.setup.run(row.guide)
+      }
+      ActionButton {
+        id: other
+        visible: buttons.two
+        x: buttons.stacked ? buttons.width - width : 0
+        y: buttons.stacked ? main.height + Theme.buttonGap : 0
+        text: (row.guide && row.guide.otherLabel) || ""
+        kind: "ghost"
+        target: row.guide ? row.guide.id : null
+        onClicked: row.setup.runOther(row.guide)
+      }
     }
   }
   StepRow { guide: root.guide && root.guide.step < 3 && root.guide.id !== "off" ? root.guide : null }

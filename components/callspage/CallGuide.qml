@@ -7,7 +7,7 @@ import "../../lib/Model.js" as Model
 
 // The Calls page until everything is there: the one step that is next, large, under the marks of the three. It says what to
 // do and ticks the step off by itself. What the steps are and say is in CallSetup.guide, for Settings too.
-//   CallGuide { guide: setup.guide; busy: setup.acting; onAction: setup.run(guide); onLater: setup.notNow() }
+//   CallGuide { guide: setup.guide; busy: setup.acting; onAction: setup.run(guide); onOther: setup.runOther(guide); onLater: setup.notNow() }
 ColumnLayout {
   id: root
   property var guide: null
@@ -16,6 +16,7 @@ ColumnLayout {
   property string arrived: ""                    // step 4: what came, "" while it is read
   readonly property int step: guide ? guide.step : 0
   signal action()
+  signal other()                                 // the step's second, quieter button (guide.other)
   signal later()
   spacing: 0
 
@@ -84,17 +85,27 @@ ColumnLayout {
     visible: !!root.guide && root.guide.id === "sync-contacts"
     computer: root.computer || "This computer"
   }
-  ActionButton {
+  Row {
     Layout.alignment: Qt.AlignHCenter
     Layout.topMargin: Theme.gapXxl
     visible: !!root.guide && root.guide.label !== ""
-    text: root.guide ? root.guide.label : ""
-    kind: "primary"
-    busy: root.busy
-    target: root.guide ? root.guide.id : null        // a click on one step's button never does the next one's
-    onClicked: root.action()
+    spacing: Theme.buttonGap
+    ActionButton {
+      text: root.guide ? root.guide.label : ""
+      kind: "primary"
+      busy: root.busy
+      target: root.guide ? root.guide.id : null      // a click on one step's button never does the next one's
+      onClicked: root.action()
+    }
+    ActionButton {
+      visible: text !== ""
+      text: (root.guide && root.guide.otherLabel) || ""
+      target: root.guide ? root.guide.id : null
+      onClicked: root.other()
+    }
   }
   Row {
+    id: waiting
     Layout.alignment: Qt.AlignHCenter
     Layout.topMargin: Theme.gapXxl
     visible: !!root.guide && root.guide.wait !== ""
@@ -104,7 +115,7 @@ ColumnLayout {
   }
   AppText {
     Layout.fillWidth: true
-    Layout.topMargin: Theme.gapMd
+    Layout.topMargin: waiting.visible ? Theme.gapMd : Theme.gapXl      // under the line that waits, or under the buttons
     visible: text !== ""
     horizontalAlignment: Text.AlignHCenter
     text: root.guide ? root.guide.hint : ""

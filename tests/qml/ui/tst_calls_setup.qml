@@ -27,6 +27,8 @@ TestCase {
       property var toasts: []
       function toast(text) { toasts = toasts.concat([text]) }
       function toastError(e) { toast(e.message) }
+      property var opened: []
+      function openPath(path) { opened = opened.concat([path]) }
       property var settings: ({})
       function setting(key, fallback) { return settings[key] === undefined ? fallback : settings[key] }
       function setSetting(key, value) { settings = Object.assign({}, settings, { [key]: value }) }
@@ -53,8 +55,10 @@ TestCase {
           if (app.slow) app.waiting = { done: now, fail: fail }
           else now()
         }
-        function fetcher(args) { return (done, fail) => done(app.status) }
+        function fetcher(args) { return (done, fail) => { app.fetched++; if (app.broken) fail(app.broken); else done(app.status) } }
       }
+      property int fetched: 0                                     // how often `calls status` was read
+      property var broken: null                                   // the error it answers with
       function installed() { status = Object.assign({}, status, { requirements: [] }); return status }
 
       // ---- the listener
@@ -73,11 +77,17 @@ TestCase {
         property string folder: "/run/x"
         property var people: 0
         property var told: []
-        property var connecting: null
+        property bool connecting: true                            // as CallService: false only when the listener says so
+        property var connectCb: null
         property var dialled: []
+        property real seconds: 600                                // what the listener answers to contacts-watch; 0: an older one
+        property var watchError: null
         function up(on) { connected = on }
-        function connectPhone(cb) { connecting = cb }
-        function watchContacts(on) { if (connected || !on) told = told.concat([on]) }
+        function connectPhone(cb) { connectCb = cb }
+        function watchContacts(on, cb) {
+          if (connected || !on) told = told.concat([on])
+          if (on && cb) cb(connected && !watchError, watchError, seconds > 0 ? { seconds: seconds } : {})
+        }
         function setSound() {}
         function dial(phone, number, cb) { dialled = dialled.concat([number]); cb(true) }
         function request(cmd, cb) {
@@ -198,10 +208,10 @@ TestCase {
     compare(step(), "2 paired")
     verify(sees("Alex's iPhone isn't connected"))
     press("Connect")
-    verify(app.calls.connecting)
+    verify(app.calls.connectCb)
     verify(app.callSetup.acting)
     phone("ready")
-    app.calls.connecting(true, null)
+    app.calls.connectCb(true, null)
     compare(step(), "3 contacts-off")
     compare(app.toasts.length, 0)
   }
@@ -211,7 +221,7 @@ TestCase {
     phone_ready_before("paired")
     press("Turn on phone calls")
     press("Connect")
-    app.calls.connecting(false, { code: "timeout", message: "Your iPhone didn't answer." })
+    app.calls.connectCb(false, { code: "timeout", message: "Your iPhone didn't answer." })
     frame()
     compare(app.toasts.join(), "Your iPhone didn't answer.")
     compare(step(), "2 paired")
@@ -404,6 +414,314 @@ TestCase {
     }
   }
 
+  // ------------------------------------------------------------ what this computer is missing
+
+  function needs(list) { app.status = Object.assign({}, app.status, { requirements: list }) }
+  function requirement(id, message, fix) { return { id: id, ok: false, message: message, fix: fix || null } }
+  readonly property var update: ({ label: "Update Omarchy", action: "update" })
+  function timer(name) { const t = findChild(app.callSetup, name); verify(t, "a timer " + name); return t }
+  function turnedOn() {
+    app.status = Object.assign({}, app.status, { enabled: true, running: true })
+    app.calls.connected = true
+  }
+
+  // Nothing tells the app that a Bluetooth stick was plugged in: the step has a button that looks again.
+  function test_no_bluetooth_adapter() {
+    needs([requirement("bluetooth", "This computer has no Bluetooth, or its adapter isn't working.")])
+    open()
+    compare(step(), "1 bluetooth")
+    verify(sees("This computer has no Bluetooth"))
+    verify(!button("Turn on phone calls"))
+    const before = app.fetched
+    press("Check again")                                          // nothing has changed
+    compare(app.fetched, before + 1)
+    compare(step(), "1 bluetooth")
+    verify(!app.callSetup.acting)
+    needs([])                                                     // the stick is in
+    press("Check again")
+    compare(step(), "1 off")
+    verify(button("Turn on phone calls"))
+  }
+
+  function test_checking_again_fails() {
+    needs([requirement("bluetooth", "This computer has no Bluetooth, or its adapter isn't working.")])
+    open()
+    app.broken = { code: "failed", message: "The helper didn't answer." }
+    press("Check again")
+    compare(app.toasts.join(), "The helper didn't answer.")
+    verify(!app.callSetup.acting)
+    compare(step(), "1 bluetooth")
+  }
+
+  // An update runs in another window and takes its time: the step then asks whether it is there.
+  function test_after_the_update() {
+    needs([requirement("pipewire", "This computer's PipeWire can't pass on phone calls yet.", update)])
+    open()
+    compare(step(), "1 pipewire")
+    verify(!button("Check again"))
+    press("Update Omarchy")
+    compare(Quickshell.started[0].command.slice(-3).join(" "), "omarchy-menu summon update")
+    verify(app.callSetup.acting)
+    Quickshell.started[0].end(0)
+    frame()
+    verify(!button("Update Omarchy"))
+    verify(sees("when the update is done"))
+    press("Check again")                                          // too early
+    compare(step(), "1 pipewire")
+    press("Update Omarchy")                                       // the menu opens again
+    Quickshell.started[1].end(0)
+    needs([])
+    press("Check again")
+    compare(step(), "1 off")
+  }
+
+  function test_the_update_menu_does_not_open() {
+    needs([requirement("pipewire", "This computer's PipeWire can't pass on phone calls yet.", update)])
+    open()
+    press("Update Omarchy")
+    Quickshell.started[0].end(1)
+    frame()
+    compare(app.toasts.join(), "Couldn't open Omarchy's menu. Choose Update there.")
+    verify(button("Update Omarchy"))
+    verify(!app.callSetup.acting)
+  }
+
+  // Back in the window after the update, or with the stick in: the step is read again without a click.
+  function test_checked_again_when_the_window_is_back() {
+    needs([requirement("pygobject", "A part of Omarchy that iOS Studio needs for calls is missing (python-gobject).", update)])
+    open()
+    compare(step(), "1 pygobject")
+    app.callSetup.appActive = false                               // the update has the keyboard
+    needs([])
+    const before = app.fetched
+    app.callSetup.appActive = true
+    compare(app.fetched, before + 1)
+    compare(step(), "1 off")
+    app.callSetup.appActive = false; app.callSetup.appActive = true              // nothing is missing: nothing is read
+    compare(app.fetched, before + 1)
+  }
+
+  // "Restart sound" can't change a WirePlumber setting: after a restart the step says so and leads to the fix.
+  function test_the_sound_service_is_not_ready_data() { return [{ tag: "page", show: open }, { tag: "settings", show: settings }] }
+  function test_the_sound_service_is_not_ready(d) {
+    turnedOn()
+    app.calls.serviceState = "no-telephony"
+    d.show()
+    compare(step(), "1 telephony")
+    verify(sees("This computer's sound service isn't ready for calls"))
+    verify(!sees("Still not ready") && !button("Troubleshooting"))
+    press("Restart sound")
+    compare(Quickshell.started[0].command.slice(-1).join(), "omarchy-restart-audio")
+    Quickshell.started[0].end(0)
+    frame()
+    compare(step(), "1 telephony")
+    verify(sees("Still not ready after a restart?"))
+    verify(button("Restart sound") && button("Troubleshooting"))
+    app.calls.serviceState = "ready"                              // it did help: that is forgotten
+    frame()
+    compare(step(), "2 pair")
+    app.calls.serviceState = "no-telephony"
+    frame()
+    verify(!sees("Still not ready") && !button("Troubleshooting"))
+  }
+
+  function test_the_sound_service_does_not_restart() {
+    turnedOn()
+    app.calls.serviceState = "no-telephony"
+    open()
+    press("Restart sound")
+    Quickshell.started[0].end(1)
+    frame()
+    compare(app.toasts.join(), "The sound service didn't restart. Restart the computer to fix it.")
+    verify(!sees("Still not ready"))
+  }
+
+  function test_the_way_to_the_fix_for_sound() {
+    turnedOn()
+    app.calls.serviceState = "no-telephony"
+    settings()
+    press("Restart sound")
+    Quickshell.started[0].end(0)
+    press("Troubleshooting")
+    compare(app.opened.join(), "/x/docs/troubleshooting.md")
+    compare(Quickshell.started.length, 1)                         // and no second restart
+  }
+
+  // Turned on, and the listener says nothing: after its time the step says so, and its button starts it.
+  function test_the_listener_says_nothing() {
+    app.status = Object.assign({}, app.status, { enabled: true, running: true })
+    open()
+    const silent = timer("silent")
+    verify(silent.running)
+    compare(silent.interval, 5000)
+    verify(!sees("The calls service isn't running"))
+    silent.triggered()
+    frame()
+    compare(step(), "1 listener")
+    verify(sees("The calls service isn't running"))
+    press("Start it again")
+    compare(app.ran.join(), "calls disable,calls enable")
+    compare(step(), "2 pair")
+    verify(!silent.running)
+  }
+
+  // ------------------------------------------------------------ an iPhone that doesn't come
+
+  // Forgotten on the iPhone, or another iPhone: "Connect" fails every time, the Bluetooth panel is the way on.
+  function test_another_iphone() {
+    turnedOn()
+    app.calls.iphone = "paired"; app.calls.iphoneName = "Alex's iPhone"
+    settings()
+    verify(sees("Another iPhone, or this one never connects?"))
+    verify(button("Connect"))
+    press("Open Bluetooth")
+    compare(Quickshell.started.length, 1)
+    verify(Quickshell.started[0].command.includes("omarchy.bluetooth"))
+    Quickshell.started[0].end(0)
+    compare(app.calls.connectCb, null)                            // it isn't "Connect"
+    compare(app.toasts.length, 0)
+  }
+
+  // Two buttons in Settings: side by side on one line, and one under the other where the section is narrow. Both end
+  // at the right edge either way, inside the row.
+  function test_two_buttons_in_settings_data() { return [{ tag: "wide", width: 900, stacked: false }, { tag: "narrow", width: 440, stacked: true }] }
+  function test_two_buttons_in_settings(d) {
+    turnedOn()
+    app.calls.iphone = "paired"; app.calls.iphoneName = "Alex's iPhone"
+    settings()
+    view.width = d.width
+    frame()
+    const main = button("Connect"), other = button("Open Bluetooth")
+    verify(main.visible && other.visible)
+    const m = main.mapToItem(view, 0, 0), o = other.mapToItem(view, 0, 0)
+    compare(Math.round(o.y) > Math.round(m.y), d.stacked)
+    if (d.stacked) fuzzyCompare(o.x + other.width, m.x + main.width, 0.5)
+    else { fuzzyCompare(o.y + other.height / 2, m.y + main.height / 2, 0.5); verify(o.x + other.width < m.x) }
+    verify(o.x >= 0 && m.x >= 0 && m.x + main.width <= d.width, m.x + " " + main.width)
+    const text = find(i => typeof i.text === "string" && i.text.includes("Another iPhone"))
+    verify(text.mapToItem(view, text.width, 0).x <= Math.min(m.x, o.x), "the text ends before the buttons")
+    verify(text.width >= 200, "and keeps room: " + text.width)
+  }
+
+  function test_another_iphone_on_the_page() {
+    phone_ready_before("paired")
+    press("Turn on phone calls")
+    verify(sees("Another iPhone, or this one never connects?"))
+    verify(button("Connect") && button("Open Bluetooth"))
+    press("Open Bluetooth")
+    if (Quickshell.started.length === 0) skip("pages/CallsPage.qml doesn't pass on CallGuide's other() yet: onOther: page.setup.runOther(page.guide)")
+    verify(Quickshell.started[0].command.includes("omarchy.bluetooth"))
+    compare(app.calls.connectCb, null)
+  }
+
+  // Connected for music, not for calls. The listener says when its own try is over: the button and the reason come then.
+  function test_connected_but_not_for_calls() {
+    turnedOn()
+    open()
+    phone("connected")
+    compare(step(), "2 connected")
+    verify(sees("Connecting Alex's iPhone"))
+    verify(!button("Try again"))
+    app.calls.connecting = false                                  // it couldn't
+    frame()
+    compare(step(), "2 not-for-calls")
+    verify(sees("Alex's iPhone is connected, but not for calls"))
+    verify(sees("Tap “omarchy” to disconnect, and tap it again"))
+    press("Try again")
+    verify(app.calls.connectCb)
+    verify(app.callSetup.acting)
+    app.calls.connecting = true                                   // the listener is at it again
+    frame()
+    compare(step(), "2 connected")
+    app.calls.connecting = false
+    app.calls.connectCb(false, { code: "failed", message: "Your iPhone is connected, but not for calls." })
+    frame()
+    compare(step(), "2 not-for-calls")
+    compare(app.toasts.length, 1)
+    verify(!app.callSetup.acting)
+    phone("ready")
+    compare(step(), "3 contacts-off")
+  }
+
+  // A listener from before that field says nothing: then the button comes by the clock, as it did.
+  function test_an_older_listener_is_waited_for() {
+    turnedOn()
+    open()
+    phone("connected")
+    const late = timer("late")
+    verify(late.running)
+    compare(late.interval, 30000)
+    verify(!button("Try again"))
+    late.triggered()
+    frame()
+    compare(step(), "2 connected")
+    verify(button("Try again"))
+    verify(sees("turn Bluetooth off and on again on the iPhone"))
+  }
+
+  // ------------------------------------------------------------ the listener stops asking
+
+  function test_the_watch_runs_out_data() { return [{ tag: "page", show: open }, { tag: "settings", show: settings }] }
+  function test_the_watch_runs_out(d) {
+    app.status = Object.assign({}, app.status, { enabled: true, running: true, contacts: true })
+    app.calls.connected = true
+    app.calls.contacts = "not-allowed"
+    app.calls.phones = [{ id: "ag0", name: "P", audio: false, switching: false }]
+    d.show()
+    const limit = timer("watchLimit")
+    verify(limit.running)
+    compare(limit.interval, 600000)                               // what the listener said
+    verify(sees("Waiting for your iPhone"))
+    verify(!button("Check again"))
+    limit.triggered()
+    frame()
+    compare(app.callSetup.current.id, "sync-contacts")
+    verify(!sees("Waiting for your iPhone"))
+    verify(sees("turn on Sync Contacts"))
+    compare(app.calls.told.join(), "true,false")
+    press("Check again")
+    compare(app.calls.told.join(), "true,false,true")
+    verify(sees("Waiting for your iPhone"))
+    verify(!button("Check again"))
+    verify(limit.running)
+    lists(2)                                                      // switched on, on the iPhone
+    verify(!limit.running)
+    compare(app.calls.told.join(), "true,false,true,false")
+  }
+
+  // Over is over for who looked: coming back to the step asks again.
+  function test_coming_back_starts_the_watch_again() {
+    reach3()
+    timer("watchLimit").triggered()
+    frame()
+    verify(button("Check again"))
+    app.page = "home"
+    app.page = "calls"
+    frame()
+    verify(!button("Check again"))
+    verify(sees("Waiting for your iPhone"))
+    compare(app.calls.told.join(), "true,false,true")
+  }
+
+  function test_a_listener_that_names_no_limit() {
+    app.calls.seconds = 0
+    reach3()
+    verify(!timer("watchLimit").running)
+    verify(sees("Waiting for your iPhone"))
+  }
+
+  // Whether the listener asks isn't known: the button is there at once, and nothing claims to wait.
+  function test_the_watch_does_not_start() {
+    app.calls.watchError = { code: "timeout", message: "Your iPhone didn't answer in time." }
+    reach3()
+    verify(button("Check again"))
+    verify(!sees("Waiting for your iPhone"))
+    compare(app.toasts.length, 0)
+    app.calls.watchError = null
+    press("Check again")
+    verify(sees("Waiting for your iPhone"))
+  }
+
   // ------------------------------------------------------------ Settings
 
   function test_the_same_steps_in_settings() {
@@ -448,5 +766,37 @@ TestCase {
     phone("ready")
     app.callSetup.setContacts(true)
     compare(app.setting("callsContactsLater", true), false)
+  }
+
+  // `calls status` fails: Settings says why, and its button reads it again.
+  function test_the_status_cannot_be_read() {
+    app.broken = { code: "failed", message: "The helper didn't answer." }
+    settings()
+    verify(sees("The helper didn't answer."))
+    app.broken = null
+    press("Try again")
+    verify(!sees("The helper didn't answer."))
+    app.callSetup.setEnabled(true); frame()
+    verify(sees("Connect your iPhone"))
+  }
+
+  // No polling while hidden: with Settings open in a window nobody sees, nothing connects to the listener.
+  function test_nothing_runs_behind_a_hidden_window() {
+    app.status = Object.assign({}, app.status, { enabled: true, running: true })
+    settings()
+    verify(app.callSetup.wanted)
+    verify(timer("silent").running)
+    view.visible = false
+    verify(!app.callSetup.wanted)
+    verify(!timer("silent").running)
+    view.visible = true
+    verify(app.callSetup.wanted)
+    const window = win.Window.window
+    try {
+      window.visibility = Window.Minimized                        // the same, by the window
+      tryVerify(() => !app.callSetup.wanted)
+      verify(!timer("silent").running)
+    } finally { window.visibility = Window.Windowed }
+    tryVerify(() => app.callSetup.wanted)
   }
 }

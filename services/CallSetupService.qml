@@ -16,9 +16,9 @@ Item {
   readonly property var error: status_.error
   readonly property bool enabled_: !!info && info.enabled === true
   property bool pageShown: false                           // the Calls page is on screen
-  readonly property bool shown: app.page === "settings" || pageShown
-  readonly property bool wanted: enabled_ && shown
   property bool sectionShown: false                        // Settings › Phone calls is on screen
+  readonly property bool shown: sectionShown || pageShown  // both look at the window too: nothing runs behind a hidden one
+  readonly property bool wanted: enabled_ && shown
   property string busy: ""                                 // "switch" | "contacts" | a fix's action while it runs
   property bool connecting: false                          // `connect` runs, up to 35 s; it holds nothing else up
 
@@ -32,11 +32,12 @@ Item {
   // `guide` is the step on screen, null when there is none: everything is there, or nobody knows yet. Step 4 is the word
   // that the lists arrived, until finish(). A step stays while the next one isn't known (`passing`), with its button busy.
   // `current` is the same without regard to Not now: Settings goes on saying what its switch waits for.
-  readonly property var current: CallSetup.waited(_at, late)
+  readonly property var current: CallSetup.shown(_at, { late: late, tried: tried, watchOver: watchOver })
   property var _at: null
   readonly property var guide: current && !current.aside ? current : null
   readonly property var now: CallSetup.guide(info, { connected: svc.connected, silent: silent, service: svc.serviceState, phones: svc.phones,
-    computer: svc.computer, iphone: svc.iphone, iphoneName: svc.iphoneName, contacts: svc.contacts }, { later: later })
+    computer: svc.computer, iphone: svc.iphone, iphoneName: svc.iphoneName, connecting: svc.connecting, contacts: svc.contacts },
+    { later: later })
   readonly property bool passing: !!now && now.passing === true
   readonly property bool aside: !!current && current.aside === true              // no contacts, and the user knows
   readonly property bool later: app.setting("callsContactsLater", false) === true
@@ -44,7 +45,11 @@ Item {
   property bool late: false
   readonly property string _waitsAt: shown && _at && _at.wait !== "" ? _at.id : ""
   on_WaitsAtChanged: { late = false; if (_waitsAt !== "") slow.restart(); else slow.stop() }
-  Timer { id: slow; interval: 30000; onTriggered: root.late = true }             // then it says what the reason usually is
+  Timer { id: slow; objectName: "late"; interval: 30000; onTriggered: root.late = true }     // then it says what the reason usually is
+  // The fix that ran for the step on screen ("audio", "update"), while it is still the step: the step then says what is next.
+  property string tried: ""
+  readonly property string _triedAt: _at ? _at.id : ""
+  on_TriedAtChanged: tried = ""
   onNowChanged: {
     if (!now || now.passing) return
     if (now.id === "ready" && later && contactsOn) Qt.callLater(resume)      // if it breaks again, that is a step again
@@ -56,9 +61,28 @@ Item {
   function notNow() { app.setSetting("callsContactsLater", true) }
   function resume() { app.setSetting("callsContactsLater", false) }
 
-  // The listener asks the iPhone every few seconds, but only while somebody looks at that step.
-  readonly property bool watching: !!current && current.id === "sync-contacts" && svc.connected && (sectionShown || (pageShown && !aside))
-  onWatchingChanged: svc.watchContacts(watching)
+  // The listener asks the iPhone every few seconds, but only while somebody looks at that step, and not for ever: it says
+  // for how long. After that (`watchOver`) the step waits for nothing and has a button that asks again; so it does when
+  // nobody knows whether the listener asks. Looking away and back asks again too.
+  readonly property bool watchable: !!_at && _at.id === "sync-contacts" && svc.connected && (sectionShown || (pageShown && !_at.aside))
+  property bool watchOver: false
+  property bool _asking: false                             // the listener was told to, and not to stop
+  property int _watch: 0                                   // the answer to an older question isn't this one's
+  onWatchableChanged: _ask(watchable)
+  function _ask(on) {
+    watchLimit.stop()
+    const mine = ++_watch
+    watchOver = false
+    if (!on) { if (_asking) { _asking = false; svc.watchContacts(false) } return }
+    _asking = true
+    svc.watchContacts(true, function(ok, e, reply) {
+      if (mine !== root._watch) return
+      const seconds = CallSetup.watchSeconds(reply)
+      if (!ok) { root._asking = false; root.watchOver = true }
+      else if (seconds > 0) { watchLimit.interval = seconds * 1000; watchLimit.restart() }
+    })
+  }
+  Timer { id: watchLimit; objectName: "watchLimit"; onTriggered: { root._ask(false); root.watchOver = true } }
 
   Resource {
     id: status_
@@ -67,9 +91,25 @@ Item {
   }
   function load(force) { status_.load(force === true) }
   onShownChanged: if (shown) load()
+  // What this computer lacks (a step with `check`) changes outside the app, by an update or a Bluetooth stick: it is
+  // read again when the user comes back to the window, and by the step's own button (`recheck`).
+  property bool appActive: Qt.application.state === Qt.ApplicationActive
+  onAppActiveChanged: if (appActive && shown && _at && _at.check) load(true)
+  Connections {
+    target: status_
+    function onSucceeded() { root._rechecked(null) }
+    function onFailed(e) { root._rechecked(e) }
+  }
+  function _rechecked(error) {
+    if (busy !== "recheck") return
+    busy = ""
+    tried = ""                                             // an update that isn't there yet can be started again
+    if (error) app.toastError(error)
+  }
   onWantedChanged: if (!wanted) silent = false
 
   Timer {                                                  // the limit for a listener that never answers
+    objectName: "silent"
     interval: 5000
     running: root.wanted && !root.svc.connected && root.busy === ""
     onTriggered: { root.silent = true; root.load(true) }
@@ -116,7 +156,10 @@ Item {
   })
   function run(step) {
     if (step.action === "connect") { root._connect(); return }
+    if (step.action === "contacts-watch") { root._ask(root.watchable); return }
+    if (step.action === "sound-help") { root.app.openPath(root.app.repoPath + "/docs/troubleshooting.md"); return }
     if (root.busy !== "") return
+    if (step.action === "recheck") { root.busy = "recheck"; root.load(true); return }
     if (step.action === "enable") { root.setEnabled(true); return }
     if (step.action === "contacts-on") { root.setContacts(true); return }
     if (step.action === "contacts-install") { root._install(); return }
@@ -130,10 +173,12 @@ Item {
     if (root.app.demo !== "" && step.action === "bluetooth-panel") { root.svc.connectPhone(null); return }      // the demo's iPhone pairs itself
     if (root.app.demo !== "") { root.app.toast("Demo mode: nothing is changed on this computer.", "info"); return }
     root.busy = step.action
+    fixer.action = step.action
     fixer.failed = c.failed
     fixer.command = ["timeout", "60"].concat(c.argv)
     fixer.running = true
   }
+  function runOther(step) { root.run({ action: step.other }) }         // the step's second button
   function _connect() {
     if (root.connecting) return
     root.connecting = true
@@ -144,12 +189,14 @@ Item {
   }
   Process {
     id: fixer
+    property string action: ""
     property string failed: ""
     stdout: StdioCollector { id: said }
     onExited: function(code) {
       root.busy = ""
       // The shell's IPC answers "false" when the bar has no Bluetooth button to open the panel from.
       if (code !== 0 || String(said.text).trim() === "false") root.app.toast(failed, "error")
+      else root.tried = action
       root.load(true)
     }
   }
