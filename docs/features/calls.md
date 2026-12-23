@@ -63,6 +63,8 @@ read there is [about WirePlumber's settings](../troubleshooting.md#this-computer
 The iPhone should reconnect by itself when it comes back in range. If it doesn't, press Connect on the Calls page, or tap
 this computer's name in the iPhone's Bluetooth settings.
 
+![Calls, step 2 for an iPhone that was paired before: Connect, and Open Bluetooth beside it](../screenshots/calls-reconnect.png)
+
 ## Use it
 
 | Where | What |

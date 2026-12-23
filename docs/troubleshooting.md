@@ -265,6 +265,8 @@ The ✕ hides the popup for that call only. Open Calls in iOS Studio: the call h
 
 The iPhone is connected over Bluetooth, but it doesn't pass its calls to this computer. That can happen when it reconnects by itself.
 
+![Calls, step 2: Alex's iPhone is connected, but not for calls, with Try again](screenshots/calls-not-for-calls.png)
+
 - On the iPhone, open Settings › Bluetooth, tap this computer's name to disconnect, and tap it again. Then press Try again.
 - If that doesn't help, turn Bluetooth off and on again on the iPhone.
 - If it still doesn't: on the iPhone, tap ⓘ next to this computer and choose Forget This Device. Then pair it again in Omarchy's Bluetooth panel (Super + Ctrl + B, or Open Bluetooth on the Calls page), with the iPhone's Settings › Bluetooth open.

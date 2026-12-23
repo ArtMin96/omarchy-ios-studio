@@ -628,8 +628,17 @@ Packages that ship prebuilt binaries for Apple platforms only, or that need macO
 ![The popup for a ringing iPhone: photo, name and number, Decline and Answer](screenshots/calls-popup-ringing.png)
 
 1. Open Calls in the sidebar and press Turn on phone calls. The page shows one step at a time and goes on by itself.
+
+   ![Calls, step 1: Turn on phone calls](screenshots/calls-turn-on.png)
+
 2. On the iPhone, open Settings › Bluetooth and stay there. Press Open Bluetooth, pick your iPhone in Omarchy's Bluetooth panel and confirm the code on both. You do this once.
+
+   ![Calls, step 2: Connect your iPhone, with the Open Bluetooth button](screenshots/calls-connect.png)
+
 3. For names, photos and your recent calls, press Show contacts, then turn on Sync Contacts on the iPhone: Settings › Bluetooth, ⓘ next to this computer. If a part is missing, the button installs it with one password. Not now skips this step.
+
+   ![Calls, step 3: where Sync Contacts is on the iPhone](screenshots/calls-setup.png)
+
 4. The iPhone's calls show in a small popup, also while iOS Studio is closed. Answer or decline there. During a call it's a slim bar: the arrow opens the keypad and the rest, and you can drag it where you like.
 5. To call someone, open Calls and type a name or a number.
 
