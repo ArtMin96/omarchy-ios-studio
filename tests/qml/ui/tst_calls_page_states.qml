@@ -51,9 +51,15 @@ TestCase {
         }
       }
 
-      // ---- the listener
+      // ---- the listener: at the socket or not (`there`), and connected only for a service that asks, as AppState binds
+      // CallService.active to callSetup.wanted. `opened` counts how often it was asked to connect.
       property var calls: QtObject {
-        property bool connected: true
+        property bool there: true
+        readonly property bool active: !!app.callSetup && app.callSetup.wanted
+        property int opened: 0
+        onActiveChanged: if (active) opened++
+        property bool connected: there && active
+        property var asked: []                                    // the questions about the lists, without the photos
         property string serviceState: "ready"
         property string computer: "omarchy"
         property string iphone: "ready"
@@ -73,6 +79,7 @@ TestCase {
         function request(cmd, cb) {
           if (!cb) return
           if (cmd.cmd === "photo") return cb(true, null, { path: "" })
+          asked = asked.concat([cmd.cmd])
           if (refuses) return cb(false, refuses, null)
           const n = cmd.cmd === "contacts" && cmd.query ? 0 : people
           const items = []
@@ -118,7 +125,7 @@ TestCase {
   }
   function field() { return find(i => i.placeholder !== undefined && i.focusField !== undefined) }
   function step() { const g = app.callSetup.guide; return g ? g.step + " " + g.id : "none" }
-  function off() { app.status = Object.assign({}, app.status, { enabled: false, running: false, contacts: false }); app.calls.connected = false; app.calls.phones = []; app.calls.iphone = "none" }
+  function off() { app.status = Object.assign({}, app.status, { enabled: false, running: false, contacts: false }); app.calls.there = false; app.calls.phones = []; app.calls.iphone = "none" }
   function have(n) { app.calls.people = n; app.calls.book++; frame() }       // the iPhone's lists were read
   function tab(label) {
     const t = find(i => i.text === label && i.elide === Text.ElideNone && i.kind === undefined)
@@ -138,15 +145,18 @@ TestCase {
 
   // ------------------------------------------------------------ before `calls status` has answered
 
+  // Neither the helper nor the listener has answered: calls are off, or the listener is only starting.
   function test_nothing_is_claimed_before_the_first_answer_data() {
     return [{ tag: "calls are off", off: true, then: "1 off", says: "Turn on phone calls" },
             { tag: "calls are on", off: false, then: "none", says: "No recent calls" }]
   }
   function test_nothing_is_claimed_before_the_first_answer(d) {
     if (d.off) off()
+    app.calls.there = false
     app.hold = true
     open()
     compare(app.asked, 1)
+    compare(app.calls.opened, 1)                                  // the socket is tried at once, beside the helper
     compare(view.checking, true)
     claimsNothing()
     verify(!sees("Checking phone calls"))                          // usually it is over before anybody could read it
@@ -157,6 +167,7 @@ TestCase {
     keyClick(Qt.Key_Return)
     compare(app.calls.dialled.length, 0)
 
+    app.calls.there = !d.off
     app.answer()
     frame()
     compare(view.checking, false)
@@ -164,17 +175,145 @@ TestCase {
     compare(step(), d.then)
     verify(d.off ? button(d.says) : sees(d.says))
     compare(field() !== null, !d.off)
+    compare(app.calls.active, !d.off)                             // calls are off: the socket is let go
+  }
+
+  // ------------------------------------------------------------ the listener answers before the helper
+  // `calls status` is a process (0.2 to 1 s); the listener's socket answers in milliseconds, and a listener with an iPhone
+  // whose lists it has read says all there is to know. Whatever comes first, nothing untrue is shown for a moment.
+
+  function rows() { return find(i => i.rowHeight !== undefined && i.source !== undefined).contentItem.children.filter(r => r.person !== undefined && r.person !== null) }
+  function test_the_listener_first_then_the_helper() {
+    app.calls.people = 3
+    app.hold = true
+    open()
+    compare(app.callSetup.info, null)                             // the helper hasn't answered
+    compare(app.asked, 1)
+    compare(view.checking, false)
+    verify(field() !== null)
+    verify(sees("Recents") && sees("Person 0"))
+    for (const said of ["Checking phone calls", "Turn on", "Connect iPhone", "Couldn't"]) verify(!sees(said), said)
+    for (const k of "4155550123") keyClick(k)                     // and it can call
+    keyClick(Qt.Key_Return)
+    compare(app.calls.dialled.join(), "4155550123")
+    view.goBack()
+    frame()
+
+    const before = rows(), asked = app.calls.asked.length, opened = app.calls.opened
+    verify(before.length === 3)
+    app.answer()                                                  // the helper agrees: nothing happens
+    frame()
+    verify(app.callSetup.info !== null)
+    compare(step(), "none")
+    compare(app.calls.asked.length, asked)                        // no list is asked for again
+    compare(app.calls.opened, opened)                             // nor the socket
+    const after = rows()
+    compare(after.length, 3)
+    for (let i = 0; i < 3; i++) verify(after[i] === before[i], "row " + i + " is the same object")
+    verify(sees("Person 0"))
+  }
+  // The listener can only say that everything is there. What is missing has its reasons with the helper: until that
+  // one answers, the page says nothing about it, and never an empty list.
+  function test_the_listener_first_and_something_is_missing_data() {
+    return [{ tag: "no iPhone", phones: [], iphone: "none", contacts: "", then: "2 pair" },
+            { tag: "the iPhone doesn't share its contacts", contacts: "not-allowed", then: "3 sync-contacts" },
+            { tag: "contacts are off", contacts: "off", status: { contacts: false }, then: "3 contacts-off" },
+            { tag: "the lists are being read", contacts: "loading", then: "none" }]         // an ordinary day: no step, and no list yet
+  }
+  function test_the_listener_first_and_something_is_missing(d) {
+    if (d.phones) { app.calls.phones = d.phones; app.calls.iphone = d.iphone; app.calls.iphoneName = "" }
+    app.calls.contacts = d.contacts
+    if (d.status) app.status = Object.assign({}, app.status, d.status)
+    app.calls.people = 3
+    app.hold = true
+    open()
+    compare(app.calls.connected, true)
+    compare(view.checking, true)
+    claimsNothing()
+    verify(!sees("Person 0"))
+    app.answer()
+    frame()
+    compare(app.callSetup.current ? app.callSetup.current.step + " " + app.callSetup.current.id : "none", d.then)
+    verify(!sees("No recent calls") && !sees("Person 0"))
+  }
+  // The helper says off although a listener answered (it is being stopped): the helper is who knows.
+  function test_the_listener_first_and_the_helper_says_off() {
+    app.status = Object.assign({}, app.status, { enabled: false, running: false, contacts: false })
+    app.calls.people = 3
+    app.hold = true
+    open()
+    verify(sees("Person 0"))
+    app.answer()
+    frame()
+    compare(step(), "1 off")
+    compare(app.calls.active, false)
+    verify(!sees("Person 0") && !sees("Recents"))
+    compare(field(), null)
+  }
+  // The helper can't be run at all, and the listener works: so does the page.
+  function test_the_listener_first_and_the_helper_fails() {
+    app.calls.people = 3
+    app.hold = true
+    app.broken = { code: "helper-timeout", message: "The helper took too long to answer." }
+    open()
+    verify(sees("Person 0"))
+    app.answer()
+    frame()
+    verify(app.callSetup.error !== null)
+    compare(app.calls.active, true)
+    verify(sees("Person 0"))
+    verify(!sees("Couldn't check phone calls"))
+    app.calls.there = false                                       // the listener goes: now nothing is known
+    frame()
+    verify(sees("Couldn't check phone calls"))
+    compare(app.calls.active, false)                              // and nothing goes on trying behind the error
+    verify(!sees("Person 0"))
+  }
+
+  // ------------------------------------------------------------ the helper answers, the listener never does
+
+  function test_the_helper_first_and_the_listener_never() {
+    app.calls.there = false
+    app.hold = true
+    open()
+    compare(view.checking, true)
+    compare(app.calls.opened, 1)
+    verify(!timer("silent").running)                              // calls may as well be off: nothing is counted yet
+    app.answer()                                                  // they are on
+    frame()
+    compare(view.checking, false)
+    compare(app.calls.opened, 1)                                  // the same try goes on
+    compare(app.calls.active, true)
+    verify(timer("silent").running)
+    for (const said of ["Turn on", "Connect iPhone", "No recent calls", "No contacts", "Couldn't", "Person 0"]) verify(!sees(said), said)
+    verify(!sees("Checking phone calls"))                         // usually the listener is only a moment late
+    slow()
+    verify(sees("Checking phone calls…"))
+    verify(!sees("No recent calls"))
+    timer("silent").triggered()                                   // it had its time
+    frame()
+    compare(step(), "1 listener")
+    verify(sees("The calls service isn't running"))
+    verify(!sees("Checking phone calls") && !sees("No recent calls"))
+  }
+  function timer(name) {
+    const all = app.callSetup.data
+    for (let i = 0; i < all.length; i++) if (all[i] && all[i].objectName === name) return all[i]
+    return null
   }
 
   // The field wasn't there when the page was opened, so it couldn't take the keys then.
-  function test_the_field_takes_the_keys_when_it_comes() {
+  function test_the_field_takes_the_keys_when_it_comes_data() { return [{ tag: "with the helper's answer", by: "helper" }, { tag: "with the listener's", by: "listener" }] }
+  function test_the_field_takes_the_keys_when_it_comes(d) {
+    app.calls.there = false
     app.hold = true
     open()
     view.activated({})                                            // as the window does when the page is shown
     wait(0)                                                       // and what it asked for has happened: there was no field
     compare(field(), null)
     app.calls.people = 2
-    app.answer()
+    app.calls.there = true
+    if (d.by === "helper") app.answer()
     tryVerify(() => field() !== null && field().editing)
     for (const k of "4155550123") keyClick(k)
     frame()
@@ -187,7 +326,9 @@ TestCase {
 
   function test_the_status_cant_be_read() {
     app.broken = { code: "helper-timeout", message: "The helper took too long to answer.", fix: { label: "Open Setup", page: "setup", step: "tools" } }
+    app.calls.there = false                                       // and no listener says anything either
     open()
+    compare(app.calls.active, false)                              // nothing goes on trying behind the error
     verify(sees("Couldn't check phone calls"))
     verify(sees("The helper took too long to answer."))           // the reason, and its way out
     compare(field(), null)
@@ -208,6 +349,7 @@ TestCase {
   // Without a fix there is only the one button.
   function test_the_status_cant_be_read_and_nothing_fixes_it() {
     app.broken = { code: "failed", message: "Phone calls couldn't be checked." }
+    app.calls.there = false
     open()
     verify(sees("Phone calls couldn't be checked."))
     verify(button("Try again"))
@@ -246,7 +388,7 @@ TestCase {
   }
   function test_a_slow_list_says_what_it_waits_for(d) {
     app.calls.contacts = d.contacts
-    app.calls.connected = d.connected
+    app.calls.there = d.connected
     open()
     compare(step(), "none")
     verify(!sees(d.says) && !sees("No recent calls"))             // not at once: it usually takes a moment only
@@ -254,7 +396,7 @@ TestCase {
     verify(sees(d.says))
     verify(!sees("No recent calls"))
     app.calls.people = 1
-    app.calls.connected = true
+    app.calls.there = true
     app.calls.contacts = "ready"
     tryVerify(() => sees("Person 0"))
     verify(!sees(d.says))

@@ -40,9 +40,10 @@ PageFrame {
   property string dialling: ""                  // who is being called: PhoneBook.key(person), or "number"
 
   // What stands in the way of calling at all, else of the lists. Until `calls status` has answered once nothing is known:
-  // the page then shows neither the field nor a list, and claims nothing.
-  readonly property bool checking: !setup.info && !setup.error
-  readonly property bool unknown: !!setup.error && !setup.info
+  // the page then shows neither the field nor a list, and claims nothing. Unless the listener has said meanwhile that
+  // everything is there (setup.proven, a few milliseconds after the page opens): then the page is there too.
+  readonly property bool checking: !setup.info && !setup.error && !setup.proven
+  readonly property bool unknown: !!setup.error && !setup.info && !setup.proven
   readonly property var guide: setup.guide
   readonly property bool closed: checking || unknown || (!!guide && guide.step < 3)
   readonly property bool guided: !!guide && guide.step >= 3                  // no lists yet, but numbers can be called
