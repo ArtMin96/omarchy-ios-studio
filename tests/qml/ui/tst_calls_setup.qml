@@ -609,7 +609,6 @@ TestCase {
     verify(sees("Another iPhone, or this one never connects?"))
     verify(button("Connect") && button("Open Bluetooth"))
     press("Open Bluetooth")
-    if (Quickshell.started.length === 0) skip("pages/CallsPage.qml doesn't pass on CallGuide's other() yet: onOther: page.setup.runOther(page.guide)")
     verify(Quickshell.started[0].command.includes("omarchy.bluetooth"))
     compare(app.calls.connectCb, null)
   }
@@ -625,7 +624,7 @@ TestCase {
     app.calls.connecting = false                                  // it couldn't
     frame()
     compare(step(), "2 not-for-calls")
-    verify(sees("Alex's iPhone is connected, but not for calls"))
+    verify(sees("Alex's iPhone is connected, but not\u00a0for\u00a0calls"))
     verify(sees("Tap “omarchy” to disconnect, and tap it again"))
     press("Try again")
     verify(app.calls.connectCb)

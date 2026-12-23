@@ -241,7 +241,8 @@ TestCase {
   }
   function test_a_slow_list_says_what_it_waits_for_data() {
     return [{ tag: "read again", contacts: "loading", connected: true, says: "Reading your iPhone's contacts and recent calls…" },
-            { tag: "the listener starts", contacts: "", connected: false, says: "Looking for your iPhone…" }]
+            { tag: "the listener starts", contacts: "", connected: false, says: "Checking phone calls…" },
+            { tag: "the listener hasn't said yet what the iPhone shares", contacts: "", connected: true, says: "Reading your iPhone's contacts and recent calls…" }]
   }
   function test_a_slow_list_says_what_it_waits_for(d) {
     app.calls.contacts = d.contacts

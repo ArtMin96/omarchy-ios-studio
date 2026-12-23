@@ -67,8 +67,9 @@ TestCase {
     verify(paired.text.includes("Another iPhone, or this one never connects? Open Bluetooth and pair it again."))
 
     const not = l => shown(status(), live(Object.assign({ iphone: "connected", connecting: false }, l)))
-    compare(not({ iphoneName: "Alex's iPhone" }).title, "Alex's iPhone is connected, but not for calls")
-    compare(not({}).title, "Your iPhone is connected, but not for calls")
+    // "not for calls" stays on one line: the title is two lines in the guide, and the second isn't "calls" alone
+    compare(not({ iphoneName: "Alex's iPhone" }).title, "Alex's iPhone is connected, but not\u00a0for\u00a0calls")
+    compare(not({}).title, "Your iPhone is connected, but not\u00a0for\u00a0calls")
     compare(not({}).text, "On the iPhone, open Settings\u00a0›\u00a0Bluetooth.\nTap “omarchy” to disconnect, and tap it again.")
     verify(not({ computer: "" }).text.includes("Tap this computer's name to disconnect"))
     compare(not({}).label, "Try again")

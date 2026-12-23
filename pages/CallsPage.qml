@@ -236,6 +236,7 @@ PageFrame {
         computer: page.svc.computer
         arrived: page.arrived ? CallSetup.arrivedText(page.book.contacts.total, page.book.recents.total) : ""
         onAction: page.setup.run(page.guide)
+        onOther: page.setup.runOther(page.guide)
         onLater: page.setup.notNow()
       }
     }
@@ -324,7 +325,9 @@ PageFrame {
       anchors.fill: parent
       anchors.bottomMargin: page._margin
       visible: page.waiting && page.slow
-      text: page.checking ? "Checking phone calls…" : page.loading ? "Reading your iPhone's contacts and recent calls…" : "Looking for your iPhone…"
+      // The helper hasn't answered, or the listener hasn't. Once that one has, there is an iPhone (else a step of the
+      // guide stands here) and what is missing are its lists.
+      text: page.checking || !page.svc.connected ? "Checking phone calls…" : "Reading your iPhone's contacts and recent calls…"
     }
   }
 
