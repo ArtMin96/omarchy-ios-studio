@@ -32,6 +32,9 @@ esac
 # asyncio with what it brings, and the listener's modules that need it or are only the listener's
 LISTENERS = {"asyncio", "concurrent.futures", "logging", "ssl", "iosstudio.calls.phonebook", "iosstudio.calls.contacts",
              "iosstudio.calls.model", "iosstudio.calls.lists", "iosstudio.calls.sdp", "iosstudio.calls.listener"}
+# the build machinery, which the units' quoting rules once lived with (now core/unitfile.py)
+PROJECTS = {"iosstudio.features.projects", "iosstudio.features.projects.renew", "iosstudio.features.projects.build",
+            "iosstudio.features.projects.store"}
 
 
 @pytest.fixture
@@ -53,13 +56,13 @@ def loaded(tmp_path):
     return run
 
 
-@pytest.mark.parametrize("action", ["status", "enable", "restart", "disable"])
-def test_a_calls_command_loads_nothing_of_the_listener(loaded, action):
-    if action in ("restart", "disable"):
+@pytest.mark.parametrize("action", ["status", "enable", "restart", "refresh", "disable"])
+def test_a_calls_command_loads_nothing_of_the_listener_or_of_projects(loaded, action):
+    if action in ("restart", "refresh", "disable"):
         loaded("calls", "enable")                          # there is something to start again, and to turn off
     modules = loaded("calls", action)
     assert "iosstudio.features.calls.unit" in modules       # the command's own code did run
-    assert sorted(modules & LISTENERS) == []
+    assert sorted(modules & (LISTENERS | PROJECTS)) == []
 
 
 def test_the_status_of_a_demo_loads_nothing_of_the_listener(loaded):

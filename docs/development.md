@@ -54,6 +54,7 @@ helper/
       xtool_yml.py           xtool.yml reader and a key update that keeps the rest of the file
       desktop.py             show_in_folder() (FileManager1 over D-Bus, nautilus, xdg-open) and choose() (the portal's
                              file chooser through portal_chooser.py, zenity, kdialog): each way feature-detected
+      unitfile.py            exec_path(), condition_path(): a path in the text of a systemd unit (renew and calls)
       portal_chooser.py      a child-process script for the system Python with PyGObject (never imported by the helper)
     calls/                 phone calls: the background listener (systemd user unit), not part of the helper's commands
                              ([calls-protocol.md](calls-protocol.md)). listener.py joins protocol.py, model.py, commands.py, server.py

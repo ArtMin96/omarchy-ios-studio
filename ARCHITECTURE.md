@@ -58,7 +58,7 @@ data with no side effects, on a separate socket (`ios-studio-demo/`).
 
 | Layer | Folder | What's in it |
 |---|---|---|
-| Helper core | `helper/iosstudio/core/` | `output` (the JSON protocol), `subproc` (`Runner`, `tool_env`), `appdirs` (XDG paths), `fileio` (locks, atomic writes), `flags`, `jsonc`, `xtool_yml`, `desktop` (file manager and file chooser) |
+| Helper core | `helper/iosstudio/core/` | `output` (the JSON protocol), `subproc` (`Runner`, `tool_env`), `appdirs` (XDG paths), `fileio` (locks, atomic writes), `flags`, `jsonc`, `xtool_yml`, `desktop` (file manager and file chooser), `unitfile` (paths in systemd units) |
 | Helper features | `helper/iosstudio/features/` | one module or package per helper group (`projects/`, `setup/`, `updates/`, `watch/`, `packages/`, `hotreload/`, `testing/`, `editor_setup/`, `agents/`, `format.py`, `account.py`, …). `setup/channel.py` resolves the versions Setup installs (the update channel's pins) and keeps an update's backups; `updates/` checks upstream releases and applies toolchain updates with them (see [docs/features/toolchain-updates.md](docs/features/toolchain-updates.md)). `cli.py` maps a group to its module and imports it lazily. |
 | Helper demo | `helper/iosstudio/demo/` | the made-up answers for demo mode |
 | In-app runtime | `templates/hot-reload/` | the only iOS Studio code that runs inside the user's app: the Swift package hot reload copies into a project (`full/`: C loader + Swift API; `stub/`: the same API as no-ops). See [docs/features/hot-reload.md](docs/features/hot-reload.md) |
