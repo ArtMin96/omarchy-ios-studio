@@ -16,6 +16,7 @@ from iosstudio.core.subproc import demo_delay
 from iosstudio.demo import demo_art
 from iosstudio.device.demo.core import APPS, DIR, FILE_SHARING, TEAM, UDID, event, installed, pids, running
 from iosstudio.device.features.apps.index import AppIndex, bundle_dir, compose, fetch_icons
+from iosstudio.device.features.apps.private import refuse_launch, refuse_private
 
 INDEX = AppIndex(DIR)
 _BY_ID = {bid: (name, hue, shape, dev, mb) for name, bid, hue, shape, dev, _, mb in APPS}
@@ -109,6 +110,8 @@ def register(reg):
 
     @reg.command("app.launch")
     async def launch(ctx, a):
+        bid = str(a.get("bundleId") or "")
+        await refuse_launch(bid, a.get("args"), a.get("env"), lambda: INDEX.lookup(UDID, bid.strip(), _fetch))
         if a.get("console") and ctx.registry.has("console.launch"):   # print() output: console.py
             return await ctx.registry.lookup("console.launch")(ctx, a)
         running.add(a.get("bundleId"))
@@ -118,6 +121,7 @@ def register(reg):
 
     @reg.command("app.kill")
     def kill(ctx, a):
+        refuse_private(a.get("bundleId"))
         running.discard(a.get("bundleId"))
         announce_running()
         return {"bundleId": a.get("bundleId"), "killed": [812]}

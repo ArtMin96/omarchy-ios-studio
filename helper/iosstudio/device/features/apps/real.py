@@ -4,6 +4,8 @@ app.install / app.uninstall (install.py) and the app list cache's hooks (index.p
 
 The app list itself is cached per device in index.py (INDEX); this module adds
 what changes all the time (running/pid) or lives elsewhere (icon files, sizes) to each reply.
+app.launch and app.kill refuse the iPhone's apps for calls, contacts and messages (`private-app`), and
+app.launch gives no arguments or environment to one of the iPhone's own apps (`system-app`): private.py.
 While the tunnel is (re)connecting a cached list answers at once (stale, running as last seen) and
 an `apps` event follows once the phone is reachable (_catch_up)."""
 from __future__ import annotations
@@ -19,7 +21,8 @@ from iosstudio.device import link
 from iosstudio.device.features.apps import index, install
 from iosstudio.device.features.apps.index import INDEX, bundle_dir, compose, device_fetcher, fetch_icons, size_fetcher
 from iosstudio.device.features.apps.install import forget_containers
-from iosstudio.device.features.apps.lookup import exe_path
+from iosstudio.device.features.apps.lookup import exe_path, launch_allowed
+from iosstudio.device.features.apps.private import refuse_private
 from iosstudio.device.real import core
 from iosstudio.device.real.core import dlog, emit, err, icon_path, is_connection_error, write_bytes
 
@@ -178,12 +181,14 @@ def register(reg):
         bid = a.get("bundleId")
         if not bid:
             raise err("bad-args", "Which app? (bundleId missing)")
+        refuse_private(bid)     # before the iPhone is asked for anything
         # console: true captures print() output (features/console.py), which calls back here
         # with the stdio socket's identifier in `_stdio`.
         stdio = a.get("_stdio") if isinstance(a.get("_stdio"), uuid.UUID) else None
         if a.get("console") and stdio is None and d.registry.has("console.launch"):
             return await d.registry.lookup("console.launch")(d, a)
         s, rsd = await d.rsd(a)
+        await launch_allowed(d, s, rsd, a)
         await s.ensure_ddi()
         try:
             async with d.pmd3.AppServiceService(rsd) as svc:
@@ -213,6 +218,7 @@ def register(reg):
         bid = a.get("bundleId")
         if not bid:
             raise err("bad-args", "Which app? (bundleId missing)")
+        refuse_private(bid)
         s, rsd = await d.rsd(a)
         pids = await app_pids(d, s, rsd, bid)
         async with d.pmd3.AppServiceService(rsd) as svc:

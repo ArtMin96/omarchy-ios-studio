@@ -11,6 +11,11 @@ the audit finds nothing. So every command first targets the app (bundleId, or th
 apps in turn) and checks that the first focus event comes from that pid; an element's pid is the
 first 4 bytes (little-endian) of its platform element value. That check is the `wrong-app` guard.
 
+The iPhone's apps for calls, contacts and messages are refused (`private-app`, features/apps/private.py):
+asked for by bundleId, before anything is opened on the iPhone, and found in front, where the pick stops
+instead of going on to the app behind. A call's banner over an app belongs to another process, so the
+walk leaves its elements out and a press on them is `stale-element` or `no-element` (the pid check above).
+
 The tree is a focus walk (VoiceOver order, first to last). Ids ('e1', 'e2', ...) map to the elements
 of the last walk on that device and go stale once the screen changes. Shaping and matching are in
 helper/iosstudio/features/ui_inspect.py.
@@ -25,6 +30,7 @@ from pymobiledevice3.services.accessibilityaudit import AccessibilityAudit, Dire
 
 from iosstudio.device.features.apps.index import INDEX, bundle_dir, device_fetcher
 from iosstudio.device.features.apps.lookup import exe_path, find_app
+from iosstudio.device.features.apps.private import refuse_private
 from iosstudio.device.real import core
 from iosstudio.device.real.core import classify, dlog, err
 from iosstudio.features import ui_inspect as U
@@ -166,8 +172,10 @@ async def _running_apps(d, s, rsd) -> list[tuple[int, str]]:
 
 async def front_app(d, s, rsd, ax, bundle_id: str | None) -> dict:
     """Target the app in front: {"bundleId", "pid", "first": first focus event}. Raises wrong-app
-    (bundleId given but that app isn't in front) or no-app-in-front."""
+    (bundleId given but that app isn't in front), no-app-in-front, or private-app (an app for calls,
+    contacts or messages was asked for or is in front)."""
     if bundle_id:
+        refuse_private(bundle_id)
         from iosstudio.device.features.apps.real import app_pids  # noqa: PLC0415  (loaded by the same registry)
         try:
             app = await find_app(s.udid, bundle_id, device_fetcher(d.pmd3, rsd))
@@ -176,6 +184,7 @@ async def front_app(d, s, rsd, ax, bundle_id: str | None) -> dict:
         if app is None:
             raise err("wrong-app", f"{bundle_id} isn't installed on this iPhone.")
         real = app["bundleId"]
+        refuse_private(real)     # the id as the iPhone spells it
         pids = await app_pids(d, s, rsd, real)
         if not pids:
             raise err("wrong-app", f"{real} isn't running. Launch it first and keep it in front.")
@@ -190,6 +199,7 @@ async def front_app(d, s, rsd, ax, bundle_id: str | None) -> dict:
         tried.append(bid)
         first = await target(ax, pid, wait=1.0)
         if first is not None:
+            refuse_private(bid, in_front=True)     # `first` is dropped unread; no older app is tried
             return {"bundleId": bid, "pid": pid, "first": first}
     raise err("no-app-in-front", "Couldn't find the app in front. Unlock the iPhone and open the app, or pass "
               "its bundleId.", None, f"tried {tried}")
@@ -314,6 +324,7 @@ async def press_bytes(ax, b: bytes) -> None:
 def register(reg):
     @reg.command("ui.tree")
     async def c_ui_tree(d, a):
+        refuse_private(a.get("bundleId"))
         s, rsd = await d.rsd(a)
         async with _lock(s):
             async with ax_session(s) as ax:
@@ -328,6 +339,7 @@ def register(reg):
     async def c_ui_press(d, a):
         if not a.get("id") and not a.get("label"):
             raise err("bad-args", "Which element? Pass an element id from the last screen read, or a label.")
+        refuse_private(a.get("bundleId"))
         s, rsd = await d.rsd(a)
         t0 = time.monotonic()
         async with _lock(s):
@@ -363,6 +375,7 @@ def register(reg):
 
     @reg.command("ui.audit")
     async def c_ui_audit(d, a):
+        refuse_private(a.get("bundleId"))
         s, rsd = await d.rsd(a)
         types = a.get("types")
         if types is not None and not isinstance(types, list):

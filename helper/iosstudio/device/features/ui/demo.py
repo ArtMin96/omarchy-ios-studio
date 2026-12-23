@@ -11,6 +11,7 @@ import time
 
 from iosstudio.core.subproc import demo_delay
 from iosstudio.device.demo.core import APPS, pids, running
+from iosstudio.device.features.apps.private import refuse_private
 from iosstudio.features import ui_inspect as U
 
 WEATHER = next(b for n, b, *_ in APPS if n == "WeatherGlance")
@@ -81,7 +82,10 @@ def _tree(a) -> dict:
 
 
 def _guard(a):
+    """As the real side's front_app(): an app for calls, contacts or messages is refused, asked for or in front."""
     want = a.get("bundleId")
+    refuse_private(want)
+    refuse_private(front(), in_front=True)
     if want and U.match_bundle([b for _, b, *_ in APPS], want) != front():
         from iosstudio.core.output import HelperError
         raise HelperError("wrong-app", f"Another app is in front, not {want}. Bring it to the front and try again.")

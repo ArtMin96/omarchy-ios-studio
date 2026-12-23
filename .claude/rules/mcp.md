@@ -23,6 +23,9 @@ Full explanation: [docs/mcp.md#for-tool-authors](../../docs/mcp.md#for-tool-auth
 - Nothing for phone calls, contacts or recent calls: no tool, parameter, resource or `ios_open_app` page, and no
   code that names the helper group `calls` or the calls listener (SECURITY.md). `tests/mcp/test_mcp_no_calls.py`
   checks it; don't loosen that test to add one.
+- The iPhone's own apps for calls, contacts and messages are refused by the device daemon (`private-app`,
+  `helper/iosstudio/device/features/apps/private.py`), not by the tools: pass the bundle id on and let the error
+  through. A tool with a parameter that names an app goes in the table of `tests/mcp/test_mcp_private_apps.py`.
 
 ## Time
 
