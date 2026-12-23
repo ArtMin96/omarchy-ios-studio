@@ -9,14 +9,13 @@ import select
 import shutil
 import socket
 import subprocess
-import tempfile
 import time
 import unittest
 from pathlib import Path
 
 from support import ROOT, write_exe
 from support.fake_desktop_bus import CONFIG, SYSTEM_PYTHON, has_pygobject
-from support.short_dir import short_root
+from support.short_dir import short_dir
 
 IPHONE = "AA:BB:CC:DD:EE:FF"
 WAIT = 15        # seconds: an upper bound for a slow machine
@@ -229,7 +228,7 @@ class CallsBus:
             if os.environ.get("IOSSTUDIO_TESTS_DBUS") == "required":     # CI: these must not skip unnoticed
                 raise RuntimeError("dbus-daemon or the system Python's PyGObject is missing")
             raise unittest.SkipTest("needs dbus-daemon and PyGObject")
-        self.tmp = Path(tempfile.mkdtemp(prefix="calls-", dir=short_root()))      # short: sockets go here
+        self.tmp = short_dir("calls-")      # short: sockets go here
         sock, conf = self.tmp / "bus", self.tmp / "bus.conf"
         conf.write_text(CONFIG.format(sock=sock))
         self.address = f"unix:path={sock}"
@@ -324,7 +323,7 @@ class ListenerProcess:
         write_exe(tools / "systemctl", '#!/bin/sh\necho "$*" >> "$FAKE_QS/systemctl"\n')
         self.set_streams(*streams)
         self.log_path = self.tmp / "listener.log"
-        self.runtime = Path(tempfile.mkdtemp(prefix="calls-", dir=short_root()))
+        self.runtime = short_dir("calls-")
         self.socket = self.runtime / "calls.sock"
         address = bus.address if bus else "unix:path=/nonexistent"
         # Every folder by name: the listener may rewrite its unit file, and must never find the user's own.

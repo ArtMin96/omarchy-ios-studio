@@ -19,15 +19,13 @@ tests by folder.
 """
 from __future__ import annotations
 
-import atexit
 import os
-import shutil
 import tempfile
 from pathlib import Path
 
 import pytest
 
-from support import real_system
+from support import real_system, short_dir
 
 _XDG = ("XDG_STATE_HOME", "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_RUNTIME_DIR")
 _SOCKET_ROOM = 60   # the daemon's socket names go under the runtime dir; AF_UNIX paths stop at 107 bytes
@@ -74,9 +72,9 @@ def pytest_configure(config):
         os.makedirs(os.environ[var], mode=0o700, exist_ok=True)
     runtime = _TMP / "run"
     if len(str(runtime)) > 107 - _SOCKET_ROOM:   # a long --basetemp: keep sockets short, removed at exit
-        runtime = Path(tempfile.mkdtemp(prefix="iost-run-", dir="/tmp"))
-        atexit.register(shutil.rmtree, runtime, ignore_errors=True)
+        runtime = short_dir.in_tmp("iost-run-")
     os.environ["IOSSTUDIO_RUNTIME_DIR"] = str(runtime)
+    short_dir.use(runtime)                       # the tests' folders for sockets are made in it (support/short_dir.py)
     (_TMP / "tmp").mkdir(mode=0o700, exist_ok=True)
     os.environ["TMPDIR"] = tempfile.tempdir = str(_TMP / "tmp")
     real_system.install(_TMP / "home")

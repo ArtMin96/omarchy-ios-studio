@@ -34,9 +34,10 @@ from iosstudio.calls.phonebook import (
     failure_kind,
 )
 from iosstudio.calls.protocol import Refused
-from support import ROOT, headless
+from support import ROOT
 from support.fake_desktop_bus import CONFIG, SYSTEM_PYTHON, has_pygobject
 from support.pictures import jpeg
+from support.short_dir import short_dir
 
 IPHONE, OTHER = "AA:BB:CC:DD:EE:FF", "AA:BB:CC:DD:EE:00"
 NUMBER = "+37499000000"
@@ -811,7 +812,7 @@ class ObexBus:
             if os.environ.get("IOSSTUDIO_TESTS_DBUS") == "required":
                 raise RuntimeError("dbus-daemon or the system Python's PyGObject is missing")
             raise unittest.SkipTest("needs dbus-daemon and PyGObject")
-        self.tmp = headless.short_folder("obex-")                          # short: sockets go here
+        self.tmp = short_dir("obex-")                          # short: sockets go here
         self.runtime, self.vcf, self.log_path = self.tmp / "run", self.tmp / "phone.vcf", self.tmp / "log"
         self.runtime.mkdir(mode=0o700)
         self.vcf.write_bytes(card(photo=True))

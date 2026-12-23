@@ -8,7 +8,6 @@ import shutil
 import signal
 import socket
 import struct
-import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -18,6 +17,7 @@ from iosstudio.demo import calls_demo
 from iosstudio.features.calls import unit
 from support import helper_json, isolated_env, write_exe
 from support.calls import alive
+from support.short_dir import short_dir
 
 # `systemctl --user …`. Files in $FAKE_SYSTEMD say how it misbehaves: `refuse-<verb>`.
 SYSTEMCTL = """#!/bin/sh
@@ -153,9 +153,7 @@ def listener_at(folder: Path) -> int | None:
 @pytest.fixture
 def demo(tmp_path):
     """A demo in folders of its own: (environment, the folder of its socket)."""
-    runtime = Path(os.environ["IOSSTUDIO_RUNTIME_DIR"])                  # of this test run, and short: a socket goes there
-    runtime.mkdir(mode=0o700, exist_ok=True)
-    folder = Path(tempfile.mkdtemp(prefix="r-", dir=runtime))
+    folder = short_dir("r-")                                            # of this test run, and short: a socket goes there
     env = isolated_env(tmp_path, IOSSTUDIO_DEMO="ready", IOSSTUDIO_RUNTIME_DIR=str(folder), PATH="/usr/bin:/bin")
     env.pop("IOSSTUDIO_DEMO_CALLS", None)
     yield env, folder

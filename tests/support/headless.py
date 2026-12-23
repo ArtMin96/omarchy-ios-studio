@@ -2,16 +2,15 @@
 runtime folder, so nothing appears on (or can reach) the desktop the tests are started from. And a mouse for it."""
 from __future__ import annotations
 
-import os
 import shutil
 import socket
 import struct
 import subprocess
-import tempfile
 import time
 from pathlib import Path
 
 from support import ROOT
+from support.short_dir import short_dir
 
 CONFIG = """output HEADLESS-1 resolution 1280x800 position 0 0
 default_border none
@@ -28,11 +27,8 @@ def missing(kit: bool = True) -> str:
 
 
 def short_folder(prefix: str) -> Path:
-    """A new folder for sockets (their paths stop at 107 bytes): in the run's short runtime folder, which
-    tests/conftest.py puts into pytest's own temp folder, so a killed run leaves nothing loose in /tmp."""
-    root = Path(os.environ.get("IOSSTUDIO_RUNTIME_DIR") or tempfile.gettempdir())
-    root.mkdir(mode=0o700, parents=True, exist_ok=True)
-    return Path(tempfile.mkdtemp(prefix=prefix, dir=root))
+    """A new folder for sockets (their paths stop at 107 bytes): support.short_dir's, under its older name here."""
+    return short_dir(prefix)
 
 
 class Headless:

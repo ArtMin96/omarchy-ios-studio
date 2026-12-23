@@ -4,12 +4,10 @@ stand-ins at the process boundary."""
 from __future__ import annotations
 
 import json
-import os
 import re
 import shutil
 import socket
 import subprocess
-import tempfile
 import threading
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,6 +20,7 @@ from iosstudio.features.calls import commands, contacts, requirements, unit
 from iosstudio.features.setup import runtime
 from support import HELPER, ROOT, helper_json, isolated_env, write_exe
 from support.calls import alive
+from support.short_dir import short_dir
 
 # `systemctl --user …`. Files in $FAKE_SYSTEMD say how it misbehaves: `hang`, or `refuse-<verb>`.
 SYSTEMCTL = """#!/bin/sh
@@ -179,9 +178,7 @@ def test_a_folder_that_systemd_cant_name(monkeypatch, tmp_path):
 @pytest.fixture
 def stubborn(machine):
     """Something at calls.sock that says contacts are on, and refuses to turn them off."""
-    runtime = Path(os.environ["IOSSTUDIO_RUNTIME_DIR"])                  # of this test run, and short: a socket goes there
-    runtime.mkdir(mode=0o700, exist_ok=True)
-    folder = Path(tempfile.mkdtemp(prefix="c-", dir=runtime))
+    folder = short_dir("c-")                                            # of this test run, and short: a socket goes there
     machine.env["IOSSTUDIO_RUNTIME_DIR"] = str(folder)
     server = socket.create_server(str(folder / "calls.sock"), family=socket.AF_UNIX)
 
@@ -225,9 +222,7 @@ def test_the_demo_fails_in_the_same_words(stubborn):
 @pytest.fixture
 def silent(machine):
     """Something at calls.sock that takes every connection and never says a word."""
-    runtime = Path(os.environ["IOSSTUDIO_RUNTIME_DIR"])
-    runtime.mkdir(mode=0o700, exist_ok=True)
-    folder = Path(tempfile.mkdtemp(prefix="c-", dir=runtime))
+    folder = short_dir("c-")                                            # of this test run, and short: a socket goes there
     machine.env["IOSSTUDIO_RUNTIME_DIR"] = str(folder)
     server = socket.create_server(str(folder / "calls.sock"), family=socket.AF_UNIX, backlog=16)
     yield machine

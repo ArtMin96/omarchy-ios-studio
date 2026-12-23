@@ -11,7 +11,6 @@ import socket
 import struct
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 import pytest
@@ -19,6 +18,7 @@ import pytest
 from iosstudio.demo import calls_demo
 from support import HELPER, ROOT, helper_json, isolated_env
 from support.calls import Client, ListenerProcess, alive, until
+from support.short_dir import short_dir
 
 BACK = {"label": "Open Settings", "page": "settings", "section": "calls"}
 NOT_STARTED = {"code": "systemd", "message": "The background service for calls didn't start.", "fix": BACK}
@@ -52,9 +52,7 @@ def started_by_the_helper(pid: int) -> bool:
 @pytest.fixture
 def demo(tmp_path):
     """A demo with nothing set but IOSSTUDIO_DEMO, in folders of its own: (environment, the folder of its socket)."""
-    runtime = Path(os.environ["IOSSTUDIO_RUNTIME_DIR"])                  # of this test run, and short: a socket goes there
-    runtime.mkdir(mode=0o700, exist_ok=True)
-    folder = Path(tempfile.mkdtemp(prefix="d-", dir=runtime))
+    folder = short_dir("d-")                                            # of this test run, and short: a socket goes there
     env = isolated_env(tmp_path, IOSSTUDIO_DEMO="ready", IOSSTUDIO_RUNTIME_DIR=str(folder), PATH="/usr/bin:/bin")
     env.pop("IOSSTUDIO_DEMO_CALLS", None)
     yield env, folder

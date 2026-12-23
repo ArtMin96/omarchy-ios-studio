@@ -12,7 +12,7 @@ import pytest
 import test_calls_phonebook
 
 import support.calls
-from support import fake_desktop_bus, write_exe
+from support import fake_desktop_bus, headless, short_dir, write_exe
 
 
 @pytest.fixture
@@ -80,3 +80,18 @@ def test_a_bus_whose_fake_service_does_not_start_leaves_nothing(module, name, mo
         getattr(module, name)()
     [folder] = made
     assert not folder.exists() and leftovers(folder) == []
+
+
+def test_folders_for_sockets_come_from_one_place_whoever_asks(monkeypatch, tmp_path):
+    """support/short_dir.py makes them, also under the older name in support/headless.py: in the run's own folder, short
+    enough for a socket, and not somewhere else because a test has pointed its own runtime folder there."""
+    monkeypatch.setenv("IOSSTUDIO_RUNTIME_DIR", str(tmp_path / "of-this-test-only"))
+    made = [short_dir.short_dir("a-"), headless.short_folder("b-")]
+    try:
+        assert {folder.parent for folder in made} == {short_dir.short_root()}
+        assert not (tmp_path / "of-this-test-only").exists()
+        for folder in made:
+            assert folder.stat().st_mode & 0o777 == 0o700 and len(str(folder / "calls.sock")) <= 107 - 20
+    finally:
+        for folder in made:
+            folder.rmdir()
