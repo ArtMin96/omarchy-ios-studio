@@ -173,12 +173,14 @@ TestCase {
     verify(label)
     compare(label.truncated, d.width < 500)
     verify(label.x + label.width <= number.x + 0.5)
+    compare(Math.round(number.x), Math.round(label.x + label.contentWidth))      // the number follows the words, cut or not: no hole
     // With its button: nothing reaches under it, and it is inside the row.
     const p = aim("Test Long"), b = anyButton(r)
     const left = b.mapToItem(r, 0, 0).x
     verify(left + b.width <= r.width, "the button ends at " + (left + b.width) + " of " + r.width)
     verify(number.x + number.width <= left, "the number ends at " + (number.x + number.width) + ", the button starts at " + left)
     compare(number.truncated, false)
+    compare(Math.round(number.x), Math.round(label.x + label.contentWidth))
   }
 
   // ------------------------------------------------------------ a number that isn't an ordinary one

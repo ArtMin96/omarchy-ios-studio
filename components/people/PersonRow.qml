@@ -87,7 +87,8 @@ Rectangle {
   }
   AppText {
     id: numberText
-    anchors.left: detailText.visible ? detailText.right : titleText.left
+    anchors.left: titleText.left
+    anchors.leftMargin: detailText.visible ? Math.ceil(detailText.contentWidth) : 0       // after the words as they are drawn: cut ones end earlier
     anchors.baseline: parent.verticalCenter
     anchors.baselineOffset: Style.space(12)
     width: Math.min(implicitWidth, titleText.width)
