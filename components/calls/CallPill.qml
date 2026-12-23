@@ -1,7 +1,7 @@
 import QtQuick
 import qs.Commons
 import qs.Commons as Commons
-import "../common"
+import "../base"
 import "../../lib/Calls.js" as Calls
 import "../../lib/Model.js" as Model
 

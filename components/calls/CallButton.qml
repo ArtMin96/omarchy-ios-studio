@@ -1,6 +1,6 @@
 import QtQuick
 import qs.Commons
-import "../common"
+import "../base"
 
 // The popup's button: ActionButton's pill in a call's own colours, with CallPress's rules. Without `text` it is a
 // circle around its glyph (mute and end beside the caller, in the pill and in the second call's row).

@@ -1,7 +1,7 @@
 import QtQuick
 import qs.Commons
 import qs.Commons as Commons
-import "../common"
+import "../base"
 
 // The popup's rounded card, which grows and shrinks by moving its bottom edge (its top edge with `fromBottom`): a cap
 // that stays, a cap that slides (a transform) and a strip between them that stretches (a transform), so nothing is

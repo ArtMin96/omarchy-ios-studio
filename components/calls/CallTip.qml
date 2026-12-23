@@ -1,7 +1,7 @@
 import QtQuick
 import qs.Commons
 import qs.Commons as Commons
-import "../common"
+import "../base"
 
 // What a control of the popup does, or why it can't now, next to it after a moment under the mouse: the app's tooltip
 // (PanelToolTip) without Qt Quick Controls, and inside the popup's own surface.

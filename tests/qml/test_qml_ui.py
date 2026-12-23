@@ -29,7 +29,8 @@ def tree(tmp_path_factory: pytest.TempPathFactory) -> Path:
                 (copy / file.name).symlink_to(file)
                 if file.suffix == ".qml" and file.read_text().startswith("pragma Singleton"):
                     types.append(f"singleton {file.stem} 1.0 {file.name}\n")
-            (copy / "qmldir").write_text("".join(types))
+            own = folder / "qmldir"                 # a folder that lists its types itself (components/common, components/base)
+            (copy / "qmldir").write_text(own.read_text() if own.is_file() else "".join(types))
     (root / "tests").symlink_to(TESTS)
     return root
 

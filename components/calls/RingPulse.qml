@@ -1,6 +1,6 @@
 import QtQuick
 import qs.Commons
-import "../common"
+import "../base"
 
 // The ringing motion: two rings leave the badge one after the other, then it rests. Opacity and scale only, and no
 // frames are drawn in the rest. Off when the desktop's animations are off.

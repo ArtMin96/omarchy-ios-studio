@@ -1,6 +1,6 @@
 import QtQuick
 import qs.Commons
-import "../common"
+import "../base"
 
 // A call's time in digits of one width: its box only grows when a digit is added.
 AppText {

@@ -1,5 +1,5 @@
 import QtQuick
-import "../common"
+import "../base"
 import "../../lib/Model.js" as Model
 
 // The chevron between the two sizes, mute, and end: the same row at the end of the pill and of the card. In the pill

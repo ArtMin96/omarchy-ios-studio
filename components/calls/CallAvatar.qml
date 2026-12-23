@@ -1,7 +1,7 @@
 import QtQuick
 import qs.Commons
 import qs.Commons as Commons
-import "../common"
+import "../base"
 import "../../lib/Model.js" as Model
 
 // The circle that stands for a caller, in every size: the contact's photo in a ring of the state's colour, or the
@@ -50,7 +50,8 @@ Item {
       anchors.fill: parent
       anchors.margins: Px.line           // under the ring, so nothing shows between the two
       active: root.photo !== ""
-      source: "CallPhoto.qml"
+      // A shader cuts the photo round. The software renderer has none, so there it is painted round.
+      source: GraphicsInfo.api === GraphicsInfo.Software ? "CallPaintedPhoto.qml" : "CallPhoto.qml"
       Binding { target: picture.item; property: "path"; value: root.photo; when: picture.item !== null }
     }
     Rectangle {

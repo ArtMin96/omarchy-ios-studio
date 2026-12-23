@@ -1,6 +1,6 @@
 import QtQuick
 import qs.Commons
-import "../common"
+import "../base"
 import "../../lib/Model.js" as Model
 
 // The card's controls during a call: the keypad, swap or resume while a call is on hold (Bluetooth can't put a single
