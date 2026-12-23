@@ -36,7 +36,7 @@ trap cleanup EXIT
 is_ios_studio() {
   local dir=$1
   [[ -f $dir/manifest.json && -f $dir/install.sh && -x $dir/install.sh ]] || return 1
-  tr -d ' \t\r\n' < "$dir/manifest.json" | grep -qF "\"id\":\"$PLUGIN_ID\""
+  grep -qF "\"id\":\"$PLUGIN_ID\"" < <(tr -d ' \t\r\n' < "$dir/manifest.json")   # no pipe: grep -q ends early
 }
 
 # Earlier builds used a reverse-DNS app id ("dev.<user>.iosstudio"). Remove what they installed.
@@ -99,10 +99,15 @@ uninstall() {
     "$REPO/bin/iosstudio-helper" app opacity --opaque off >/dev/null 2>&1 || true
     "$REPO/bin/iosstudio-helper" app titlebar --hide off >/dev/null 2>&1 || true
     say "removed iOS Studio's Hyprland keybinding / window rules (if any)"
-    # The daily re-sign timer (a systemd user unit) and AI agent registrations point into this folder.
-    "$REPO/bin/iosstudio-helper" projects autorenew --disable >/dev/null 2>&1 || true
-    say "turned off automatic re-signing (if it was on)"
-    local clients
+    # The daily re-sign timer (a systemd user unit) and AI agent registrations point into this folder. Re-signing
+    # counts as off when the timer's file is gone, whatever the helper said (as with calls); while the file is there
+    # after a helper that failed, this says so and doesn't call it turned off.
+    local timer="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/ios-studio-renew.timer" clients
+    if "$REPO/bin/iosstudio-helper" projects autorenew --disable >/dev/null 2>&1 || [[ ! -e $timer ]]; then
+      say "turned off automatic re-signing (if it was on)"
+    else
+      say "couldn't turn off automatic re-signing: its timer is still there ($timer)"
+    fi
     clients=$("$REPO/bin/iosstudio-helper" agents list 2>/dev/null | /usr/bin/python3 -I -c '
 import json, sys
 try:
