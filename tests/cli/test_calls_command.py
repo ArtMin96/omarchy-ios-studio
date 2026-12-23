@@ -6,7 +6,6 @@ import json
 import shutil
 import socket
 import subprocess
-import tempfile
 import threading
 from pathlib import Path
 
@@ -17,7 +16,7 @@ from iosstudio.core import appdirs, subproc
 from iosstudio.core.output import HelperError
 from iosstudio.features.calls import commands, contacts, requirements, unit
 from iosstudio.features.setup import runtime
-from support import HELPER, ROOT, helper_json, isolated_env, write_exe
+from support import HELPER, ROOT, headless, helper_json, isolated_env, write_exe
 
 home = plug.home
 SWITCH = {"label": "Open Settings", "page": "settings", "section": "calls"}     # where the switch for phone calls is
@@ -218,10 +217,11 @@ def test_no_fix_is_a_terminal_command():
 
 @pytest.fixture
 def listener(machine, tmp_path):
-    """Something at calls.sock that says `contacts` and answers like the listener."""
+    """Something at calls.sock that says `contacts` and answers like the listener. It is a thread of this process: on a
+    busy computer it may take longer to answer than the helper waits for the real one, so the helper waits longer here."""
     env = machine[0]
-    folder = Path(tempfile.mkdtemp(prefix="calls-", dir="/tmp"))       # short: a socket goes there
-    env["IOSSTUDIO_RUNTIME_DIR"] = str(folder)
+    folder = headless.short_folder("calls-")                           # short: a socket goes there
+    env.update(IOSSTUDIO_RUNTIME_DIR=str(folder), IOSSTUDIO_CALLS_STATUS_TIMEOUT="60", IOSSTUDIO_CALLS_COMMAND_TIMEOUT="60")
     asked, stop = [], threading.Event()
     server = socket.create_server(str(folder / "calls.sock"), family=socket.AF_UNIX)
     server.settimeout(0.05)

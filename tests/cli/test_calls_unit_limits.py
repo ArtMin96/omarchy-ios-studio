@@ -27,6 +27,14 @@ def test_every_kind_of_socket_is_in_the_unit():
     assert {"AF_UNIX", "AF_BLUETOOTH"} <= used <= set(allowed)
 
 
+def no_user_manager():
+    """Skips the test, or fails it where a manager has to be there: CI sets IOSSTUDIO_TESTS_SYSTEMD=required, so that the
+    tests under the real systemd can't go missing there without anybody noticing."""
+    if os.environ.get("IOSSTUDIO_TESTS_SYSTEMD") == "required":
+        raise RuntimeError("no systemd user manager (IOSSTUDIO_TESTS_SYSTEMD=required)")
+    pytest.skip("no systemd user manager")
+
+
 class Systemd:
     """The user's real service manager, only for a unit with a name of its own that is gone afterwards. A process in it gets
     the manager's environment, so everything that names a folder has to be set. conftest.py keeps the real runtime folder
@@ -37,7 +45,7 @@ class Systemd:
         self.env = {"PATH": "/usr/bin:/bin", "XDG_RUNTIME_DIR": runtime, "DBUS_SESSION_BUS_ADDRESS": f"unix:path={runtime}/bus"}
         self.name = f"iosstudio-test-{secrets.token_hex(6)}.service"
         if not shutil.which("systemd-run") or self.ctl("show", "-p", "Version").returncode != 0:
-            pytest.skip("no systemd user manager")
+            no_user_manager()
 
     def ctl(self, *args: str) -> subprocess.CompletedProcess:
         return subprocess.run(["systemctl", "--user", *args], env=self.env, capture_output=True, text=True, timeout=30)

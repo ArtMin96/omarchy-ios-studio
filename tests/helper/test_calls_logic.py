@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import signal
 import socket
 import stat
 
@@ -571,12 +572,23 @@ def test_unreadable_dump(out):
         mic.take({}, out)
 
 
-def test_a_tool_that_hangs_is_killed(monkeypatch):
-    monkeypatch.setattr(mic, "TOOL_TIMEOUT", 0.1)
-    with pytest.raises(mic.MicError, match="didn't answer"):
-        asyncio.run(mic.run_tool("sleep", "60"))
+def test_a_tool_that_cant_be_started_or_fails():
+    """Under the real time limit: a tool that ends only has to end, however long this computer takes to start it."""
     with pytest.raises(mic.MicError, match="can't be started"):
         asyncio.run(mic.run_tool("/nonexistent/pw-dump"))
     with pytest.raises(mic.MicError, match="failed"):
         asyncio.run(mic.run_tool("false"))
 
+
+def test_a_tool_that_hangs_is_killed(monkeypatch):
+    """The short limit is for this one alone: it never ends, so any limit is one that it reaches."""
+    started, real = [], asyncio.create_subprocess_exec
+
+    async def start(*args, **kwargs):
+        started.append(await real(*args, **kwargs))
+        return started[-1]
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", start)
+    monkeypatch.setattr(mic, "TOOL_TIMEOUT", 0.1)
+    with pytest.raises(mic.MicError, match="didn't answer"):
+        asyncio.run(mic.run_tool("sleep", "600"))
+    assert [tool.returncode for tool in started] == [-signal.SIGKILL]   # ended, and taken away
