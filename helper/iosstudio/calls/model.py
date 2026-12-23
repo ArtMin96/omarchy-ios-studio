@@ -46,7 +46,6 @@ class Call:
     network_name: str = ""
     contact_name: str = ""    # from the iPhone's contacts (State.set_contact): it wins over the network's
     photo: str = ""           # path of the contact's picture
-    multiparty: bool = False
     since: float | None = None
 
     @property
@@ -55,12 +54,12 @@ class Call:
 
     def public(self) -> dict:
         return {"id": self.id, "phone": self.phone.id, "state": self.state, "number": self.number,
-                "withheld": self.withheld, "name": self.name, "photo": self.photo, "since": self.since, "multiparty": self.multiparty}
+                "withheld": self.withheld, "name": self.name, "photo": self.photo, "since": self.since}
 
     def update(self, props: dict[str, Any], now: float | None) -> bool:
         """Take over the properties PipeWire sent. `now`: the time, or None when we only learned of the call late (the
         listener started in the middle of it), so nobody knows when it was answered."""
-        before = (self.state, self.number, self.withheld, self.name, self.multiparty)
+        before = (self.state, self.number, self.withheld, self.name)
         state = props.get("State")
         if state in STATES and state != self.state:
             if state == "active" and self.state not in ("active", "held") and self.since is None and now is not None:
@@ -72,9 +71,7 @@ class Call:
             self.number = "" if self.withheld else number
         if "Name" in props:
             self.network_name = clean_text(props["Name"])
-        if "Multiparty" in props:
-            self.multiparty = bool(props["Multiparty"])
-        return before != (self.state, self.number, self.withheld, self.name, self.multiparty)
+        return before != (self.state, self.number, self.withheld, self.name)
 
 
 def _start() -> int:
@@ -90,6 +87,7 @@ class State:
     computer: str = ""        # this computer's Bluetooth name
     iphone: str = "none"      # how far the connection is: bluetooth.py
     iphone_name: str = ""
+    connecting: bool = False  # the listener connects that iPhone for calls right now, or is about to: telephony.py
     contacts: str = "off"
     book: int = 0             # goes up when the contacts or the recent calls changed
     phones: dict[str, Phone] = field(default_factory=dict)   # by D-Bus path
@@ -190,6 +188,7 @@ class State:
     def public(self) -> dict:
         return {"service": self.service, "sound": self.sound, "muted": self.muted,
                 "computer": self.computer, "iphone": self.iphone, "iphoneName": self.iphone_name,
+                "connecting": self.connecting,
                 "contacts": self.contacts, "book": self.book,
                 "phones": [p.public(bool(self.calls_of(p))) for p in self.phones.values()],
                 "calls": [c.public() for c in self.calls.values()]}

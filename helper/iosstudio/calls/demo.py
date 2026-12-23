@@ -71,13 +71,14 @@ class DemoPhone:
     def _arrive(self) -> None:
         phone = self.state.add_phone(PATH, ADDRESS)
         phone.name, phone.listed = NAME, True
-        self.state.iphone, self.state.iphone_name = bluetooth.READY, NAME
+        self.state.iphone, self.state.iphone_name, self.state.connecting = bluetooth.READY, NAME, False
         self.arrived.set()
 
     async def _pair(self) -> None:
         for step in (bluetooth.PAIRED, bluetooth.CONNECTED):
             await asyncio.sleep(demo_delay(STEP))
             self.state.iphone, self.state.iphone_name = step, NAME
+            self.state.connecting = step == bluetooth.CONNECTED      # as the real listener does after a moment
             self.changed()
         await asyncio.sleep(demo_delay(STEP))
         self._arrive()
