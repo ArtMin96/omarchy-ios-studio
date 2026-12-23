@@ -3,13 +3,13 @@ the test is the iPhone on one side and the popup on the other (docs/calls-protoc
 from __future__ import annotations
 
 import base64
+import contextlib
 import json
 import os
 import re
 import shutil
 import signal
 import subprocess
-import threading
 import time
 from pathlib import Path
 
@@ -22,6 +22,10 @@ from support.fake_desktop_bus import has_pygobject
 from support.pictures import png
 
 ANNA, BEN = "+37499000000", "+14155550123"
+FOR_EVER = 600.0        # seconds: a limit of the listener that no test here reaches
+# A popup that works is never taken for one that hangs, however busy the computer is (the listener gives it 4 s for an
+# answer and 10 s to start). The tests of a popup that does hang set their own times: HANG and NEVER below.
+CALM = {"popup.ANSWER_TIME": FOR_EVER, "popup.START_TIME": FOR_EVER}
 # What ends the popup when its listener dies without a chance to do it (popup_argv in listener.py). On a computer without
 # it the popup of a listener that crashed in a call stays, and these tests would wait for it to go.
 tied = pytest.mark.skipif(not shutil.which("setpriv", path="/usr/bin:/bin"), reason="needs setpriv (util-linux)")
@@ -44,7 +48,7 @@ def start(bus, tmp_path):
         bus.op("service")
         if phone:
             bus.op("connect")
-        listener = ListenerProcess(tmp_path, bus, tune, streams, **env)
+        listener = ListenerProcess(tmp_path, bus, {**CALM, **(tune or {})}, streams, **env)
         started.append(listener)
         client = listener.client()
         client.until(lambda s: s["service"] == "ready" and [p["name"] for p in s["phones"]] == ["Alex’s iPhone"] * phone)
@@ -63,6 +67,22 @@ def error(reply):
     return reply["error"]["code"]
 
 
+def begun(client) -> None:
+    """The commands this client sent before are being carried out: one connection's commands start in the order they
+    came, so the answer to another one means that those have started."""
+    assert error(client.command("nothing")) == "bad-args"
+
+
+def quiet(count, seconds: float = 0.5) -> int:
+    """Wait until `count()` has stayed the same for `seconds`, and return it: what was on its way has arrived by then.
+    Something that goes on counting never gets there, and that is the failure."""
+    def still():
+        before = count()
+        time.sleep(seconds)
+        return (before,) if count() == before else None        # in a tuple: 0 is an answer too
+    return until(still, f"{seconds} s without a change")[0]
+
+
 # ---------------------------------------------------------------- calls
 
 def test_incoming_call_answered_here(bus, start):
@@ -71,9 +91,10 @@ def test_incoming_call_answered_here(bus, start):
     [call] = c.calls("incoming")
     assert (call["number"], call["withheld"], call["name"], call["since"]) == (ANNA, False, "", None)
     assert call["phone"] == c.state["phones"][0]["id"]
+    before = time.time()
     assert c.command("answer", call=call["id"])["ok"]
     [active] = c.calls("active")
-    assert active["id"] == call["id"] and abs(active["since"] - time.time()) < 5
+    assert active["id"] == call["id"] and round(before, 3) <= active["since"] <= round(time.time(), 3)
     assert bus.op("log") == [["call1", "Answer"]]
     assert c.command("hangup", call=call["id"])["ok"]
     c.calls()
@@ -220,7 +241,9 @@ def test_double_click_hangs_up_once(bus, start):
 # ---------------------------------------------------------------- things that go wrong
 
 def test_phone_that_never_answers(bus, start):
-    _, c = start(tune={"protocol.PHONE_TIMEOUT": 0.4})
+    """Only the limit ends that wait, however short it is. It is the one for commands alone: what the listener asks
+    PipeWire and BlueZ itself, and what does get an answer, keeps its time."""
+    _, c = start(tune={"telephony.COMMAND_TIMEOUT": 0.4})
     bus.op("call", State="incoming", LineIdentification=ANNA)
     [call] = c.calls("incoming")
     bus.op("hang", methods=["Answer"])
@@ -293,15 +316,16 @@ TRIED = ["bluetooth", "ConnectProfile", IPHONE, HANDSFREE]
 
 @pytest.fixture
 def setup(bus, tmp_path):
-    """setup(grace=…, **device): a listener with an iPhone that isn't connected for calls, or with none."""
+    """setup(grace=…, connect_timeout=…, **device): a listener with an iPhone that isn't connected for calls, or with
+    none. Both times are far away unless a test is about what happens when one is over."""
     started = []
 
-    def run(grace=60.0, **device):
+    def run(grace=FOR_EVER, connect_timeout=FOR_EVER, **device):
         bus.op("bluez")
         if device:
             bus.op("device", **device)
         bus.op("service")
-        listener = ListenerProcess(tmp_path, bus, {"telephony.GRACE": grace, "telephony.CONNECT_TIMEOUT": 2})
+        listener = ListenerProcess(tmp_path, bus, {"telephony.GRACE": grace, "telephony.CONNECT_TIMEOUT": connect_timeout})
         started.append(listener)
         client = listener.client()
         step = "none" if not device.get("Paired") else "connected" if device.get("Connected") else "paired"
@@ -315,6 +339,14 @@ def setup(bus, tmp_path):
 
 def seen(c) -> tuple:
     return c.state["iphone"], c.state["iphoneName"]
+
+
+def asked_by(bus, c, name: str) -> list:
+    """What the fake was asked for until the listener has passed on a later piece of news, the computer's new `name`.
+    BlueZ's news come in order, and what the listener does about one it has begun before it reads the next."""
+    bus.op("rename", name=name)
+    c.until(lambda s: s["computer"] == name)
+    return bus.op("log")
 
 
 def test_each_step_of_the_setup_shows_at_once(bus, setup):
@@ -344,32 +376,39 @@ def test_each_step_of_the_setup_shows_at_once(bus, setup):
 
 
 def test_a_connected_iphone_is_connected_for_calls_once(bus, setup):
-    _, c = setup(grace=0.3, **A_PHONE)
-    time.sleep(0.6)
-    assert c.until(lambda s: s["iphone"] == "paired") and bus.op("log") == []    # never when it is only paired
+    """Without a grace the listener's try comes with the news that the iPhone connected. So no time has to pass here:
+    what the fake was asked for by the time the listener told a later piece of news is all that it will be asked for."""
+    _, c = setup(grace=0, **A_PHONE)
+    assert c.state["connecting"] is False and asked_by(bus, c, "one") == []      # never when it is only paired
     bus.op("device", Connected=True)
     c.until(lambda s: s["iphone"] == "ready")
     assert bus.op("log") == [TRIED]
     bus.op("disconnect")                                                 # the user turned calls off on the iPhone
-    c.until(lambda s: s["iphone"] == "connected")
-    time.sleep(0.6)
-    assert bus.op("log") == []
+    assert c.until(lambda s: s["iphone"] == "connected")["connecting"] is False
+    assert asked_by(bus, c, "two") == []
     bus.op("device", Connected=False)
     c.until(lambda s: s["iphone"] == "paired")
     bus.op("fail", methods={"ConnectProfile": ["org.bluez.Error.Failed", "br-connection-refused"]})
     bus.op("device", Connected=True)                                     # another connection, another try, and only one
-    c.until(lambda s: s["iphone"] == "connected")
-    time.sleep(1)
+    c.until(lambda s: s["iphone"] == "connected" and not s["connecting"])        # BlueZ's no has come
     assert bus.op("log") == [TRIED]
+    assert asked_by(bus, c, "three") == [] and c.state["connecting"] is False
 
 
 def test_an_iphone_that_connects_for_calls_itself_is_left_alone(bus, setup):
-    _, c = setup(grace=0.4, **A_PHONE)
-    bus.op("device", Connected=True)
-    bus.op("connect")
+    """Two iPhones connect in the same moment, and the first one opens hands-free itself, as an iPhone does. The other
+    one tells when the grace is over: it is tried then. The first one's grace began before, so it is over too, and
+    BlueZ would have been asked about that one first."""
+    other = "11:22:33:44:55:66"
+    _, c = setup(grace=0.5, **A_PHONE)
+    bus.op("device", address=other, **{**A_PHONE, "Alias": "Work phone"})
+    bus.op("fail", methods={"ConnectProfile": ["org.bluez.Error.Failed", "br-connection-page-timeout"]})
+    bus.op("together", ops=[{"op": "device", "Connected": True}, {"op": "device", "address": other, "Connected": True},
+                            {"op": "connect"}])
     c.until(lambda s: s["iphone"] == "ready")
-    time.sleep(0.7)
-    assert bus.op("log") == []
+    tried = []
+    until(lambda: tried.extend(bus.op("log")) or tried, "the grace to be over")
+    assert tried + asked_by(bus, c, "desk") == [["bluetooth", "ConnectProfile", other, HANDSFREE]]
 
 
 def test_connect(bus, setup):
@@ -396,23 +435,21 @@ def test_the_iphones_name_never_goes_away(bus, setup):
 
 def test_connect_twice_is_one_attempt(bus, setup):
     listener, c = setup(**A_PHONE)
+    other = listener.client()
     bus.op("hang", methods=["ConnectProfile"])
-    replies = []
-    threads = [threading.Thread(target=lambda one=one: replies.append(one.command("connect"))) for one in (c, listener.client())]
-    for thread in threads:
-        thread.start()
-    until(lambda: bus.op("log") == [TRIED], "the attempt")
-    time.sleep(0.2)
+    first, second = c.send("connect"), other.send("connect")
+    begun(c)
+    begun(other)                                                         # both wait for the iPhone now
+    until(lambda: bus.op("held"), "the attempt to reach BlueZ")
     bus.op("connect")                                                    # PipeWire sees it before BlueZ answers
-    for thread in threads:
-        thread.join(5)
-    assert [r["ok"] for r in replies] == [True, True] and bus.op("log") == []
+    assert c.reply(first)["ok"] and other.reply(second)["ok"]
+    assert bus.op("held") == 1 and bus.op("log") == [TRIED]
 
 
+# BlueZ's "in progress" and what comes of it: test_calls_connecting.py.
 @pytest.mark.parametrize("fail, connected, code, said", [
     (["org.bluez.Error.Failed", "br-connection-page-timeout"], False, "failed", "couldn't be reached"),
     (["org.bluez.Error.NotAvailable", "br-connection-profile-unavailable"], True, "failed", "connected, but not for calls"),
-    (["org.bluez.Error.InProgress", "br-connection-busy"], False, "timeout", "didn't answer"),
 ])
 def test_connect_that_fails(bus, setup, fail, connected, code, said):
     _, c = setup(**A_PHONE, Connected=connected)
@@ -422,17 +459,9 @@ def test_connect_that_fails(bus, setup, fail, connected, code, said):
     assert error(reply) == code and said in reply["error"]["message"]
 
 
-def test_connect_while_another_attempt_runs(bus, setup):
-    _, c = setup(**A_PHONE)
-    bus.op("fail", methods={"ConnectProfile": ["org.bluez.Error.InProgress", "br-connection-busy"]})
-    timer = threading.Timer(0.3, bus.op, ["connect"])
-    timer.start()
-    assert c.command("connect")["ok"]                                    # what counts is that it is connected
-    timer.join()
-
-
 def test_connect_an_iphone_that_never_answers(bus, setup):
-    _, c = setup(**A_PHONE)
+    """It never does, so only the limit ends the wait, however short it is."""
+    _, c = setup(connect_timeout=0.3, **A_PHONE)
     bus.op("hang", methods=["ConnectProfile"])
     assert error(c.command("connect")) == "timeout"
 
@@ -488,7 +517,6 @@ def test_the_ring_tone_comes_over_the_sound_link(bus, start):
     bus.op("sound", state="pending")
     c.until(lambda s: s["phones"][0]["switching"])
     assert c.state["phones"][0]["audio"] is False
-    time.sleep(0.08)
     bus.op("sound", state="active")
     c.until(lambda s: s["phones"][0]["audio"])
     assert c.state["phones"][0]["switching"] is False
@@ -496,8 +524,10 @@ def test_the_ring_tone_comes_over_the_sound_link(bus, start):
 
 @pytest.mark.parametrize("mute", ["while it rings", "in the gap", "no"])
 def test_the_gap_in_the_sound_at_the_answer(bus, start, mute):
-    """The link is closed and opened again, with a new stream. That is no news for the user, and a mute holds."""
-    listener, c = start(streams=[stream(50)])
+    """The link is closed and opened again, with a new stream. That is no news for the user, and a mute holds.
+    The gap lasts as long as this test takes for it: the time after which the sound counts as staying on the iPhone is
+    far away here (test_a_call_whose_sound_stays_on_the_iphone is about that), and so is the wait for a mute."""
+    listener, c = start(streams=[stream(50)], tune={"telephony.SWITCHING": FOR_EVER})
     bus.op("call", State="incoming", LineIdentification=ANNA)
     bus.op("sound", state="pending")
     bus.op("sound", state="active")
@@ -510,13 +540,11 @@ def test_the_gap_in_the_sound_at_the_answer(bus, start, mute):
     listener.set_streams()
     c.until(lambda s: not s["phones"][0]["audio"])
     assert c.state["phones"][0]["switching"] is True and c.state["muted"] is (mute == "while it rings")
-    replies, other = [], listener.client()
-    asked = threading.Thread(target=lambda: replies.append(other.command("mute", on=True)))
+    other = listener.client()
     if mute == "in the gap":
-        asked.start()                                      # it is answered when the new stream is muted
-    time.sleep(0.05)
+        asked = other.send("mute", on=True)                # it is answered when the new stream is muted
+        begun(other)
     bus.op("sound", state="pending")
-    time.sleep(0.2)
     listener.set_streams(stream(51))
     bus.op("sound", state="active")
     between = states(c, lambda s: s["phones"][0]["audio"] and s["muted"] is (mute != "no"))
@@ -524,8 +552,7 @@ def test_the_gap_in_the_sound_at_the_answer(bus, start, mute):
     if mute == "while it rings":
         assert all(muted for *_, muted in between), between
     if mute == "in the gap":
-        asked.join(10)
-        assert replies[0]["ok"]
+        assert other.reply(asked)["ok"]
     if mute != "no":
         until(lambda: soft_muted(listener), "the new stream's mute")
         assert {node for node, _ in listener.pipewire()["sets"]} <= {50, 51}
@@ -544,17 +571,26 @@ def test_a_call_whose_sound_stays_on_the_iphone(bus, start):
     assert error(c.command("mute", on=True)) == "mute-failed"
 
 
-def test_a_listener_that_starts_while_the_link_opens(bus, start):
+@pytest.mark.parametrize("switching", [FOR_EVER, 0.05])
+def test_a_listener_that_starts_while_the_link_opens(bus, start, switching):
+    """It shows that the sound is on its way, and not for ever. Once with a time that never ends, where it has to show
+    until the sound is there, and once with one that is over at once: no line has to be read in time."""
     bus.op("bluez")
     bus.op("service")
     bus.op("connect")
     bus.op("call", State="active", LineIdentification=ANNA)
     bus.op("sound", state="pending")
-    listener = ListenerProcess(start.tmp, bus, {"telephony.SWITCHING": 0.4})
+    listener = ListenerProcess(start.tmp, bus, {"telephony.SWITCHING": switching})
     try:
         c = listener.client()
-        c.until(lambda s: s["calls"] and s["phones"][0]["switching"])
-        c.until(lambda s: not s["phones"][0]["switching"])               # not for ever
+        if switching == FOR_EVER:
+            c.until(lambda s: s["calls"] and s["phones"][0]["switching"])
+            bus.op("sound", state="active")
+            c.until(lambda s: s["phones"][0]["audio"])
+        else:
+            c.until(lambda s: s["calls"] and not s["phones"][0]["switching"])
+            assert c.state["phones"][0]["audio"] is False
+        assert c.state["phones"][0]["switching"] is False
     finally:
         listener.stop()
 
@@ -623,7 +659,7 @@ def test_a_mixer_that_mutes_the_call_shows_at_once(bus, start):
 
 
 def test_the_microphone_is_followed_only_with_sound_here_and_again_after_a_crash(bus, start):
-    listener, c = start(streams=[stream(50)], tune={"mic.CONFIRM": 1.0})
+    listener, c = start(streams=[stream(50)])
     def dumps() -> list[int]:
         return [pid for pid in listener.processes() if b"pw-dump" in Path(f"/proc/{pid}/cmdline").read_bytes()]
     assert not dumps()
@@ -638,7 +674,8 @@ def test_the_microphone_is_followed_only_with_sound_here_and_again_after_a_crash
 
 
 def test_mute_that_isnt_confirmed(bus, start):
-    listener, c = start()
+    """PipeWire never says so: only the limit ends the wait, however short it is."""
+    listener, c = start(tune={"mic.CONFIRM": 0.3})
     talking(bus, c)
     listener.set_streams(stream(50), deaf=True)
     seq = c.state["seq"]
@@ -689,7 +726,6 @@ def test_a_muted_call_stays_muted_and_keeps_its_time_without_the_listener(bus, s
         assert [entry[2] for entry in bus.op("log") if entry[0] == "notify"] == ["Your microphone is still muted"]
     assert soft_muted(listener)
     changes = len(listener.pipewire()["sets"])
-    time.sleep(0.05)
     listener.start()
     c = listener.client()
     c.until(lambda s: s["muted"] and s["calls"])
@@ -765,6 +801,19 @@ def test_crashing_popup_then_one_notification(bus, start):
     assert bus.op("log") == []
 
 
+def test_a_popup_that_is_lost_in_an_answered_call(bus, start):
+    """Nothing rings any more: the notification says where the call can be ended, and still names nobody."""
+    listener, c = start(tune={"popup.RESTART_PAUSE": 0.02})
+    listener.popup_exit(139)
+    bus.op("call", State="active", LineIdentification=ANNA, Name="Anna")
+    [notified] = until(lambda: bus.op("log"), "the notification")
+    assert notified == ["notify", "iOS Studio", "Call on your iPhone", "Use your iPhone to end it.", True]
+    assert len(listener.popups()) == 3
+    assert c.command("hangup", call=c.calls("active")[0]["id"])["ok"]       # the app still works
+    c.calls()
+    assert [entry[1] for entry in bus.op("log")] == ["Hangup"]
+
+
 def test_segfaulting_popup(bus, start):
     """Quickshell's own crash handler would start it again behind our back: it is off, so our limit is the only one."""
     listener, _ = start(tune={"popup.RESTART_PAUSE": 0.02})
@@ -836,34 +885,49 @@ def test_missing_popup_program(bus, start):
     assert until(lambda: bus.op("log"), "the notification")[0][2] == "Incoming call"
 
 
-# The watchdog's rules run on a made-up clock in tests/helper/test_calls_popup_watchdog.py. Here are the real processes,
-# with times far from what a busy computer takes: a popup that answers has 2 s for it, and a test waits that long only
-# for one that is stopped. NEVER is for popups that never give a right answer: nothing there has to be in time.
+# The watchdog's rules, to the hundredth of a second and with exact counts, run on a made-up clock in
+# tests/helper/test_calls_popup_watchdog.py. Here are the real processes. One limit serves both a popup that answers and
+# one that is stopped, and no number is right for both on a computer that stands still for a while. So these tests wait
+# 2 s for a stopped popup, and don't count on it that a popup that works never takes that long: they hold as well when
+# the listener replaces one more. What must be true either way: one popup at a time (replaced()), and no notification
+# while popups answer. NEVER is for popups that never give a right answer: nothing there has to be in time.
 HANG = {"popup.RESTART_PAUSE": 0.02, "popup.PING_EVERY": 0.05, "popup.ANSWER_TIME": 2.0}
 NEVER = {**HANG, "popup.ANSWER_TIME": 0.4, "popup.START_TIME": 0.4}
+
+
+def replaced(listener) -> int:
+    """How many popups the listener replaced during a call. Every popup after the first one came for one whose end the
+    listener had seen, so there never were two at once: waits until both counts say the same."""
+    def counts():
+        return len(listener.popups()) - 1, listener.log().count("popup: ended with")
+    until(lambda: len(set(counts())) == 1, "a popup for each one that ended, and no other")
+    return counts()[0]
 
 
 def test_a_popup_that_hangs_is_replaced_during_the_call(bus, start):
     listener, c = start(tune=HANG)
     bus.op("call", State="incoming", LineIdentification=ANNA)
     until(lambda: listener.pings() > 3, "a popup that answers")
-    [first] = listener.popups()
-    os.kill(first, signal.SIGSTOP)
-    until(lambda: len(listener.popups()) == 2 and not alive(first), "a new popup")
+    hung = listener.popups()[-1]
+    os.kill(hung, signal.SIGSTOP)
+    until(lambda: listener.popups()[-1] != hung and not alive(hung), "a new popup")
     asked = listener.pings()
     until(lambda: listener.pings() > asked + 10, "the new one to answer")
-    assert len(listener.popups()) == 2 and alive(listener.popups()[1]) and bus.op("log") == []
+    assert replaced(listener) >= 1 and "popup: doesn't answer, ending it" in listener.log()
+    assert alive(listener.popups()[-1]) and bus.op("log") == []
 
 
 def test_a_popup_that_hung_with_the_last_call_doesnt_hide_the_next_one(bus, start):
     listener, c = start(tune=HANG)
     bus.op("call", State="incoming", LineIdentification=ANNA)
     until(listener.pings, "a popup that answers")
-    os.kill(listener.popups()[0], signal.SIGSTOP)
+    hung = listener.popups()[-1]
+    os.kill(hung, signal.SIGSTOP)
     bus.op("end", call=1)
     c.calls()
     bus.op("call", State="incoming", LineIdentification=BEN)
-    until(lambda: len(listener.popups()) == 2, "a popup for the next call")
+    until(lambda: listener.popups()[-1] != hung and alive(listener.popups()[-1]), "a popup for the next call")
+    assert not alive(hung)
 
 
 @pytest.mark.parametrize("fault", ["stale", "alone"])
@@ -883,24 +947,26 @@ def test_a_popup_that_never_follows_is_given_up(bus, start, fault):
 def test_answers_in_between_make_up_for_an_earlier_hang(bus, start):
     listener, c = start(tune={**HANG, "popup.HEALTHY": 0.1})
     bus.op("call", State="incoming", LineIdentification=ANNA)
-    for count in range(1, 4):                   # one hang more than there may be without answers in between
-        until(lambda: len(listener.popups()) == count, "the next popup")
+    hung = 0
+    for _ in range(3):                          # one hang more than there may be without answers in between
+        until(lambda: listener.popups() and listener.popups()[-1] != hung, "the next popup")
         asked = listener.pings()
-        until(lambda: listener.pings() > asked + 6, "answers")
-        os.kill(listener.popups()[-1], signal.SIGSTOP)
-    until(lambda: len(listener.popups()) == 4, "still a popup")
-    assert bus.op("log") == []
+        until(lambda: listener.pings() > asked + 6, "answers")       # 6 times PING_EVERY: more than HEALTHY
+        hung = listener.popups()[-1]
+        os.kill(hung, signal.SIGSTOP)
+    until(lambda: listener.popups()[-1] != hung and not alive(hung), "still a popup")
+    assert replaced(listener) >= 3 and bus.op("log") == []
 
 
 def test_no_pings_without_a_call(bus, start):
-    listener, c = start(tune=HANG)
+    listener, c = start(tune={**HANG, **CALM})  # nothing hangs here
     bus.op("call", State="incoming", LineIdentification=ANNA)
     until(lambda: listener.pings() > 1, "pings")
     bus.op("end", call=1)
     c.calls()
     until(lambda: (listener.qs / "calls").read_text() == "0", "the popup to know that the call is over")
     asked = listener.pings()                    # every ping from before is counted: the popup reads them in order
-    time.sleep(0.4)                             # eight times PING_EVERY
+    time.sleep(0.4)                             # eight times PING_EVERY: with a ping after the end this fails, never without
     assert listener.pings() == asked and len(listener.popups()) == 1
 
 
@@ -935,19 +1001,23 @@ def test_new_code_under_an_old_unit_renews_the_unit(bus, tmp_path, in_call):
         bus.op("call", State="active", LineIdentification=ANNA)
     listener = ListenerProcess(tmp_path, bus, INVOCATION_ID="1")
     try:
+        if in_call:
+            c = listener.client()
+            c.calls("active")
         until(lambda: (listener.qs / "systemctl").exists(), "systemd to read the new unit")
         assert SERVICE in file.read_text()
         if in_call:
-            listener.client().calls("active")
-            time.sleep(0.3)
-            assert listener.proc.poll() is None            # the call first
+            assert c.command("hide", calls=[])["ok"]       # it is still there, with the new unit written
             bus.op("end", call=1)
+            c.calls()                                      # the call first: its end is told before the listener leaves
         assert listener.proc.wait(15) == 76
         assert (listener.qs / "systemctl").read_text() == "--user daemon-reload\n"
         listener.start()                                   # systemd, with the new unit
-        listener.client().until(lambda s: s["phones"])
-        time.sleep(0.3)
-        assert listener.proc.poll() is None                # once
+        again = listener.client()
+        again.until(lambda s: s["phones"])
+        assert again.command("hide", calls=[])["ok"]
+        assert listener.stop() == 0                        # once: this one ran until it was told to stop,
+        assert (listener.qs / "systemctl").read_text() == "--user daemon-reload\n"      # and found nothing to renew
     finally:
         listener.stop()
 
@@ -1060,29 +1130,41 @@ def test_no_wakeups_while_nothing_happens(bus, start, phonebook):
 
 @pytest.mark.parametrize("stuck", [{"connect": "hang"}, {"select": "hang"}, {"transfer": "hang"}, {"transfer": "stall"}])
 def test_a_stuck_obexd_never_delays_a_call(bus, start, phonebook, stuck):
-    """A call that comes while obexd hangs is there as fast as without contacts, works, and ends the read."""
+    """obexd holds the read at one step and never lets go, and no limit of the listener ends that wait here. So a call
+    that had to wait for the contacts would never come. It comes, works, and ends the read; the next read begins after it."""
     obex = phonebook(**stuck)
-    listener, c = start(tune=QUICK)
+    waits = ("CONNECT_TIMEOUT", "STEP_TIMEOUT", "FIRST_TIMEOUT", "STALL_TIMEOUT", "READ_TIMEOUT")
+    listener, c = start(tune={**QUICK, **{f"phonebook.{name}": FOR_EVER for name in waits}})
 
-    def delay() -> float:
-        began = time.monotonic()
+    def half_written() -> bool:
+        """The listener took the file's name away when obexd had opened it: its own descriptor is what is left of it."""
+        for fd in Path(f"/proc/{listener.proc.pid}/fd").iterdir():
+            with contextlib.suppress(OSError):
+                if os.readlink(fd).endswith("/pb.vcf (deleted)") and fd.stat().st_size:
+                    return True
+        return False
+
+    def hangs(read: int) -> None:
+        """The read is where `stuck` holds it. fake_obex.py has no word for a Select that waits: there the session it
+        gave is the last that can be seen, and Select is what the listener asks for next."""
+        until(lambda: len(obex.log("session")) == read, "the next read")
+        if "select" in stuck:
+            until(lambda: obex.op("sessions") == 1, "the session")
+        if "transfer" in stuck:
+            until(lambda: obex.pulls() == read, "the transfer")
+        if stuck.get("transfer") == "stall":
+            until(half_written, "half of the contacts")
+    assert c.command("book-switch", on=True)["ok"]
+    for read in range(1, 4):
+        hangs(read)
         n = bus.op("call", State="incoming", LineIdentification=ANNA)
-        c.until(lambda s: s["calls"])
-        took = time.monotonic() - began
-        assert c.command("answer", call=c.state["calls"][0]["id"])["ok"]
+        [call] = c.calls("incoming")
+        assert c.command("answer", call=call["id"])["ok"]
         c.calls("active")
         bus.op("end", call=n)
         c.calls()
-        return took
-    without = min(delay() for _ in range(3))
-    assert c.command("book-switch", on=True)["ok"]
-    took = []
-    for round_ in range(1, 4):
-        until(lambda: len(obex.log("session")) == round_, "the next read")
-        time.sleep(0.05)                         # it hangs at `stuck` now
-        took.append(delay())
-    # obexd would take 15 s or more; a slow machine is no failure
-    assert min(took) < without + 0.25 and max(took) < 5, (without, took)
+    hangs(4)
+    assert c.state["contacts"] == "loading"
     assert c.command("book-switch", on=False)["ok"]
     until(lambda: obex.op("sessions") == 0, "the end of the session")
     assert c.until(lambda s: s["contacts"] == "off") and private_files(listener) == []
@@ -1103,7 +1185,7 @@ def test_contacts_off_in_a_call_and_on_again(bus, start, phonebook):
 def test_the_helper_switches_contacts_off_whoever_else_is_there(bus, start, phonebook):
     """With eight clients it still gets through. When it really can't, it says so and nothing claims that they are off."""
     phonebook()
-    listener, c = start(tune=QUICK)
+    listener, c = start(tune={**QUICK, "server.KEPT_TIME": FOR_EVER})      # the helper may take its time to say what it wants
     others = [listener.client() for _ in range(7)]
 
     def helper(*args) -> dict:
@@ -1208,21 +1290,20 @@ def test_lists_for_the_calls_page(bus, start, phonebook):
 
 def test_the_page_sees_sync_contacts_being_switched_on(bus, start, phonebook):
     obex = phonebook(shares=False)
-    _listener, c = start(tune={**QUICK, "phonebook.WATCH": 0.1})
+    _listener, c = start(tune={**QUICK, "phonebook.WATCH": 0.05})
+
+    def questions() -> int:
+        return len(obex.log("session"))
     c.command("book-switch", on=True)
     c.until(lambda s: s["contacts"] == "not-allowed")
-    asked = len(obex.log("session"))
-    time.sleep(0.5)
-    assert len(obex.log("session")) == asked                          # nobody shows that step
+    asked = quiet(questions)                                          # nobody shows that step: the iPhone is left alone
     page = _listener.client()
     assert page.command("contacts-watch", on=1)["error"]["code"] == "bad-args"
     assert page.command("contacts-watch", on=True)["ok"]
-    until(lambda: len(obex.log("session")) >= asked + 3, "more questions")
+    until(lambda: questions() >= asked + 3, "more questions")
     page.close()                                                      # the window was closed
-    time.sleep(0.3)
-    asked = len(obex.log("session"))
-    time.sleep(0.5)
-    assert len(obex.log("session")) == asked and c.state["contacts"] == "not-allowed"
+    quiet(questions)                                                  # after the one that was on its way, no more
+    assert c.state["contacts"] == "not-allowed"
     assert c.command("contacts-watch", on=True)["ok"]
     obex.op("set", shares=True)
     c.until(lambda s: s["contacts"] == "loading")
@@ -1234,7 +1315,8 @@ def test_the_page_sees_sync_contacts_being_switched_on(bus, start, phonebook):
 def test_recent_calls_that_fail_do_not_cost_the_names(bus, start, phonebook, how):
     obex = phonebook(**{"lists transfer": how})
     obex.lists(ich=called(ANNA, "20261222T090000Z"))
-    listener, c = start(tune={**QUICK, "phonebook.STALL_TIMEOUT": 0.2, "phonebook.FIRST_TIMEOUT": 0.2})
+    # Only a list that stops half-way needs a limit to end it. The contacts before it come in one piece.
+    listener, c = start(tune={**QUICK, **({"phonebook.STALL_TIMEOUT": 0.2} if how == "stall" else {})})
     c.command("book-switch", on=True)
     c.until(lambda s: s["contacts"] == "ready" and s["book"] >= 2)
     assert "couldn't be read" in c.command("recents", list="all", offset=0, limit=5)["error"]["message"]
@@ -1340,7 +1422,8 @@ def test_demo_setup_from_nothing(tmp_path):
     """Every step of the guided setup, with the same replies as the real thing."""
     if not has_pygobject():
         pytest.skip("needs the system Python")
-    listener = ListenerProcess(tmp_path, None, IOSSTUDIO_DEMO="1", IOSSTUDIO_DEMO_CALLS="setup", IOSSTUDIO_DEMO_DELAY="0.1")
+    # The demo's pauses at a fiftieth: 0.06 s between the steps of the pairing, 0.16 s until the contacts are shared.
+    listener = ListenerProcess(tmp_path, None, IOSSTUDIO_DEMO="1", IOSSTUDIO_DEMO_CALLS="setup", IOSSTUDIO_DEMO_DELAY="0.02")
 
     def calls(*args) -> dict:
         reply = helper_json("calls", *args, env=listener.env)
@@ -1363,7 +1446,7 @@ def test_demo_setup_from_nothing(tmp_path):
         status = calls("status")
         assert (status["enabled"], status["contacts"], status["obex"], "sync-contacts" in status) == (False, False, False, False)
         assert calls("enable")["enabled"]
-        time.sleep(1)                                                    # nothing happens by itself
+        time.sleep(0.25)                                                 # nothing happens by itself: four steps long
         listener.client().until(lambda s: s["iphone"] == "none")
         assert c.command("connect")["ok"]                                # the Bluetooth panel was opened
         assert steps(c, "iphone")[-3:] == ["paired", "connected", "ready"] and seen(c)[1] == c.state["phones"][0]["name"] != ""
@@ -1374,7 +1457,7 @@ def test_demo_setup_from_nothing(tmp_path):
         assert json.loads(out.splitlines()[-1])["ok"], out
         c.until(lambda s: s["contacts"] == "not-allowed")
         assert calls("status")["sync-contacts"] is False
-        time.sleep(1.2)                                                  # nobody looks at that step
+        time.sleep(0.4)                                                  # nobody looks at that step: twice as long
         listener.client().until(lambda s: s["contacts"] == "not-allowed")
         assert c.command("contacts-watch", on=True)["ok"]
         assert steps(c, "contacts")[-2:] == ["loading", "ready"]

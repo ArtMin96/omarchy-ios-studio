@@ -16,9 +16,13 @@ from pathlib import Path
 
 from support import ROOT, write_exe
 from support.fake_desktop_bus import CONFIG, SYSTEM_PYTHON, has_pygobject
+from support.short_dir import short_root
 
 IPHONE = "AA:BB:CC:DD:EE:FF"
 WAIT = 15        # seconds: an upper bound for a slow machine
+# Limits of the listener that a step which works has to stay under (2 s for PipeWire to confirm a mute, 3 s for pw-cli):
+# as long as WAIT here, so that a busy computer is no failure. A test of what happens at such a limit sets its own.
+PATIENT = {"mic.CONFIRM": float(WAIT), "mic.TOOL_TIMEOUT": float(WAIT)}
 
 # The listener as the unit starts it, with shorter waits where a test needs them (module.name=value arguments).
 RUN = """
@@ -225,7 +229,7 @@ class CallsBus:
             if os.environ.get("IOSSTUDIO_TESTS_DBUS") == "required":     # CI: these must not skip unnoticed
                 raise RuntimeError("dbus-daemon or the system Python's PyGObject is missing")
             raise unittest.SkipTest("needs dbus-daemon and PyGObject")
-        self.tmp = Path(tempfile.mkdtemp(prefix="calls-", dir="/tmp"))      # short: sockets go here
+        self.tmp = Path(tempfile.mkdtemp(prefix="calls-", dir=short_root()))      # short: sockets go here
         sock, conf = self.tmp / "bus", self.tmp / "bus.conf"
         conf.write_text(CONFIG.format(sock=sock))
         self.address = f"unix:path={sock}"
@@ -303,10 +307,12 @@ class FakeObex:
 
 
 class ListenerProcess:
-    """The listener under the system Python on a CallsBus (or in demo mode without one), with fake qs and pw-* tools."""
+    """The listener under the system Python on a CallsBus (or in demo mode without one), with fake qs and pw-* tools.
+    `tune` is on top of PATIENT. `autostart=False` leaves it to the test: `start()`, `spawn()`, or its own run of
+    `argv` with `env` for a listener that is expected to end by itself."""
 
     def __init__(self, tmp: Path, bus: CallsBus | None, tune: dict[str, float] | None = None, streams=(),
-                 qs: str = QS, **env: str):
+                 qs: str = QS, autostart: bool = True, **env: str):
         self.tmp = Path(tmp)
         self.qs, self.pw = self.tmp / "qs", self.tmp / "pw.json"
         self.qs.mkdir()
@@ -318,7 +324,7 @@ class ListenerProcess:
         write_exe(tools / "systemctl", '#!/bin/sh\necho "$*" >> "$FAKE_QS/systemctl"\n')
         self.set_streams(*streams)
         self.log_path = self.tmp / "listener.log"
-        self.runtime = Path(tempfile.mkdtemp(prefix="calls-", dir="/tmp"))
+        self.runtime = Path(tempfile.mkdtemp(prefix="calls-", dir=short_root()))
         self.socket = self.runtime / "calls.sock"
         address = bus.address if bus else "unix:path=/nonexistent"
         # Every folder by name: the listener may rewrite its unit file, and must never find the user's own.
@@ -329,13 +335,19 @@ class ListenerProcess:
                     "IOSSTUDIO_RUNTIME_DIR": str(self.runtime), "DBUS_SESSION_BUS_ADDRESS": address,
                     "DBUS_SYSTEM_BUS_ADDRESS": address, "FAKE_QS": str(self.qs), "FAKE_PW": str(self.pw), **env}
         self.argv = [SYSTEM_PYTHON, "-I", "-X", f"pycache_prefix={self.tmp.parent / 'pycache'}", "-c", RUN, str(ROOT / "helper"),
-                     *(f"{name}={value}" for name, value in (tune or {}).items())]
+                     *(f"{name}={value}" for name, value in {**PATIENT, **(tune or {})}.items())]
         self.clients: list[Client] = []
-        self.start()
+        self.proc: subprocess.Popen | None = None
+        if autostart:
+            self.start()
 
-    def start(self) -> None:
+    def spawn(self) -> None:
+        """Start the process and don't wait for anything: for a test that watches how it starts."""
         with open(self.log_path, "ab") as out:
             self.proc = subprocess.Popen(self.argv, env=self.env, stdin=subprocess.DEVNULL, stdout=out, stderr=out)
+
+    def start(self) -> None:
+        self.spawn()
         until(lambda: self.listens() or self.proc.poll() is not None, "the listener's socket")
         if self.proc.poll() is not None:
             raise AssertionError(f"the listener ended: {self.log()}")
@@ -355,8 +367,9 @@ class ListenerProcess:
     def processes(self) -> list[int]:
         """Everything this listener started and that still runs, itself aside: what would be left in the unit's cgroup."""
         mark, found = f"FAKE_QS={self.qs}\0".encode(), []
+        own = self.proc.pid if self.proc else 0
         for folder in Path("/proc").iterdir():
-            if folder.name.isdigit() and int(folder.name) != self.proc.pid:
+            if folder.name.isdigit() and int(folder.name) != own:
                 with contextlib.suppress(OSError):
                     if mark in (folder / "environ").read_bytes() and alive(int(folder.name)):
                         found.append(int(folder.name))
@@ -368,7 +381,7 @@ class ListenerProcess:
         return client
 
     def log(self) -> str:
-        return self.log_path.read_text()
+        return self.log_path.read_text() if self.log_path.exists() else ""
 
     def set_streams(self, *streams: dict, deaf: bool = False) -> None:
         tmp = self.pw.with_suffix(".new")
@@ -399,6 +412,9 @@ class ListenerProcess:
     def stop(self) -> int:
         for client in self.clients:
             client.close()
+        if self.proc is None:                # never started
+            shutil.rmtree(self.runtime, ignore_errors=True)
+            return 0
         if self.proc.poll() is None:
             self.proc.terminate()
             try:

@@ -416,6 +416,11 @@ class Control:
             inv.return_dbus_error(*error)
         waiting.clear()
 
+    def op_together(self, ops):
+        """Several ops in one go, [{"op": name, ...args}, ...], and their results: what BlueZ and PipeWire say in the same
+        moment. Nothing of the test's own time lies between them, however slow the computer is."""
+        return [self.run(op.pop("op"), op) for op in ops]
+
     def op_script(self, method, errors):
         """The next calls of `method` fail with these [error name, text], one each."""
         scripted[method] = list(errors)
