@@ -5,7 +5,7 @@ CallService can be tried without a phone, Bluetooth or PipeWire.
         calls.set(calls=[call("c1", "incoming", number="+14155550118")])
         ... calls.commands ...                  # what the clients asked, oldest first
 
-    python3 tests/support/calls_socket.py       # serves $IOSSTUDIO_RUNTIME_DIR/calls.sock; reads one of these per line:
+    python3 tests/support/calls_socket.py       # serves the socket where the popup looks; reads one of these per line:
         ring | waiting | active | held | dial | two | end  a scene (scenes())
         photo on | photo off                               the next scenes with or without contact photos
         {"muted": true}                                    fields to change, as in the state
@@ -18,7 +18,6 @@ It plays the phone: answer, hangup, swap, mute, sound and dial change the state.
 from __future__ import annotations
 
 import json
-import os
 import secrets
 import shutil
 import socket
@@ -30,7 +29,7 @@ import zlib
 from collections import deque
 from pathlib import Path
 
-PHONE = {"id": "ag0", "name": "Alex's iPhone", "audio": True}
+PHONE = {"id": "ag0", "name": "Alex's iPhone", "audio": True, "switching": False}
 MAX_LINE = 16 * 1024
 
 
@@ -80,6 +79,8 @@ class CallsSocket:
     def __init__(self, path: str | Path) -> None:
         self.path = Path(path)
         self.state = {"service": "ready", "contacts": "ready", "sound": "computer", "muted": False, "phones": [PHONE], "calls": []}
+        # the rest of what the real listener says (helper/iosstudio/calls/model.py: State.public)
+        self.state.update(computer="This computer", iphone="ready", iphoneName=PHONE["name"], connecting=False, book=1)
         self.commands: deque[dict] = deque(maxlen=1000)
         self.on_command = None               # called with each command
         self.error: dict | None = None       # answer commands with this instead of doing them
@@ -217,8 +218,9 @@ class CallsSocket:
 
 
 def main() -> None:
-    folder = os.environ.get("IOSSTUDIO_RUNTIME_DIR") or os.environ["XDG_RUNTIME_DIR"] + "/ios-studio"
-    with CallsSocket(Path(folder) / "calls.sock") as calls:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "helper"))
+    from iosstudio.calls import protocol  # where the popup looks: the helper's own rule, with a demo's own folder
+    with CallsSocket(protocol.socket_path()) as calls:
         calls.on_command = lambda cmd: print(json.dumps(cmd), flush=True)
         photos = ("", "")
         for raw in sys.stdin:
