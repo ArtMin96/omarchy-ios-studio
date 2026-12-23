@@ -8,11 +8,13 @@ from __future__ import annotations
 import importlib.util
 import mmap
 import re
-import shutil
-import subprocess
 from pathlib import Path
 
-BUSCTL_TIMEOUT = 3
+from iosstudio.core import subproc
+from iosstudio.core.output import HelperError
+
+BUSCTL_TIMEOUT = 3       # seconds for BlueZ to answer busctl
+BUSCTL_GRACE = 1         # and for busctl to say that it didn't
 SPA_DIRS = ("/usr/lib/spa-0.2", "/usr/lib64/spa-0.2", "/usr/lib/x86_64-linux-gnu/spa-0.2",
             "/usr/lib/aarch64-linux-gnu/spa-0.2")
 BLUETOOTH = Path("/sys/class/bluetooth")
@@ -21,18 +23,21 @@ UPDATE = {"label": "Update Omarchy", "action": "update"}
 
 def check() -> list[dict]:
     adapters = _adapters()
+    powered = [_powered(a) for a in adapters]
     return answers(any(_has_telephony(Path(d) / "bluez5/libspa-bluez5.so") for d in SPA_DIRS), bool(adapters),
-                   any(_powered(a) for a in adapters), importlib.util.find_spec("gi") is not None)
+                   True if True in powered else None if None in powered else False,
+                   importlib.util.find_spec("gi") is not None)
 
 
-def answers(telephony: bool, adapter: bool, powered: bool, pygobject: bool) -> list[dict]:
+def answers(telephony: bool, adapter: bool, powered: bool | None, pygobject: bool) -> list[dict]:
     """The same texts for the real check and the demo. Whether PipeWire's telephony service runs is the listener's
-    `service`; the helper runs under the same /usr/bin/python3 -I as the listener, so PyGObject is there for both."""
+    `service`; the helper runs under the same /usr/bin/python3 -I as the listener, so PyGObject is there for both.
+    `powered` None: nobody could say. That isn't "off": the listener's `service` says `no-bluetooth` when it is."""
     return [
         _item("pipewire", telephony, "PipeWire can pass on phone calls.", "This computer's PipeWire can't pass on phone "
               "calls yet. It needs version 1.4 or newer, with Bluetooth support.", UPDATE),
-        _item("bluetooth", powered, "Bluetooth is on.", "Bluetooth is off.",
-              {"label": "Turn on Bluetooth", "action": "bluetooth-on"}) if adapter else
+        _item("bluetooth", powered is not False, "Bluetooth is on." if powered else "This computer has Bluetooth.",
+              "Bluetooth is off.", {"label": "Turn on Bluetooth", "action": "bluetooth-on"}) if adapter else
         _item("bluetooth", False, "", "This computer has no Bluetooth, or its adapter isn't working.", None),
         _item("pygobject", pygobject, "The D-Bus library is there.", "A part of Omarchy that iOS Studio needs for calls "
               "is missing (python-gobject).", UPDATE),
@@ -73,13 +78,12 @@ def _adapters() -> list[str]:
         return []
 
 
-def _powered(adapter: str) -> bool:
-    if not shutil.which("busctl"):
-        return False
+def _powered(adapter: str) -> bool | None:
+    """What BlueZ says, False also when BlueZ isn't there to say it. None when it couldn't be asked at all."""
     try:
-        r = subprocess.run(["busctl", "--system", "--auto-start=no", f"--timeout={BUSCTL_TIMEOUT}", "get-property",
-                            "org.bluez", f"/org/bluez/{adapter}", "org.bluez.Adapter1", "Powered"],
-                           capture_output=True, text=True, timeout=BUSCTL_TIMEOUT + 1, stdin=subprocess.DEVNULL)
-    except (OSError, subprocess.TimeoutExpired):
-        return False
+        r = subproc.run_cmd(["busctl", "--system", "--auto-start=no", f"--timeout={BUSCTL_TIMEOUT}", "get-property",
+                             "org.bluez", f"/org/bluez/{adapter}", "org.bluez.Adapter1", "Powered"],
+                            timeout=BUSCTL_TIMEOUT + BUSCTL_GRACE)
+    except (OSError, HelperError):      # no busctl, or it didn't answer in time
+        return None
     return r.stdout.strip() == "b true"

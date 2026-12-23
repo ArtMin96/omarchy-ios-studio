@@ -15,6 +15,11 @@ def unit_file() -> Path:
     return appdirs.config_home() / "systemd/user/ios-studio-calls.service"
 
 
+def gave_up_file() -> Path:
+    """The unit that systemd starts when the listener has failed for good (calls/gave_up.py), next to the listener's."""
+    return unit_file().with_name("ios-studio-calls-failed.service")
+
+
 def _file(demo: bool, contacts: bool = False) -> Path:
     return appdirs.state_dir() / f"{'demo-' if demo else ''}calls{'-contacts' if contacts else ''}.json"
 
