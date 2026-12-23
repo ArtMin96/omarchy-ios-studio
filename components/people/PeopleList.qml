@@ -127,8 +127,8 @@ ListView {
     var want = source && _seen ? Math.max(0, source.total) : 0, have = rows.count
     if (want === have) return
     if (want > have) {
-      var more = []
-      for (var i = have; i < want; i++) more.push({})
+      const more = []
+      for (let i = have; i < want; i++) more.push({})
       rows.append(more)
       return
     }

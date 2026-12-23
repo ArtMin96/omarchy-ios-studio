@@ -115,7 +115,7 @@ Item {
       root._order.push(id)
       var again = Object.keys(root._shown).length <= root.maxPhotos
       while (root._order.length > root.maxPhotos) {
-        var gone = root._order.shift()
+        const gone = root._order.shift()
         delete root._photos[gone]
         if (again && root._shown[gone]) root._ask(gone)
       }

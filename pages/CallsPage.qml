@@ -126,7 +126,6 @@ PageFrame {
     _shown = n
     search.text = n
     search.field.forceActiveFocus()
-    search.field.cursorPosition = n.length
   }
   // That click brought "Call …" and new rows up, maybe right under the pointer: the second half of a double click
   // isn't a go-ahead for them. They take a click once the pointer has moved, by more than a hand shakes (`resting`
@@ -135,7 +134,7 @@ PageFrame {
   property string _shown: ""                    // the number that was put into the field
   readonly property bool resting: _rest !== null
   function _moved(at) {
-    var far = Qt.styleHints.startDragDistance
+    var far = Application.styleHints.startDragDistance
     if (_rest !== null && (Math.abs(at.x - _rest.x) > far || Math.abs(at.y - _rest.y) > far)) _rest = null
   }
   readonly property var checkFirst: ({ action: "Check first", actionGlyph: Model.Glyph.dialpad,
