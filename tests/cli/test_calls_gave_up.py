@@ -235,10 +235,12 @@ exit {code}
 """
 
 
-@pytest.mark.parametrize("code, runs, result", [(1, 5, "start-limit-hit"), (78, 1, "exit-code")])
-def test_systemd_starts_it_once_when_the_listener_has_failed_for_good(systemd, machine, tmp_path, code, runs, result):
+@pytest.mark.parametrize("code, runs", [(1, 5), (78, 1)])
+def test_systemd_starts_it_once_when_the_listener_has_failed_for_good(systemd, machine, tmp_path, code, runs):
     """Both unit files as `calls enable` writes them, with only this changed: their names, a listener that fails at once
-    with `code`, no pause between its restarts, and the folders and stand-ins of this test for the program that says so."""
+    with `code`, no pause between its restarts, and the folders and stand-ins of this test for the program that says so.
+    `runs`: as often as the start limit allows, or once for the exit status that nothing helps against. The unit's `Result`
+    isn't looked at: after the start limit systemd 260 says start-limit-hit, an older one the exit-code of the last run."""
     ran = tmp_path / "ran"
     script = write_exe(tmp_path / "listener", LISTENER.format(systemctl=shutil.which("systemctl"), notice=systemd.names[1],
                                                               ran=ran, code=code))
@@ -258,7 +260,8 @@ def test_systemd_starts_it_once_when_the_listener_has_failed_for_good(systemd, m
     assert systemd.ctl("start", systemd.names[0]).returncode != 0        # with RestartMode=direct: after the last try
     until(machine.notified, "the notification")
     until(lambda: systemd.shown(systemd.names[1], "ActiveState")["ActiveState"] == "inactive", "that unit to end")
-    assert systemd.shown(systemd.names[0], "ActiveState", "Result") == {"ActiveState": "failed", "Result": result}
+    ended = systemd.shown(systemd.names[0], "ActiveState", "SubState")
+    assert ended == {"ActiveState": "failed", "SubState": "failed"}      # for good: no restart is waited for any more
     assert ran.read_text().count("run") == runs                          # it was started again and again
     [sent] = machine.notified()                                          # and said so once, not once per start
     assert sent[9:12] == ["iOS Studio", "0", "ios-studio"] and sent[12:14] == [gave_up.TITLE, gave_up.BODY]
