@@ -165,7 +165,7 @@ PageFrame {
     if (t === "contacts" || t === "recents") setTab(t)
     Qt.callLater(focusSearch)               // after the sidebar gave the focus back to the window
   }
-  function setTab(t) { if (searching) search.clear(); tab = t; search.focusField() }
+  function setTab(t) { if (searching) search.clear(); tab = t; focusSearch() }
   function focusSearch() { if (page.onScreen && search.visible) search.focusField() }
   function refresh() { setup.load(true); book.refresh() }
   // The lists come again by themselves when the iPhone has answered (PhoneBook, `book`); this asks for the one on screen now.

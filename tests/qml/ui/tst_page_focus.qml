@@ -113,6 +113,29 @@ TestCase {
     keyClick("q")
     compare(win.a.item.field.text, "xyz")
   }
+  // A field that isn't shown takes the focus (a page that is opened with a tab while its field is hidden): it is taken
+  // back, and without a binding that changes what it is made of.
+  function test_a_field_that_takes_the_focus_unseen_data() { return [{ tag: "from the window", from: "window" }, { tag: "from itself, shown before", from: "field" }] }
+  function test_a_field_that_takes_the_focus_unseen(d) {
+    failOnWarning(/Binding loop/)
+    const field = win.a.item.field
+    if (d.from === "window") win.forceActiveFocus()
+    field.visible = false
+    verify(!field.activeFocus)
+    field.forceActiveFocus()
+    verify(!field.activeFocus)
+    keyClick("1")
+    compare(keys, "1")
+    compare(field.text, "x")
+    field.visible = true                                     // shown again: it takes the keys when asked, as before
+    field.forceActiveFocus()
+    keyClick("y")
+    compare(field.text, "xy")
+    field.visible = false                                    // and hidden while it has them
+    verify(!field.activeFocus)
+    keyClick("2")
+    compare(keys, "12")
+  }
   function test_a_tab_of_the_page_that_was_left() {
     win.a.item.field.visible = false                         // another tab of the page
     keyClick("1")

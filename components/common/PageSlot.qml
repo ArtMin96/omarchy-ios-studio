@@ -18,9 +18,13 @@ Loader {                                   // a focus scope: it remembers its pa
   // A page that takes the focus by itself, late: it goes back to the window at once.
   onActiveFocusChanged: if (activeFocus && !keys) focus = false
 
-  // Nor does a field on a tab or a card of the page that isn't shown any more: Qt leaves it the focus.
-  readonly property Item _holder: activeFocus ? Window.activeFocusItem : null
-  function _drop() { if (_holder && !_holder.visible) _holder.focus = false }
-  on_HolderChanged: _drop()
+  // Nor does a field on a tab or a card of the page that isn't shown (any more): Qt leaves it the focus, and gives it
+  // to one that asks while hidden. `_holder` is set here and not bound to the focus: taking the focus away changes it.
+  property Item _holder: null
+  function _drop() {
+    _holder = activeFocus ? Window.activeFocusItem : null
+    if (_holder && !_holder.visible) _holder.focus = false
+  }
+  Connections { target: root.Window.window; function onActiveFocusItemChanged() { root._drop() } }
   Connections { target: root._holder; function onVisibleChanged() { root._drop() } }
 }

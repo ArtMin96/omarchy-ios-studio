@@ -322,6 +322,24 @@ TestCase {
     compare(app.calls.dialled.join(), "4155550123")
   }
 
+  // Opened with a tab (`ios-studio calls:contacts`) while there is no field to see: nothing unseen takes the keys.
+  function test_opened_with_a_tab_while_the_field_is_hidden_data() {
+    return [{ tag: "off", make: () => off() }, { tag: "checking", make: () => { app.calls.there = false; app.hold = true } }]
+  }
+  function test_opened_with_a_tab_while_the_field_is_hidden(d) {
+    failOnWarning(/Binding loop/)
+    d.make()
+    open()
+    view.forceActiveFocus()
+    view.activated({ tab: "contacts" })
+    wait(0)
+    compare(field(), null)
+    compare(view.tab, "contacts")
+    const has = win.Window.window.activeFocusItem
+    verify(has === null || has.visible, "what has the keys is seen")
+    for (let i = has; i; i = i.parent) verify(i.placeholder === undefined, "the hidden field doesn't have the keys")
+  }
+
   // ------------------------------------------------------------ `calls status` can't be read
 
   function test_the_status_cant_be_read() {
