@@ -115,8 +115,12 @@ class CallsSocket:
         return str(file)
 
     def set(self, **fields) -> None:
+        """Changes the state. Like the listener, it says nothing to anybody when that changed nothing."""
         with self._lock:
+            before = dict(self.state)
             self.state.update(fields)
+            if self.state == before:
+                return
             self._seq += 1
             line = self._line()
             for client in list(self._clients):
