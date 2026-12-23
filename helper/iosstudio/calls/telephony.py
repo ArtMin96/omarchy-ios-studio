@@ -64,6 +64,7 @@ BLUEZ = "org.bluez"
 HANDSFREE = "0000111f-0000-1000-8000-00805f9b34fb"      # the phone's side of it, the "audio gateway"
 SWITCHING = 1.5             # seconds; the gap at the answer took 0.3 with an iPhone
 CONNECT_TIMEOUT = 30.0      # BlueZ gives up paging a phone that isn't there after 5 to 10
+COMMAND_TIMEOUT = protocol.PHONE_TIMEOUT    # for a command to the iPhone; a name of its own, so a test can shorten only that
 # How long an iPhone that is connected has to open hands-free itself. It normally does. PipeWire starts its own profiles
 # after 2 s, and BlueZ refuses a second request while one runs, so not before those. A choice, not a measured limit.
 GRACE = 5.0
@@ -553,7 +554,7 @@ class Telephony:
         if not self.owner:
             raise Refused("no-phone", "Your iPhone isn't connected over Bluetooth any more.")
         try:
-            return await self.session.call(self.owner, path, iface, method, args)
+            return await self.session.call(self.owner, path, iface, method, args, timeout=COMMAND_TIMEOUT)
         except Failure as failure:
             log.warning("telephony: %s failed: %s", method, failure.name)
             raise failure.refused() from None
