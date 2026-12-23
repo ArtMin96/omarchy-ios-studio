@@ -6,6 +6,7 @@ end. The exit alone couldn't tell a call the user saw from one that came while t
 
 A popup that hangs would leave dead buttons, or an old caller, on the screen. So while a call is there it is asked every
 PING_EVERY seconds which state it shows; one that doesn't answer, or shows an old state, is ended and counts as crashed.
+One whose connection ended and that doesn't connect again is in the same place, and ends the same way.
 It always speaks this version's protocol: it never outlives its listener, which only changes its code between calls.
 """
 from __future__ import annotations
@@ -115,14 +116,14 @@ class Popup:
     # ---------------------------------------------------------------- does it follow?
 
     def _ask(self) -> None:
-        """One question at a time: while an answer is missing, a new call doesn't raise what is expected of it."""
+        """One question at a time: while an answer is missing, a new call doesn't raise what is expected of it. A popup
+        that isn't connected any more shows an old state and its buttons do nothing: it has the same time to come back
+        (`connected` asks it then) and to answer."""
         if self._deadline or not self.proc or not self.calls:
             return
         self._forget_timers()
-        seq = self.ping(self.proc.pid)
-        if seq is not None:
-            self._expected = seq
-            self._deadline = asyncio.get_running_loop().call_later(ANSWER_TIME, self._hangs)
+        self._expected = self.ping(self.proc.pid) or 0
+        self._deadline = asyncio.get_running_loop().call_later(ANSWER_TIME, self._hangs)
 
     def _hangs(self) -> None:
         self._deadline = None

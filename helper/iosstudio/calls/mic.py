@@ -5,12 +5,13 @@ sends that to the iPhone: media.class Stream/Input/Audio, api.bluez5.profile hea
 the phone's address. It comes and goes with the sound link. Muting that stream leaves other apps' recordings alone.
 
 Two switches of the stream silence it (WirePlumber 0.5.19, node/state-stream.lua, and tried on both):
-- `mute`, which a volume mixer sets. WirePlumber saves it by the stream's name, and the next call of this iPhone starts
-  with it: muted, in every program.
+- `mute`, which a volume mixer sets. WirePlumber saves it by the stream's name and puts it on the stream of this iPhone's
+  next call. Nobody muted that call, so the listener takes it off the first stream of a call that began while it watched
+  (Mute._first). One that is set later in the call stays, also over the new stream at the answer.
 - `softMute`, ours. WirePlumber doesn't save it, and it goes with the stream: a crash can't silence the next call. Setting
   a volume would undo it unnoticed, so `channelmix.lock-volumes` is set in the same step, and PipeWire then ignores volume
   changes until the unmute.
-`state.muted` is what is true of both. So a call that starts muted shows it, and Unmute clears both.
+`state.muted` is what is true of both. So a call that is muted in a mixer shows it, and Unmute clears both.
 
 A muted microphone never opens by itself while a call is there, whatever happens to the listener: it leaves the mute when
 it stops or crashes, and takes it over when it starts. Without a listener the user is heard again by moving the call's
@@ -22,7 +23,7 @@ import asyncio
 import contextlib
 import json
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Callable, Iterable
 
 from iosstudio.calls.model import State
@@ -50,10 +51,6 @@ class Stream:
     soft: bool = False
     locked: bool = False
     mute: bool = False       # the stream's own switch, as a volume mixer sets it
-
-    @property
-    def silent(self) -> bool:
-        return self.soft or self.mute
 
 
 async def run_tool(*argv: str) -> None:
@@ -187,6 +184,9 @@ class Mute:
         self.changed, self.spawn = changed, spawn
         self.wanted = False
         self._inherits = True           # the first stream may have a mute of the listener before this one
+        self._idle: set[str] = set()    # ids of the phones that were seen without a call,
+        self._new: set[str] = set()     # and of those that got one since, which had no stream yet
+        self._earlier: set[int] = set()  # streams that came with the `mute` of an earlier call, until it is taken off
         self._lock = asyncio.Lock()     # one change at a time
         self._news = asyncio.Event()
         mic.on_change = self.look
@@ -203,9 +203,11 @@ class Mute:
             raise Refused("mute-failed", "This computer couldn't mute the call. Mute it on your iPhone." if on else
                           "This computer couldn't unmute the call. Pick it up on your iPhone, or end it.") from None
 
-    def look(self) -> None:
-        """After every change of the calls, their sound (another sound link is another stream) or the streams."""
+    def look(self, settle: bool = True) -> None:
+        """After every change of the calls, their sound (another sound link is another stream) or the streams. `settle`:
+        make the streams what they have to be, when they aren't."""
         self._news.set()
+        self._follow_calls()
         addresses = self._addresses()
         self.mic.follow(bool(addresses))
         streams = self.mic.streams(addresses)
@@ -219,15 +221,43 @@ class Mute:
             self._inherits, self.wanted = False, soft
         if not in_call:
             self.wanted = False         # it ends with the last call
+        self._first(streams)
         # At the answer the iPhone closes the sound link and opens another: no stream for a moment, and then a new one that
         # has to be muted. That isn't an unmute, so it isn't shown as one, unless muting the new one fails.
         kept = self.wanted and self.state.muted and bool(addresses)
-        muted = in_call and (kept or bool(streams) and all(s.silent for s in streams))
+        muted = in_call and (kept or bool(streams) and all(s.soft or s.mute and s.id not in self._earlier for s in streams))
         if self.state.muted is not muted:
             self.state.muted = muted
             self.changed()
-        if not self._lock.locked() and (any(not self._is(s, True) for s in streams) if self.wanted else soft):
+        todo = any(not self._is(s, True) for s in streams) if self.wanted else soft or bool(self._earlier)
+        if settle and todo and not self._lock.locked():
             self.spawn(self._quietly())
+
+    def _follow_calls(self) -> None:
+        """Which phones have a call that began while the listener watched: they were seen without one before. Not a call
+        that was there when the listener started or when its phone connected."""
+        phones = {p.id: p for p in self.state.phones.values()}
+        self._idle &= phones.keys()
+        self._new &= phones.keys()
+        for phone in phones.values():
+            if self.state.calls_of(phone):
+                if phone.id in self._idle:
+                    self._new.add(phone.id)
+                self._idle.discard(phone.id)
+            else:                       # `listed` False: the list of calls failed, so nobody knows
+                self._new.discard(phone.id)
+                (self._idle.add if phone.listed else self._idle.discard)(phone.id)
+
+    def _first(self, streams: list[Stream]) -> None:
+        """A `mute` that the first stream of such a call comes with is WirePlumber's, from an earlier call (see the top).
+        Later ones are the user's: a mixer that mutes while it rings, and what WirePlumber makes of that at the answer."""
+        self._earlier = {s.id for s in streams if s.id in self._earlier and s.mute}
+        for phone in self.state.phones.values():
+            if phone.id in self._new and (first := [s for s in streams if s.address == phone.address.upper()]):
+                self._new.discard(phone.id)
+                if found := {s.id for s in first if s.mute}:
+                    log.info("mute: the call's stream came muted, from an earlier call: taking that off")
+                    self._earlier |= found
 
     async def _quietly(self) -> None:
         try:
@@ -235,7 +265,9 @@ class Mute:
             self.look()                 # the call may have ended meanwhile
         except MicError as exc:
             log.warning("mute: %s", exc)
-            self.look()                 # `wanted` is off now: show that the user is heard
+            # `wanted` is off now: show that the user is heard. Without another try: PipeWire just refused, and what
+            # happens next to the calls or the streams brings one.
+            self.look(settle=False)
 
     async def _settle(self, own: bool) -> None:
         """Make it what the user wants, and wait until PipeWire says so. When muting can't be confirmed, take back whatever
@@ -253,19 +285,26 @@ class Mute:
                         for stream in todo:
                             if stream.id not in sent:                   # else PipeWire just hasn't reported it yet
                                 sent.add(stream.id)
-                                await (self.mic.mute(stream) if wanted else self.mic.unmute(stream, own))
+                                await (self.mic.mute(stream) if wanted
+                                       else self.mic.unmute(stream, own or stream.id in self._earlier))
                         await self._news.wait()
             except (MicError, TimeoutError) as exc:
                 if wanted:
                     self.wanted = False
                     for stream in self.mic.streams(self._addresses()):
+                        # One that was told to mute may have done it without saying so: it gets the whole unmute.
+                        told = replace(stream, soft=True) if stream.id in sent else stream
                         with contextlib.suppress(MicError):
-                            await self.mic.unmute(stream, own=False)
+                            await self.mic.unmute(told, own=False)
                 raise exc if isinstance(exc, MicError) else MicError("not confirmed") from None
+            finally:
+                if not wanted:
+                    self._earlier -= sent       # once, whatever came of it: from here on a `mute` is the user's
 
-    @staticmethod
-    def _is(stream: Stream, wanted: bool, own: bool = False) -> bool:
-        return stream.soft and stream.locked if wanted else not (stream.soft or stream.locked or own and stream.mute)
+    def _is(self, stream: Stream, wanted: bool, own: bool = False) -> bool:
+        if wanted:
+            return stream.soft and stream.locked
+        return not (stream.soft or stream.locked or stream.mute and (own or stream.id in self._earlier))
 
     def _addresses(self) -> list[str]:
         return [p.address for p in self.state.with_sound()]
