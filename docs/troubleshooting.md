@@ -239,20 +239,51 @@ The note under "Where it crashed" says why. "No build on this computer matches" 
 
 Start on the Calls page: it shows the step that is missing. How it works is in [Phone calls](features/calls.md).
 
-### The iPhone rings, but no popup shows
-
-- Settings › Phone calls should say your iPhone is connected. If it says it isn't, press Connect, or tap this computer's name in the iPhone's Settings › Bluetooth.
-- If it says the calls service isn't running, press Start it again.
-- The iPhone can be paired but connected for music only. On the iPhone, open Settings › Bluetooth, tap the i next to this computer, choose Forget This Device, and pair again.
-- FaceTime and calls in other apps may not come through at all.
+**Known problem: the other side may not hear this computer's microphone.** It is the first entry below.
 
 ### The other side doesn't hear me
 
-This is a known problem. In our tests with one iPhone and one laptop (Intel Bluetooth, 8087:0a2b), the caller was heard on the computer, but the other side didn't hear the laptop's microphone. The cause isn't known yet, and neither is whether other computers have it.
+This is a known problem. In our tests so far, with one iPhone 17 Pro and one laptop that has a common Intel Bluetooth adapter, the caller was heard on the computer, but the other side didn't hear the laptop's microphone. We are working on the cause. We don't know yet whether other iPhones or other computers have the problem.
 
 - Check first that this computer's microphone isn't muted, in the popup and in Omarchy's audio panel, and that it works in other apps.
-- To go on with the call, press the audio button on the iPhone's call screen and choose iPhone. You then talk on the phone.
+- To go on with the call, press the Audio button on the iPhone's call screen and choose iPhone. You then talk on the phone.
 - To talk on the phone in every call, choose iPhone under Sound of a call in Settings › Phone calls. You still answer and end calls here.
+
+### The iPhone rings, but no popup shows
+
+- Settings › Phone calls should say your iPhone is connected. If it says it isn't, press Connect, or tap this computer's name in the iPhone's Settings › Bluetooth.
+- If it says the calls service isn't running, or that the iPhone is connected, but not for calls, see those entries below.
+- If you closed the popup with ✕, it stays hidden for that call. The next call brings it back.
+- A notification instead of the popup means that the popup couldn't be shown: see the entry about notifications below.
+- FaceTime and calls in other apps may not come through at all.
+
+### I closed the popup, and the call goes on
+
+The ✕ hides the popup for that call only. Open Calls in iOS Studio: the call has a row beside the page's title, with End, or with Answer and Decline while it rings. You can also use the iPhone.
+
+### "… is connected, but not for calls"
+
+The iPhone is connected over Bluetooth, but it doesn't pass its calls to this computer. That can happen when it reconnects by itself.
+
+- On the iPhone, open Settings › Bluetooth, tap this computer's name to disconnect, and tap it again. Then press Try again.
+- If that doesn't help, turn Bluetooth off and on again on the iPhone.
+- If it still doesn't: on the iPhone, tap ⓘ next to this computer and choose Forget This Device. Then pair it again in Omarchy's Bluetooth panel (Super + Ctrl + B, or Open Bluetooth on the Calls page), with the iPhone's Settings › Bluetooth open.
+
+### "The calls service isn't running"
+
+The background service that watches for calls doesn't answer. Press Start it again, on the Calls page or in Settings › Phone calls. If it can't start, iOS Studio says so: restart the computer and try once more.
+
+### A notification says "Phone calls stopped working"
+
+The background service kept failing, so it was stopped. Open Settings › Phone calls: it shows what is missing, or Start it again. A call that you muted on this computer stays muted: to be heard, move its sound to the iPhone with the Audio button on the iPhone's call screen.
+
+### A notification says "Incoming call" or "Call on your iPhone"
+
+The popup couldn't be shown, so a notification stands in for it. It names nobody on purpose: your iPhone's screen shows who it is. Answer or end this call on the iPhone, or on the Calls page. The next call tries the popup again.
+
+### A notification says "Your microphone is still muted"
+
+The background service stopped while a call that you had muted here was going on. The call goes on, and the microphone stays muted so that nobody hears you by surprise. To be heard, move the call's sound to the iPhone, or press Unmute when the popup shows the call again.
 
 ### I can't hear the caller
 
@@ -263,13 +294,22 @@ This is a known problem. In our tests with one iPhone and one laptop (Intel Blue
 
 ### The call's sound is on the wrong device
 
-- Between the iPhone and this computer: Sound of a call in Settings › Phone calls, or the sound button on the iPhone's call screen.
+- Between the iPhone and this computer: Sound of a call in Settings › Phone calls, or the Audio button on the iPhone's call screen.
 - Between this computer's speakers and a headset: choose the output in Omarchy's audio panel, as for any other sound.
+
+### A call starts muted, or Mute doesn't do what I expect
+
+- Mute in the popup is for this call's microphone only and ends with the call.
+- A call that you mute in a volume mixer shows as muted in the popup too, and Unmute there ends it. The next call starts unmuted.
+- When the call's sound is on the iPhone, mute it on the iPhone.
 
 ### Contacts or recent calls don't show
 
 - The Calls page says what is missing. If you chose Not now, press Set up there.
-- "Share your contacts from the iPhone": on the iPhone, open Settings › Bluetooth, tap ⓘ next to this computer's name and turn on Sync Contacts. The page notices by itself. If the switch isn't there, close that page and open it again after a few minutes. Some iPhones may offer it only to cars.
+- "Share your contacts from the iPhone": on the iPhone, open Settings › Bluetooth, tap ⓘ next to this computer's name and turn on Sync Contacts. The page notices by itself. After ten minutes it stops asking the iPhone: press Check again. If the switch isn't there, close that page and open it again after a few minutes. Some iPhones may offer it only to cars.
+- "One part of Bluetooth is missing": the package `bluez-obex`, which reads the contacts, isn't installed. Press Install. You're asked for your password once.
+- "Couldn't read your iPhone's contacts": press Try again, with the iPhone near and its Bluetooth on. Calls work without contacts.
+- "Couldn't load this list": the line under it says why. Press Try again.
 - Reading many contacts with photos can take a minute or two after the iPhone connects, and waits while a call is going on.
 - A new contact shows after the next read: when the iPhone connects again after 10 minutes or more, or when you turn Contacts and recent calls in Settings off and on.
 - A number that belongs to two different contacts shows no name.
@@ -278,13 +318,34 @@ This is a known problem. In our tests with one iPhone and one laptop (Intel Blue
 
 A connected iPhone treats this computer as a speaker. Choose iPhone as the output in its Control Center, or disconnect it in Omarchy's Bluetooth panel. Calls don't show here while it's disconnected.
 
+### "Bluetooth is off"
+
+Press Turn on Bluetooth. If that fails, turn it on in Omarchy's Bluetooth panel (Super + Ctrl + B).
+
+### "This computer has no Bluetooth, or its adapter isn't working"
+
+Calls come over Bluetooth, and this computer has no working Bluetooth adapter right now. With a USB Bluetooth adapter, plug it in. If the computer's own Bluetooth worked before, restart the computer. iOS Studio looks again when you come back to its window, or when you press Check again.
+
 ### "This computer's sound service isn't ready for calls"
 
-PipeWire is new enough, but it isn't offering calls. Press Restart sound. If the message comes back, your own WirePlumber settings (`~/.config/wireplumber`) may turn off hands-free (`bluez5.roles` without `hfp_hf`) or PipeWire's telephony service.
+PipeWire is new enough, but it isn't offering calls to programs. Press Restart sound. Sound stops for a few seconds. If the restart itself fails, restart the computer.
 
-### "PipeWire is too old for calls"
+If the message comes back, the step says "Still not ready after a restart? Your own WirePlumber settings may turn off hands-free." Its Troubleshooting button opens this file.
 
-Calls need PipeWire 1.4 or newer. Press Update Omarchy, choose Omarchy in the menu that opens, and restart the computer afterwards.
+WirePlumber is the part of the sound service that talks to Bluetooth devices. For calls, this computer has to act as a hands-free unit, the way a car does. WirePlumber allows that unless a settings file says otherwise. Look in `~/.config/wireplumber/` and `/etc/wireplumber/` for a file with one of these:
+
+- `bluez5.roles` with a list that doesn't have `hfp_hf` in it. Add `hfp_hf` to the list, or remove the line.
+- `bluez5.hfphsp-backend` set to something other than `native`. Remove the line: only `native` offers calls to programs.
+
+Then press Restart sound again. The file Omarchy puts there, `bluetooth-a2dp-autoconnect.conf`, sets neither of them.
+
+### "This computer's PipeWire can't pass on phone calls yet"
+
+Calls need PipeWire 1.4 or newer, with its Bluetooth support. Press Update Omarchy, choose Omarchy in the menu that opens, and restart the computer when the update is done. Then press Check again.
+
+### "A part of Omarchy that iOS Studio needs for calls is missing"
+
+The background service needs the package `python-gobject`, which comes with Omarchy. Press Update Omarchy, choose Omarchy in the menu that opens, and press Check again when the update is done. If it is still missing, install `python-gobject` yourself: Omarchy menu › Install › Package.
 
 ### The caller has no name
 

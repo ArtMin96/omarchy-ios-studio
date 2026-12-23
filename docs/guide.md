@@ -141,6 +141,21 @@ Over Wi-Fi, a network condition also slows down this computer's own link to the 
 
 Packet capture needs a USB cable, because the phone only shares its traffic over a cable. Pick an app (or the whole iPhone) and a duration, press Start capture, and use the app. You see the packet count while it records. When it stops, the tab shows the data sent and received, the protocols, and the servers the app talked to. The summary reads only the packet headers, never their contents, and leaves out iOS Studio's own connection to the phone. The recording is a standard pcapng file in `~/.cache/ios-studio/captures/` (the newest 20 are kept). Open in Wireshark opens it, and Setup can install Wireshark if you don't have it.
 
+### Calls
+
+![Calls › Contacts, with the numbers of one person](screenshots/calls-contacts.png)
+
+Your iPhone's calls on this computer, over Bluetooth. Phone calls are off until you turn them on here or in Settings. They don't need the iPhone to be set up on the iPhone page.
+
+- The first time, the page shows three steps, one at a time: Turn on, Connect iPhone and Contacts. Each one goes on by itself when it is done. The third can wait: press Not now.
+- After that there is a field for a name or a number, and under it Recents and Contacts. Point at a row, or select it, to see its Call button. The button beside the field opens a keypad.
+- A call that is going on has a row beside the page's title, with End, or with Answer and Decline while it rings.
+- While phone calls are on, a ringing iPhone also shows a small popup on this computer, with the window open or closed.
+
+Known problem: the other side may not hear this computer's microphone. It was seen with one iPhone 17 Pro and one laptop, and the cause is being worked on. Until it is fixed, move the call's sound to the iPhone with the Audio button on the iPhone's call screen.
+
+The steps are in [Answer iPhone calls on this computer](#answer-iphone-calls-on-this-computer). [Phone calls](features/calls.md) has the details and the limits.
+
 ### Projects
 
 ![Projects](screenshots/projects.png)
@@ -215,7 +230,7 @@ Below that are the installed versions of xtool, Swift, the iOS SDK, pymobiledevi
 - Keep the window solid (on by default): windows are solid unless Omarchy makes them see-through, with Window Transparency › Glassy or Super + Backspace. This keeps iOS Studio solid then, so text stays easy to read. Turn it off to let it fade like your other windows.
 - When the window floats, Omarchy 4.6 adds a titlebar to floating windows. iOS Studio has its own header, so it asks for none (Super + T still tiles it).
 - About shows versions and where iOS Studio keeps its files, plus Run setup again.
-- Uninstall iOS Studio removes the launcher entry, the icon, the `ios-studio` command, the theme hook and iOS Studio's Hyprland rules and shortcut, turns off automatic re-signing and disconnects your AI agents, then quits. It's the same as `ios-studio --uninstall`. The toolchain stays; Toolchain › Remove everything removes it, including the UxPlay firewall rules, and avahi if Setup enabled it.
+- Uninstall iOS Studio removes the launcher entry, the icon, the `ios-studio` command, the theme hook and iOS Studio's Hyprland rules and shortcut, turns off automatic re-signing and phone calls (which removes their background service) and disconnects your AI agents, then quits. It's the same as `ios-studio --uninstall`. The toolchain stays; Toolchain › Remove everything removes it, including the UxPlay firewall rules, and avahi if Setup enabled it.
 
 ## Keyboard shortcuts
 
@@ -223,19 +238,19 @@ Press `?` in the app to see these. They work anywhere outside a text field.
 
 | Keys | Action |
 |---|---|
-| `1` – `8` | Jump to a page |
+| `1` – `9` | Jump to a page |
 | `Ctrl+Tab` (`Ctrl+Shift+Tab`), `Ctrl+PgDn` / `Ctrl+PgUp` | Next / previous page |
 | `r` | Refresh this page |
-| `/` | Search (iPhone, Projects, Logs) |
+| `/` | Search (iPhone, Calls, Projects, Logs) |
 | `Esc` | Close the top sheet, leave a text field, or go back |
 | `?` | Show or hide the shortcut sheet |
 | `j` `k` / `↑` `↓` | Move the highlight in a list |
 | `g` `G` / `Home` `End` | First / last item |
 | `Enter` | Open or run the highlighted item |
 | `c` | Copy the highlighted value |
-| `h` `l` / `←` `→` | Switch tabs (iPhone, Logs) |
+| `h` `l` / `←` `→` | Switch tabs (iPhone, Calls, Logs) |
 
-Projects also has `Enter` (run the highlighted project), `n` (new app), `a` (add a project), `B` (Check build), `b` (build panel), `e` (open in your editor), `o` (show in the file manager), `m` (more actions), `w` (compile on save, on or off), `F` (format), `L` (lint), `P` (Swift packages), `D` (Debug in editor, start or stop), `H` (hot reload on or off) and `T` (run the unit tests). On iPhone › Apps, `Enter` opens the highlighted app's details, `o` opens the app on the iPhone, `x` or `Delete` removes it (it asks first) and `c` copies its bundle ID; in the details `Backspace` or `Esc` goes back to the list. On iPhone › Screen, `s` takes a screenshot; on Elements `Enter` presses the highlighted element on your iPhone, and on Audit it shows the issue's element. On Logs, `s` starts or stops the iPhone log, `Space` pauses the iPhone log or the Console and `G` jumps to the newest line. On Setup, `i` installs everything that installs by itself. In a confirm dialog, `←` `→` (or `h` `l`, `Tab`) choose a button, `Enter` or `Space` presses it, `n` cancels and `y` confirms (except when it removes something).
+Projects also has `Enter` (run the highlighted project), `n` (new app), `a` (add a project), `B` (Check build), `b` (build panel), `e` (open in your editor), `o` (show in the file manager), `m` (more actions), `w` (compile on save, on or off), `F` (format), `L` (lint), `P` (Swift packages), `D` (Debug in editor, start or stop), `H` (hot reload on or off) and `T` (run the unit tests). On iPhone › Apps, `Enter` opens the highlighted app's details, `o` opens the app on the iPhone, `x` or `Delete` removes it (it asks first) and `c` copies its bundle ID; in the details `Backspace` or `Esc` goes back to the list. On iPhone › Screen, `s` takes a screenshot; on Elements `Enter` presses the highlighted element on your iPhone, and on Audit it shows the issue's element. On Calls, the field is ready to type in: `↑` and `↓` select a row, `Enter` calls it, `Esc` clears the field, and `←` `→` switch between Recents and Contacts when the field isn't focused. On Logs, `s` starts or stops the iPhone log, `Space` pauses the iPhone log or the Console and `G` jumps to the newest line. On Setup, `i` installs everything that installs by itself. In a confirm dialog, `←` `→` (or `h` `l`, `Tab`) choose a button, `Enter` or `Space` presses it, `n` cancels and `y` confirms (except when it removes something).
 
 ## Common tasks
 
@@ -620,7 +635,7 @@ Packages that ship prebuilt binaries for Apple platforms only, or that need macO
 
 ![Calls › Recents](screenshots/calls.png)
 
-This works over Bluetooth, so the iPhone has to be near, and while it's connected it may play its other sound here too. Nothing about your calls or contacts is stored on disk. Known problem: on the one laptop we tested, the other side didn't hear the computer's microphone; [talk on the iPhone](features/calls.md#if-the-other-side-doesnt-hear-you) if that happens. [Phone calls](features/calls.md) has the limits, and [troubleshooting](troubleshooting.md#phone-calls) helps when something doesn't work.
+This works over Bluetooth, so the iPhone has to be near, and while it's connected it may play its other sound here too. Nothing about your calls or contacts is stored on disk. Known problem: the other side may not hear this computer's microphone. It was seen with one iPhone 17 Pro and one laptop, and the cause is being worked on. Until it is fixed, [move the call's sound to the iPhone](features/calls.md#if-the-other-side-doesnt-hear-you) with the Audio button on the iPhone's call screen. [Phone calls](features/calls.md) has the limits, and [troubleshooting](troubleshooting.md#phone-calls) helps when something doesn't work.
 
 ### Connect an AI agent
 

@@ -8,10 +8,11 @@ while iOS Studio is closed. The Calls page calls people from this computer: your
 It is off until you turn it on. It uses Bluetooth, the way a car or a headset does: this computer is the hands-free
 unit, the iPhone makes the call. No Apple ID, cable, Developer Mode or developer image is involved.
 
-**Known problem: the other side may not hear you.** In our tests with one iPhone and one laptop (Intel Bluetooth,
-8087:0a2b), the caller was heard on the computer, but the other side didn't hear the laptop's microphone. We don't know
-the cause yet, or whether other computers have it. If it happens to you,
-[move the sound to the iPhone](#if-the-other-side-doesnt-hear-you).
+**Known problem: the other side may not hear you.** In our tests so far, with one iPhone 17 Pro and one laptop that has
+a common Intel Bluetooth adapter (USB ID 8087:0a2b), the caller was heard on the computer, but the other side didn't
+hear the laptop's microphone. We are working on the cause. We don't know yet whether other iPhones or other computers
+have the problem. Until it is fixed, [move the call's sound to the iPhone](#if-the-other-side-doesnt-hear-you) with the
+Audio button on the iPhone's call screen.
 
 ## Set it up
 
@@ -23,7 +24,8 @@ Open Calls in the sidebar. It shows one step at a time and goes on by itself whe
    code on both. You do this once. It is separate from the pairing on the iPhone page, which is for installing apps.
 3. **Contacts.** Press Show contacts to see your contacts and recent calls, and the names of callers. If the package
    `bluez-obex` is missing, the same button installs it and you're asked for your password once. Then, on the iPhone, go to
-   Settings › Bluetooth, tap ⓘ next to this computer's name and turn on Sync Contacts.
+   Settings › Bluetooth, tap ⓘ next to this computer's name and turn on Sync Contacts. The page notices by itself. After
+   ten minutes it stops asking the iPhone, and the step gets a Check again button.
 
 ![Calls, step 3: where Sync Contacts is on the iPhone](../screenshots/calls-setup.png)
 
@@ -34,12 +36,25 @@ If the Sync Contacts switch isn't there, leave that page on the iPhone and open 
 appear. Two other projects saw some iPhones offer it only to cars. An iPhone without any contacts and calls looks the same
 to iOS Studio as one that doesn't share them, so the step stays there; use Not now.
 
+A step that waits says so, and after half a minute it adds what usually helps. Step 2 can look different:
+
+- Your iPhone was paired before and isn't connected: the step has Connect. Open Bluetooth beside it is for another
+  iPhone, or for one that never connects: pair it again there.
+- Your iPhone is connected, but not for calls: on the iPhone, open Settings › Bluetooth, tap this computer's name to
+  disconnect, and tap it again. Then press Try again.
+
 When something is missing later, such as Bluetooth being off, the page shows that step again. Settings › Phone calls has the
 same steps, and the switches to turn calls or contacts off.
 
 ![Settings › Phone calls](../screenshots/settings-calls.png)
 
-Calls need PipeWire 1.4 or newer. With an older one, step 1 says so and opens Omarchy's update menu.
+Calls need PipeWire 1.4 or newer with its Bluetooth support, and the package `python-gobject`. A current Omarchy has
+both. If one is missing, step 1 says so: Update Omarchy opens Omarchy's menu on Update. Choose Omarchy there, and press
+Check again when the update is done.
+
+If step 1 says that this computer's sound service isn't ready for calls, press Restart sound. Sound stops for a few
+seconds. If that doesn't help, the step gets a Troubleshooting button, which opens the troubleshooting file. The part to
+read there is [about WirePlumber's settings](../troubleshooting.md#this-computers-sound-service-isnt-ready-for-calls).
 
 ### Reconnecting
 
@@ -67,8 +82,8 @@ Once you talk, the popup shrinks to a slim bar with the name, the time, Mute and
 name, opens the card with the number, the keypad and where the sound is. The arrow on the card shrinks it again.
 
 Mute is for this call's microphone only, not for other apps, and ends with the call. It stays on when the service has to
-start again during the call. A call muted in a volume mixer shows as muted here too. Your computer remembers the mixer's mute
-for the next call; Unmute here ends it.
+start again during the call. A call muted in a volume mixer shows as muted here too, and Unmute here ends that as well.
+A mixer's mute ends with the call too: the next call starts unmuted.
 
 ![The open card: number, time, Keypad and where the sound is](../screenshots/calls-popup-card.png)
 
@@ -85,6 +100,13 @@ separately. A double click puts it back in the top right corner.
 
 Recents shows who called and whom you called, with missed calls in red and repeated calls in one row. Contacts lists the
 people on your iPhone. Point at a row, or select it, to see its Call button.
+
+When the page needs more than a moment, it says what it waits for: Checking phone calls…, then Reading your iPhone's
+contacts and recent calls…. A list that can't be read says Couldn't load this list, with the reason and Try again.
+
+A call that is going on has a row beside the page's title, with End, or with Answer and Decline while it rings. These
+buttons stay when the popup is hidden. In a narrow window they are round and show only their icon; point at one to see
+its name.
 
 ![Calls › Contacts, with the numbers of one person](../screenshots/calls-contacts.png)
 
@@ -104,17 +126,30 @@ The Calls page doesn't need the iPhone to be set up on the iPhone page; Bluetoot
 
 Sound of a call in Settings › Phone calls: This computer uses its microphone and speakers. iPhone keeps the sound on the
 phone, and you still answer and end calls here. With a Bluetooth headset connected to this computer the sound goes to the
-headset, and the audio button on the iPhone's call screen can move it back to the phone.
+headset, and the Audio button on the iPhone's call screen can move it back to the phone.
 
 ### If the other side doesn't hear you
 
 First check that this computer's microphone isn't muted and works in other apps. If it does, this is the known problem from
-the top of this page. Until its cause is found, talk on the iPhone:
+the top of this page. It was seen with one iPhone 17 Pro and one laptop, and its cause is being worked on. Until it is
+fixed, talk on the iPhone:
 
-- During a call: press the audio button on the iPhone's call screen and choose iPhone.
+- During a call: press the Audio button on the iPhone's call screen and choose iPhone.
 - For every call: choose iPhone under Sound of a call in Settings › Phone calls.
 
 You can still answer, end and start calls here.
+
+### Notifications
+
+Three things come as a desktop notification, because there is no popup to say them. None of them has a name or a number
+in it.
+
+- Incoming call, or Call on your iPhone: the popup couldn't be shown. Use the iPhone for this call.
+- Your microphone is still muted: the background service stopped during a call that you had muted here. The call goes
+  on. To be heard, move its sound to the iPhone, or unmute when the popup shows the call again.
+- Phone calls stopped working: the background service kept failing and was stopped. Open Settings › Phone calls. It
+  shows what is missing, or Start it again. A call that you muted here stays muted: to be heard, move its sound to the
+  iPhone.
 
 ## What is sent where
 
@@ -126,6 +161,7 @@ You can still answer, end and start calls here.
 | With the second switch on: names, numbers and photos of your contacts, and the recent calls | iPhone → Bluetooth → this computer's memory, until you turn it off or the service ends |
 | The pictures the Calls page shows | Files in a folder that is in memory and only yours, until you leave the page |
 | The switches, the choice of sound and the popup's place on each monitor | Files in your home folder |
+| The [notifications](#notifications) about a popup that can't be shown, a microphone that is still muted and a service that stopped | This computer's notification service. They say what to do, with no name and no number in them |
 
 Nothing goes to the internet from iOS Studio, and nothing about a call is stored or logged: no number, name, time or
 sound. Your contacts and recent calls are read only with the second switch on. If the app's window crashes, the
@@ -154,24 +190,53 @@ there. It waits for events, so it does nothing between calls. When a call appear
 process that ends with the call. The popup and the window talk to the service over a socket only you can open:
 [calls-protocol.md](../calls-protocol.md).
 
+systemd starts the service again when it fails. After five failures in five minutes, or when a part of the system that
+it needs is missing, systemd gives up and runs a second unit once, `ios-studio-calls-failed.service`. That one only shows
+the notification Phone calls stopped working. Both units are there only while phone calls are on.
+
 The window connects to that socket only while the switch is on and Settings or the Calls page is on screen.
 The lists stay in the service: the page asks for 50 rows at a time around what you see, and forgets them when you leave.
 
-There is no agent (MCP) tool for calls, on purpose: see [SECURITY.md](../../SECURITY.md#phone-calls).
+There is no agent (MCP) tool for calls, on purpose: see [SECURITY.md](../../SECURITY.md#phone-calls). `ios_open_app`
+refuses the Calls page too.
 
 ## Code and tests
 
-- `helper/iosstudio/calls/` (the listener) and the helper group `calls` (`status`, `enable`, `disable`, `contacts`)
+- `helper/iosstudio/calls/` (the listener; `helper/iosstudio/calls/gave_up.py` is the second unit's notification)
+- `helper/iosstudio/features/calls/` (the helper group `calls`: `status`, `enable`, `disable`, `contacts`, `refresh`; what
+  is missing, and the two systemd units)
 - `calls.qml`, `components/calls/` (the popup), `services/CallService.qml` and `lib/Calls.js` (the socket's client)
 - `pages/CallsPage.qml`, `components/callspage/`, `components/people/` (lists of people, which know nothing about calls),
   `services/PhoneBook.qml`, `services/PagedList.qml` and `lib/PhoneBook.js` (the Calls page)
 - `components/settings/CallsSection.qml`, `services/CallSetupService.qml` and `lib/CallSetup.js` (the switches and the
   guided setup)
-- Tests: `tests/qml/tst_calls_app.qml` (the steps, and the check of a number), `tests/qml/tst_phone_book.qml` (the
-  lists, the search and the pictures), and with real clicks and keys `tests/qml/ui/tst_calls_setup.qml`
-  (the setup from nothing to the first call, in and out of order), `tst_calls_page.qml` and
-  `tst_calls_popup.qml` (the list or the call changes at every step of a click), `tst_calls_service.qml`,
-  `tst_calls_state.qml`, `tst_calls_pulse.qml`, `tests/e2e/test_calls_popup.py` (the real popup under the real
-  service, on a compositor without a screen; needs `sway` and `grim`)
+
+Tests:
+
+- `tests/helper/test_calls_*.py`: the listener's parts in process (contacts and recent calls, the phone book's reads and
+  their limits, mute, the popup's watchdog, pictures, the notifications' texts)
+- `tests/cli/test_calls_*.py`: the helper's `calls` commands and the real listener as a process, against a fake PipeWire,
+  BlueZ and obexd on a private D-Bus; the units' limits under the real systemd
+- The logic without a window, `tests/qml/tst_calls_*.qml`: `tests/qml/tst_calls_app.qml` and
+  `tests/qml/tst_calls_setup_steps.qml` (the steps of the setup, and the check of a number),
+  `tests/qml/tst_calls_model.qml` (what the listener sends, and how a call reads on screen) and
+  `tests/qml/tst_calls_place.qml` (where the popup is); `tests/qml/tst_phone_book.qml` (the lists, the search and the
+  pictures)
+- With real clicks and keys, `tests/qml/ui/tst_calls_*.qml`: `tests/qml/ui/tst_calls_setup.qml` (the setup from nothing
+  to the first call, in and out of order), `tests/qml/ui/tst_calls_guide.qml` (the steps' buttons, also in a narrow
+  window), `tests/qml/ui/tst_calls_page.qml` (the list or the call changes at every step of a click),
+  `tests/qml/ui/tst_calls_page_states.qml` (nothing known yet, an error, an empty list, a slow one),
+  `tests/qml/ui/tst_calls_page_narrow.qml` (the calls beside the title in a narrow window),
+  `tests/qml/ui/tst_calls_settings.qml` (Settings › Phone calls and the links to it), `tests/qml/ui/tst_calls_popup.qml`
+  and `tests/qml/ui/tst_calls_popup_look.qml` (the popup's clicks; its texts, layout in every corner and scale, keys,
+  tips and photos), `tests/qml/ui/tst_calls_service.qml`, `tests/qml/ui/tst_calls_state.qml`,
+  `tests/qml/ui/tst_calls_pulse.qml`
+- `tests/qml/test_calls_popup_window.py`: the popup's real window with a stand-in listener, on a compositor without a
+  screen: shown, answered, dragged, its saved place (needs `sway`, `grim` and `qs`; runs in CI)
+- `tests/e2e/test_calls_popup.py`: the real popup under the real listener, on a compositor without a screen (needs `sway`
+  and `grim`)
+- `tests/mcp/test_mcp_no_calls.py`: no agent tool, link or IPC call reaches calls, contacts or the Calls page
+- `tests/helper/test_docs_calls*.py`: the docs name the pages, keys, packages, messages, files and protocol fields that
+  exist
 
 If something doesn't work, see [Troubleshooting](../troubleshooting.md#phone-calls).
