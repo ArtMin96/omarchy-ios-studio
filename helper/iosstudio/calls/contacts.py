@@ -681,8 +681,8 @@ class RecentCall:
 
 
 class Recents:
-    """Recent calls, newest first, as the items of the protocol: every call, and only the missed ones. Their ids and
-    photos are those of `book`, so a new book needs new Recents of the same `calls`."""
+    """Recent calls, newest first, as the items of the protocol. Their ids and photos are those of `book`, so a new book
+    needs new Recents of the same `calls`."""
 
     def __init__(self, calls: list[RecentCall], book: Book | None = None, stop: Callable[[], bool] = lambda: False):
         self.serial = 0
@@ -695,7 +695,6 @@ class Recents:
                 index = book.match(call.number) if book and call.number else None
                 self._people[call.number] = {"id": "", "name": "", "photo": False} if index is None else book.item(index)
         self.all = self._grouped(self.calls)
-        self.missed = self._grouped([c for c in self.calls if c.kind == MISSED])
         self._people.clear()
 
     def _grouped(self, calls: list[RecentCall]) -> list[dict]:
@@ -713,7 +712,7 @@ class Recents:
         return items
 
     def same_as(self, other: Recents) -> bool:
-        return (self.calls, self.all, self.missed) == (other.calls, other.all, other.missed)
+        return (self.calls, self.all) == (other.calls, other.all)
 
 
 def read_calls(files: dict[str, BinaryIO], book: Book | None, stop: Callable[[], bool] = lambda: False) -> Recents:

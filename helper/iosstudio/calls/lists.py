@@ -49,11 +49,10 @@ class Lists:
         return page(reply, len(found), self.phonebook.version(), map(book.item, found[start:start + limit]))
 
     async def recents(self, msg: dict, reply: dict, _client: Any) -> dict:
-        if msg.get("list") not in ("all", "missed"):
+        if msg.get("list") != "all":                    # the one list there is: missed calls are marked in it
             raise Refused("bad-args", "Which list is missing.")
         start, limit = _number(msg, "offset", 0, 1 << 31), _number(msg, "limit", 1, MAX_LIMIT)
-        recents = self.phonebook.recents()
-        calls = recents.missed if msg["list"] == "missed" else recents.all
+        calls = self.phonebook.recents().all
         return page(reply, len(calls), self.phonebook.version(), calls[start:start + limit])
 
     async def photo(self, msg: dict, _reply: dict, client: Any) -> dict:
@@ -68,8 +67,8 @@ class Lists:
     async def watch(self, msg: dict, _reply: dict, client: Any) -> dict:
         if not isinstance(msg.get("on"), bool):
             raise Refused("bad-args", "On or off is missing.")
-        self.phonebook.watch(msg["on"], client)
-        return {}
+        seconds = self.phonebook.watch(msg["on"], client)
+        return {"seconds": seconds} if msg["on"] else {}
 
     async def switch(self, msg: dict, _reply: dict, _client: Any) -> dict:
         if not isinstance(msg.get("on"), bool):
