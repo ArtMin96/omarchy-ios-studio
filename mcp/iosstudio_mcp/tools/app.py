@@ -3,9 +3,10 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 import tempfile
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
@@ -17,6 +18,11 @@ from ..core.registry import tool
 from ..models import ActionResult
 
 PAGES = ("home", "setup", "account", "device", "projects", "logs", "crashes", "toolchain", "settings")
+# The window's names for its Calls page (PAGES and PAGE_ALIASES in lib/Model.js). Never in PAGES: phone calls,
+# contacts and recent calls are the user's alone (SECURITY.md), so an agent can't open that page either.
+CALLS_PAGES = ("calls", "call", "contacts", "recents")
+NO_CALLS = ("Phone calls, contacts and recent calls aren't open to agents, and neither is the Calls page. "
+            "Ask the user to open Calls in the iOS Studio window themselves.")
 
 HUMAN_STEP = {
     "account": "Ask the user to sign in with their Apple ID in the iOS Studio window (password and 2FA code are "
@@ -47,16 +53,29 @@ def _session_env() -> dict[str, str]:
     return env
 
 
+def checked_page(page: str) -> str:
+    """`page` when the agent may open it, else a ToolError. A name is read the way the window reads a link
+    (Model.parseDeepLink: the part before ':' or '/', trimmed, any case), so "Calls:recents" is refused as Calls."""
+    if re.split(r"[:/]", page, maxsplit=1)[0].strip().lower() in CALLS_PAGES:
+        raise ToolError(NO_CALLS)
+    if page not in PAGES:
+        raise ToolError(f"There is no page '{B.clip(' '.join(page.split()), 40)}'. Use one of: {', '.join(PAGES)}.")
+    return page
+
+
 def register(mcp: MCPServer) -> None:
 
     @tool(mcp, "Open iOS Studio", kind="write", idempotent=True)
     async def ios_open_app(
-        page: Annotated[Literal[PAGES], Field(description="account: Apple ID sign-in; device: pairing, Developer "
-                                                          "Mode; setup: manual setup steps")] = "home",
+        # A plain string with the pages as its enum, so a page that isn't offered gets a plain answer (checked_page).
+        page: Annotated[str, Field(description="account: Apple ID sign-in; device: pairing, Developer Mode; "
+                                               "setup: manual setup steps",
+                                   json_schema_extra={"enum": list(PAGES)})] = "home",
     ) -> ActionResult:
         """Open the iOS Studio window on a page for a step only the human can do: Apple ID sign-in (password
         and 2FA never go through MCP), iPhone pairing, Developer Mode, Setup steps. Tell the user what to do,
         then re-check with ios_status. Returns at once."""
+        page = checked_page(page)
         if not helper.APP_LAUNCHER.exists():
             raise ToolError("The iOS Studio launcher (bin/ios-studio) is missing from this install.")
         env = _session_env()

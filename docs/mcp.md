@@ -248,7 +248,7 @@ A tool that only reads takes `kind="read"` or `"read_remote"`; changes go in a s
 
 Text that comes from the iPhone, an app or a file is untrusted. The server's instructions say so for all tools; a field that carries text someone else chose (the clipboard, a GPX route's or notification's name) says it in its description too.
 
-Phone calls go through `await dcall(state, "cmd", {...})`. A device error becomes `"<message> [code] Next: <step>"`, with the step taken from `core/errors.py`. When a feature has a better next step for a code, pass `hints={"code": "step"}` and don't catch and re-raise the error. For example, `hints={"not-found": "Call ios_crash_list for valid names."}`.
+Requests to the iPhone go through `await dcall(state, "cmd", {...})`. A device error becomes `"<message> [code] Next: <step>"`, with the step taken from `core/errors.py`. When a feature has a better next step for a code, pass `hints={"code": "step"}` and don't catch and re-raise the error. For example, `hints={"not-found": "Call ios_crash_list for valid names."}`.
 
 ### tools/list size
 
@@ -263,6 +263,8 @@ Work that one call can't finish but a second call should pick up (a disk image m
 ## Safety
 
 No tool takes your Apple ID password or a 2FA code. To sign in, pair the iPhone, turn on Developer Mode or download Xcode, the agent opens iOS Studio on the right page and asks you to do it there.
+
+The server has no tool for phone calls, contacts or recent calls, and `ios_open_app` refuses the Calls page: iOS Studio's [calls](features/calls.md) are yours alone. A call costs money, reaches a real person and can't be taken back, and an agent can be steered by text it reads ([SECURITY.md](../SECURITY.md#phone-calls)). If you ask an agent about calls, it can only tell you to open the Calls page yourself. `tests/mcp/test_mcp_no_calls.py` fails when a tool, a parameter, a page or code for calls is added to the server.
 
 `ios_project_remove`, `ios_build_clean`, `ios_toolchain_clean`, `ios_toolchain_update`, `ios_account_logout`, `ios_app_uninstall`, `ios_files_delete`, `ios_app_defaults_set`, `ios_project_preset_set` (`delete`), `ios_screenshot_baseline_delete`, `ios_app_reset`, `ios_launch_profile`, `ios_memory_leaks`, `ios_debug_backtrace` and `ios_project_autorenew` (`enable` installs the daily renewal timer and `disable` removes it) take a `confirm` argument, which is false by default. With `confirm` false, the tool changes nothing and lists what it would do, and the agent is told to ask you before it repeats the call with `confirm=true`.
 
