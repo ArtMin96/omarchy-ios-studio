@@ -17,7 +17,10 @@ import "../../lib/Model.js" as Model
 //   prominent: true       washes the card in `accent` (0.07 fill, 0.32 border) and tints the glyph: the
 //                         page's hero / next step, at most one per page
 // A card with only a header (no body content) centres its actions on the title and subtitle together, and the
-// subtitle wraps before them. With a body, or `collapsible`, they sit on the title's line.
+// subtitle wraps before them. With a body, or `collapsible`, they sit on the title's line: a button with a fill or an
+// outline that is taller than it (28 px) reaches onto the subtitle's first line, so the subtitle wraps before the
+// actions there too, or starts below them where that would leave it less than half of the header. It never runs
+// under a button's box (ghost and icon buttons are bare until hovered and stay on the title's line).
 // `hasCursor`/`clickable` turn it into a large hit target (Home cards): hover lifts the fill and lights the
 // border in `edgeColor`, press scales it a little; `hoverChevron: true` fades a chevron in at the right.
 // `accentEdge` (older name) is the prominent look in `edgeColor`.
@@ -55,6 +58,26 @@ Rectangle {
   // a trailing ghost button's text meets the content edge; not when the fold chevron follows
   readonly property real _actionsMargin: collapsible ? 0 : -Theme.ghostBleed(Theme.lastShown(actionsRow.children))
   readonly property bool _hasBadge: badge !== undefined && badge !== null && badge !== "" && badge !== 0
+  // How far what the actions show reaches below the title's line (they are centred on it), and whether that is onto
+  // the subtitle. Then the subtitle keeps `_dodge` free at its right (up to the actions' left edge and a gap), or, when
+  // less than half of the header would be left for it, starts below the actions instead.
+  readonly property real _actionsDrop: _centreActions ? 0
+      : Math.max(0, actionsSlot.y + actionsRow.y + _shownBottom(actionsRow, -actionsRow.y) - titleLine.height)
+  // The lowest edge of what `item` shows at rest, `top` being its parent's place. A ghost button and an icon button
+  // show nothing that low: they are bare until hovered, and their text or glyph is no taller than the title. An item
+  // that only lays others out (a Row of a pill and an icon button) shows what they show.
+  function _shownBottom(item, top) {
+    if (!item || !item.visible || item.width <= 0 || item.height <= 0) return 0
+    if (Theme.ghostBleed(item) > 0 && item.checked !== true) return 0
+    const kids = item.children
+    if (item.color !== undefined || kids.length === 0) return top + item.y + item.height     // draws itself
+    let low = 0
+    for (let i = 0; i < kids.length; i++) low = Math.max(low, _shownBottom(kids[i], top + item.y))
+    return low
+  }
+  readonly property bool _actionsOnSubtitle: subtitle !== "" && _actionsDrop > titles.spacing
+  readonly property real _dodge: _actionsOnSubtitle ? Math.max(0, titleLine.width - actionsSlot.x + Theme.gapLg) : 0
+  readonly property bool _subtitleBelow: _actionsOnSubtitle && titleLine.width - _dodge < titleLine.width / 2
 
   signal clicked()
   signal toggled(bool expanded)
@@ -93,10 +116,12 @@ Rectangle {
       // Without a badge the glyph shares the title's line (centred on it, not on title + subtitle);
       // the subtitle starts on the card's content edge, like the body below it.
       ColumnLayout {
+        id: titles
         Layout.fillWidth: true
         Layout.leftMargin: headBadge.visible ? Theme.gapLg : 0   // the same 12 px as ListRow / QuietNote, so titles share an edge
         spacing: Theme.gapXxs
         RowLayout {
+          id: titleLine
           Layout.fillWidth: true
           spacing: 0
           Icon {
@@ -126,7 +151,7 @@ Rectangle {
           }
           Item { visible: root._hasBadge; Layout.fillWidth: true }
           // Meta, actions and the chevron sit on the title's line; the actions may be taller than it
-          // (28 px buttons) and overflow it evenly instead of pushing the subtitle down.
+          // (28 px buttons) and overflow it evenly instead of pushing the subtitle down (it keeps clear of them).
           AppText {
             visible: root.meta !== ""
             Layout.leftMargin: Theme.gapSm + Theme.gapXs
@@ -142,6 +167,7 @@ Rectangle {
             id: actionsSlot
             Layout.leftMargin: implicitWidth > 0 ? Theme.gapSm + Theme.gapXs : 0
             Layout.rightMargin: root._centreActions ? 0 : root._actionsMargin
+            Layout.minimumWidth: implicitWidth       // short of room the title elides: the actions never slide over it
             implicitWidth: root._centreActions ? 0 : actionsRow.implicitWidth
             implicitHeight: titleText.implicitHeight
             Row {
@@ -179,6 +205,8 @@ Rectangle {
         }
         AppText {
           Layout.fillWidth: true
+          Layout.rightMargin: root._subtitleBelow ? 0 : root._dodge
+          Layout.topMargin: root._subtitleBelow ? root._actionsDrop : 0     // the title's gap again, under the actions
           visible: root.subtitle !== ""
           text: root.subtitle
           size: "small"
