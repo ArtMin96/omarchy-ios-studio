@@ -319,16 +319,18 @@ def test_a_listener_that_cant_be_told_is_restarted(machine, listener, tmp_path, 
 def test_turning_calls_off_removes_what_a_crash_left(machine, tmp_path):
     """In the listener's own folder. The folder that the variable names can be anybody's: nothing in it is touched."""
     env = {**machine[0], "IOSSTUDIO_RUNTIME_DIR": str(tmp_path / "run")}
-    names = ("call-photos/1.jpg", "phonebook-12/pb.vcf", "other/1.jpg", "call-times.json")
+    names = ("call-photos/1.jpg", "phonebook-0123456789abcdef/pb.vcf", "phonebook-backup-2026/pb.vcf", "other/1.jpg",
+             "call-times.json")
     for left in (*names, *(f"ios-studio/{name}" for name in names)):
         (tmp_path / "run" / left).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / "run" / left).touch()
     (tmp_path / "run").chmod(0o755)
     data(helper_json("calls", "enable", env=env))
     data(helper_json("calls", "disable", env=env))
-    assert [p.name for p in (tmp_path / "run/ios-studio").iterdir()] == ["other"]
+    assert sorted(p.name for p in (tmp_path / "run/ios-studio").iterdir()) == ["other", "phonebook-backup-2026"]
     assert sorted(str(p.relative_to(tmp_path / "run")) for p in (tmp_path / "run").rglob("*") if p.is_file()) == [
-        "call-photos/1.jpg", "call-times.json", "ios-studio/other/1.jpg", "other/1.jpg", "phonebook-12/pb.vcf"]
+        "call-photos/1.jpg", "call-times.json", "ios-studio/other/1.jpg", "ios-studio/phonebook-backup-2026/pb.vcf",
+        "other/1.jpg", "phonebook-0123456789abcdef/pb.vcf", "phonebook-backup-2026/pb.vcf"]
     assert (tmp_path / "run").stat().st_mode & 0o777 == 0o755
 
 

@@ -71,8 +71,9 @@ def test_the_status_of_a_demo_loads_nothing_of_the_listener(loaded):
 def test_turning_calls_off_still_deletes_what_a_listener_left(loaded, tmp_path):
     """The one thing the commands needed the phonebook's module for."""
     loaded("calls", "enable")
-    photos, transfer, times = tmp_path / "run/call-photos", tmp_path / "run/phonebook-0123456789abcdef", tmp_path / "run/call-times.json"
-    photos.mkdir()
+    folder = tmp_path / "run/ios-studio"                   # the listener's own, in the folder that the variable names
+    photos, transfer, times = folder / "call-photos", folder / "phonebook-0123456789abcdef", folder / "call-times.json"
+    photos.mkdir(parents=True)
     transfer.mkdir()
     for file in (photos / "placeholder.jpg", transfer / "pb.vcf", times):
         file.write_bytes(b"placeholder")

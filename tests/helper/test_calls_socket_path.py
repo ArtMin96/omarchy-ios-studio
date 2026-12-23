@@ -45,7 +45,7 @@ def test_a_folder_that_a_variable_names_is_left_as_it_is(monkeypatch, tmp_path, 
     """What the listener does to its folder at every start and stop, and `calls disable` after it: close it to everybody
     else, and delete what a crash can leave there. The named folder is somebody's own, with its own things in it."""
     theirs = tmp_path / "named"
-    kept = [theirs / "phonebook-backup-2026/family.vcf", theirs / "call-photos/holiday.jpg", theirs / "notes.txt"]
+    kept = [theirs / "phonebook-0123456789abcdef/family.vcf", theirs / "call-photos/holiday.jpg", theirs / "notes.txt"]
     for file in kept:
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text("theirs")
@@ -60,4 +60,4 @@ def test_a_folder_that_a_variable_names_is_left_as_it_is(monkeypatch, tmp_path, 
     assert folder.parent == theirs and stat.S_IMODE(folder.stat().st_mode) == 0o700
     assert all(file.read_text() == "theirs" for file in kept)
     assert stat.S_IMODE(theirs.stat().st_mode) == 0o755
-    assert sorted(p.name for p in theirs.iterdir()) == sorted({folder.name, "phonebook-backup-2026", "call-photos", "notes.txt"})
+    assert sorted(p.name for p in theirs.iterdir()) == sorted({folder.name, "phonebook-0123456789abcdef", "call-photos", "notes.txt"})

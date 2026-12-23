@@ -688,7 +688,7 @@ def test_new_contacts_name_the_calls_that_are_there(run):
 
 def test_start_removes_what_a_crash_left(run):
     async def test(rig):
-        for folder in ("phonebook-1", "call-photos"):
+        for folder in ("phonebook-0123456789abcdef", "call-photos"):
             (rig.folder / folder).mkdir()
             (rig.folder / folder / "x").touch()
         rig.book.start()
