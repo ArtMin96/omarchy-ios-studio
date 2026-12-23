@@ -332,7 +332,7 @@ def test_sync_contacts_off_is_a_requirement(machine, listener, tmp_path):
     assert needs(data(helper_json("calls", "status", env=env)))["sync-contacts"]["ok"]
     listener[0] = {"contacts": "not-allowed"}
     refused = needs(data(helper_json("calls", "status", env=env)))["sync-contacts"]
-    assert not refused["ok"] and refused["fix"]["action"] == "contacts-retry" and "Sync Contacts" in refused["message"]
+    assert not refused["ok"] and refused["fix"]["action"] == "contacts-watch" and "Sync Contacts" in refused["message"]
 
 
 def events(env, *args) -> list[dict]:
