@@ -23,14 +23,14 @@ Item {
   readonly property string computer: d.state.computer              // this computer's Bluetooth name
   readonly property string iphone: d.state.iphone                  // none, paired, connected, ready
   readonly property string iphoneName: d.state.iphoneName
+  // The listener is still connecting that iPhone for calls by itself. False once it says that this is over (then, with
+  // `iphone` "connected", it didn't work); true for a listener that doesn't say.
+  readonly property bool connecting: d.state.connecting
   readonly property string contacts: d.state.contacts
   readonly property int book: d.state.book          // goes up when the contacts or the recent calls changed
   readonly property string folder: connected ? d.folder() : ""       // the socket's, where photos are
   readonly property string sound: d.state.sound
   readonly property bool muted: d.state.muted
-  readonly property var ringing: Calls.ringing(calls)
-  readonly property var current: Calls.current(calls)
-  readonly property var held: Calls.held(calls)
 
   function answer(id, cb) { d.send({ cmd: "answer", call: String(id) }, cb) }
   function hangup(id, cb) { d.send({ cmd: "hangup", call: String(id) }, cb) }
@@ -41,9 +41,13 @@ Item {
   function dial(phone, number, cb) { d.send({ cmd: "dial", phone: String(phone), number: String(number) }, cb) }
   // Connects the paired iPhone. The listener gives it 30 s, so it has a limit of its own.
   function connectPhone(cb) { d.send({ cmd: "connect" }, cb, 0, connectTimeout) }
-  // "The step about Sync Contacts is on screen": the listener asks the iPhone again and again until this ends, or the
-  // connection does.
-  function watchContacts(on) { d.tell({ cmd: "contacts-watch", on: on === true }) }
+  // "The step about Sync Contacts is on screen": the listener asks the iPhone again and again until this ends, the
+  // connection does, or its own limit is over: cb(ok, error, reply), and `reply.seconds` is that limit (CallSetup.watchSeconds).
+  // Off wants no answer.
+  function watchContacts(on, cb) {
+    if (on === true) d.send({ cmd: "contacts-watch", on: true }, cb)
+    else d.tell({ cmd: "contacts-watch", on: false })
+  }
   // The listener asks the popup whether it still works; `seq` is the state it had sent before. The answer to it isn't a
   // command: nothing waits for it, so neither a full list of commands nor a slow listener holds it back.
   signal pinged(int seq)
@@ -73,7 +77,7 @@ Item {
     property var link: null
     property bool answered: false
     property int seq: -1                            // of this connection: a new listener counts from the start again
-    readonly property var none: ({ seq: -1, service: "", computer: "", iphone: "none", iphoneName: "", contacts: "", book: 0, sound: "computer", muted: false, phones: [], calls: [] })
+    readonly property var none: ({ seq: -1, service: "", computer: "", iphone: "none", iphoneName: "", connecting: true, contacts: "", book: 0, sound: "computer", muted: false, phones: [], calls: [] })
     property var state: none
     property int wait: 0
     property int nextId: 1
@@ -188,6 +192,6 @@ Item {
     }
   }
 
-  Timer { id: retry; onTriggered: if (root.active) d.open() }
-  Timer { id: deadline; onTriggered: d.expire() }
+  Timer { id: retry; objectName: "retry"; onTriggered: if (root.active) d.open() }
+  Timer { id: deadline; objectName: "deadline"; onTriggered: d.expire() }
 }

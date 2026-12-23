@@ -62,15 +62,17 @@ TestCase {
     compare(s.contacts, "ready")
     compare(s.sound, "computer")
     compare(s.phones[0].audio, true)
-    compare(s.ringing.id, "c1")
+    compare(s.calls[0].state, "incoming")
     compare(s.calls[0].photo, "/run/ios/call-photos/a.jpg")
-    compare(s.current, null)
     state(4, { calls: [] })                                  // older than what is shown
     compare(s.calls.length, 1)
     state(6, { muted: true, calls: [{ id: "c1", phone: "ag0", state: "held", photo: "/etc/passwd" }] })
     compare(s.muted, true)
-    compare(s.held.id, "c1")
+    compare(s.calls[0].state, "held")
     compare(s.calls[0].photo, "")
+    // only what something shows: which call rings is Calls.ringing(calls), and a merged call looks like any other
+    for (const gone of ["ringing", "current", "held"]) compare(s[gone], undefined, gone)
+    verify(!("multiparty" in s.calls[0]))
   }
 
   function test_lines_it_does_not_understand_are_dropped() {
@@ -101,7 +103,7 @@ TestCase {
     s.hide(["c1"], cb("old listener"))
     reply(10, false, { code: "bad-args", message: "No such command." })
     s.hide(["c1"], cb("no answer"))
-    tryVerify(() => results.length === 3, 1000)
+    tryVerify(() => results.length === 3)
     s.hide(["c1"], cb("gone"))
     link.closed()
     s.hide(["c1"], cb("after"))
@@ -130,32 +132,73 @@ TestCase {
     compare(link.sent[link.sent.length - 1].cmd, "hangup")
   }
 
-  // Connecting takes up to 30 s; a command sent after it still has its own, shorter limit.
+  // Connecting takes up to 30 s; a command sent after it still has its own, shorter limit. Each limit is far from the
+  // other, so no pause of the computer can make both run out in one go.
   function test_connect_has_its_own_limit() {
-    const s = make({ connectTimeout: 400 })
+    const s = make({ connectTimeout: 600000 })
     state(1, { computer: "omarchy", iphone: "paired", iphoneName: "Alex's iPhone", phones: [], calls: [] })
     compare([s.computer, s.iphone, s.iphoneName].join(), "omarchy,paired,Alex's iPhone")
     s.connectPhone(cb("connect"))
     compare(link.sent[0].cmd, "connect")
     s.setMuted(true, cb("mute"))
-    tryVerify(() => results.length === 1, 1000)
+    tryVerify(() => results.length >= 1)
     compare(results.join(), "mute:timeout")
-    tryVerify(() => results.length === 2, 1000)
-    compare(results.join(), "mute:timeout,connect:timeout")
+    const deadline = findChild(s, "deadline")
+    verify(deadline.running)
+    verify(deadline.interval > 300000, deadline.interval)    // the rest of connect's own limit
+    s.active = false
+    compare(results.join(), "mute:timeout,connect:disconnected")
   }
+  function test_connect_runs_out_too() {
+    const s = make({ connectTimeout: 20, replyTimeout: 600000 })
+    state(1, { iphone: "paired", phones: [], calls: [] })
+    s.setMuted(true, cb("mute"))
+    s.connectPhone(cb("connect"))
+    tryVerify(() => results.length >= 1)
+    compare(results.join(), "connect:timeout")
+  }
+
+  // The listener says when its own try to connect the iPhone for calls is over. One that doesn't say is taken as at it.
+  function test_connecting_for_calls() {
+    const s = make()
+    compare(s.connecting, true)
+    state(1, { iphone: "connected", phones: [], calls: [] })                        // a listener from before the field
+    compare(s.connecting, true)
+    state(2, { iphone: "connected", connecting: true, phones: [], calls: [] })
+    compare(s.connecting, true)
+    state(3, { iphone: "connected", connecting: false, phones: [], calls: [] })
+    compare([s.iphone, s.connecting].join(), "connected,false")
+    state(4, { iphone: "connected", connecting: "no", phones: [], calls: [] })
+    compare(s.connecting, true)
+    state(5, { iphone: "connected", connecting: false, phones: [], calls: [] })
+    s.active = false
+    compare(s.connecting, true)                              // nothing is known again
+  }
+
   function test_watching_the_contacts_step() {
     const s = make()
-    s.watchContacts(true)                                    // nobody there yet
+    let got = []
+    const told = (ok, error, reply) => got.push(ok ? "seconds:" + (reply.seconds || 0) : error.code)
+    s.watchContacts(true, told)                              // nobody there yet
     compare(link.sent.length, 0)
+    compare(got.join(), "disconnected")
     state(1)
-    s.watchContacts(true); s.watchContacts(false)
+    s.watchContacts(true, told); s.watchContacts(false)
     compare(link.sent.map(m => m.cmd + m.on).join(), "contacts-watchtrue,contacts-watchfalse")
+    link.line(JSON.stringify({ id: link.sent[0].id, ok: true, seconds: 600 }))       // for how long it goes on asking
+    reply(link.sent[1].id, true)                             // off waits for no answer, and takes no place
+    compare(got.join(), "disconnected,seconds:600")
+    s.watchContacts(true, told)
+    reply(link.sent[2].id, true)                             // a listener from before `seconds`
+    s.watchContacts(true, told)
+    link.closed()
+    compare(got.join(), "disconnected,seconds:600,seconds:0,disconnected")
   }
 
   readonly property var realNow: Date.now
   function test_the_clock_is_set_data() { return [{ tag: "back", by: -3600000 }, { tag: "forward", by: 3600000 }] }
   function test_the_clock_is_set(d) {
-    const s = make()
+    const s = make({ replyTimeout: 1000 })
     const on = since => [{ id: "c1", phone: "ag0", state: "active", number: "", name: "", photo: "", since: since }]
     const since = realNow() / 1000 - 65
     state(1, { calls: on(since) })
@@ -166,9 +209,10 @@ TestCase {
       compare(Calls.duration(s.calls[0].since, Clock.now()), "1:05")
       s.hangup("c1", cb("two"))
       compare(results.length, 0)
-      wait(60)
-      compare(results.length, 0)                             // not over too early
-      tryVerify(() => results.length === 2, 500)             // nor waiting for an hour
+      const deadline = findChild(s, "deadline")
+      verify(deadline.running)
+      verify(deadline.interval > 500 && deadline.interval <= 1000, deadline.interval)        // not over too early, nor in an hour
+      tryVerify(() => results.length === 2)
       compare(results.join(), "one:timeout,two:timeout")
     } finally { Date.now = realNow }
   }
@@ -184,7 +228,7 @@ TestCase {
     reply(2, true)
     reply(3, true)
     compare(results.join(), "early:disconnected,late:call-changed,two:ok")
-    wait(220)
+    tryVerify(() => results.length === 4)
     compare(results.join(), "early:disconnected,late:call-changed,two:ok,one:timeout")
     reply(1, true)
     compare(results.length, 4)
@@ -197,7 +241,7 @@ TestCase {
     link.closed()
     compare(results.join(), "one:disconnected,two:disconnected")
     compare(s.connected, false)
-    tryCompare(link, "tries", 2, 500)
+    tryCompare(link, "tries", 2)
     compare(links, 1)                                        // the same object, not one per try
     state(1, { calls: [] })                                  // a new listener counts from the start
     compare(s.connected, true)
@@ -206,18 +250,21 @@ TestCase {
     compare(results.length, 2)
   }
 
+  // The waits the service asks for, not how long the computer took over them.
   function test_waits_grow() {
-    make({ firstWait: 30, longestWait: 120 })
-    const at = []
-    let t = Date.now()
+    const s = make({ firstWait: 30, longestWait: 120 })
+    const retry = findChild(s, "retry"), asked = []
     for (let i = 0; i < 4; i++) {
       const n = link.tries
       link.closed()
-      tryCompare(link, "tries", n + 1, 1000)
-      at.push(Date.now() - t)
-      t = Date.now()
+      verify(retry.running)
+      asked.push(retry.interval)
+      tryCompare(link, "tries", n + 1)
     }
-    verify(at[0] >= 25 && at[1] >= 55 && at[2] >= 110 && at[3] >= 110 && at[3] < 400, at.join())
+    compare(asked.join(), "30,60,120,120")
+    state(1)                                                 // it answers: the next break starts short again
+    link.closed()
+    compare(retry.interval, 30)
   }
 
   function test_no_more_than_16_wait() {

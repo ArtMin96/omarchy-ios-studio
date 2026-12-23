@@ -81,13 +81,13 @@ TestCase {
     const down = live({ connected: false, contacts: "" })
     // what can't work is said before anything is turned on, what one button fixes in its own step
     compare(step(status({ enabled: false, requirements: [fine, old] }), down), "1 pipewire:update")
-    compare(step(status({ enabled: false, requirements: [none] }), down), "1 bluetooth:")
+    compare(step(status({ enabled: false, requirements: [none] }), down), "1 bluetooth:recheck")
     compare(step(status({ enabled: false, requirements: [sleeping] }), down), "1 off:enable")
-    compare(step(status({ requirements: [none] }), live(Object.assign({ service: "no-bluetooth" }, noPhone))), "2 bluetooth:")
+    compare(step(status({ requirements: [none] }), live(Object.assign({ service: "no-bluetooth" }, noPhone))), "2 bluetooth:recheck")
     const g = CallSetup.guide(status({ requirements: [old] }), live())
     compare(g.title, "PipeWire can't pass on calls yet.")
     compare(g.label, "Update Omarchy")
-    compare(CallSetup.guide(status({ requirements: [none] }), down).label, "")
+    compare(CallSetup.guide(status({ requirements: [none] }), down).label, "Check again")       // nothing else tells when it is there
   }
 
   // The password is announced only when there will be one.

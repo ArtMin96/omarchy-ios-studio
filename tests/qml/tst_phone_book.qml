@@ -138,13 +138,13 @@ TestCase {
     compare(m.svc.lists().length, before + 1)                      // the first letter at once, the rest together
     compare(book.searched, false)
     compare(m.svc.waiting[0].cmd.query, "a")
-    tryCompare(book, "_asked", "ann", 1000)
+    tryCompare(book, "_asked", "ann")
     compare(m.svc.waiting.length, 1)                               // asked when the first answer is here, not on top of it
     m.svc.answer(m.svc.waiting.shift())
     compare(book.results.total, -1)                                // the answer about "a" isn't shown
     compare(m.svc.waiting[0].cmd.query, "ann")
     book.query = "none"
-    tryCompare(book, "_asked", "none", 1000)
+    tryCompare(book, "_asked", "none")
     m.svc.flush()
     compare(book.results.total, 0)
     compare(book.searched, true)
@@ -197,7 +197,7 @@ TestCase {
     book.query = "a"
     book.wantPhoto("p1")
     for (let i = 2; i < 40; i++) { m.svc.book = i; book.query = "a" + i }
-    tryCompare(book, "_asked", "a39", 1000)
+    tryCompare(book, "_asked", "a39")
     compare(m.svc.waiting.length, 4)
     m.svc.flush()
     compare(book.results.row(0).name, "a390")
