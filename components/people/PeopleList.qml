@@ -50,7 +50,7 @@ ListView {
   }
 
   function look() {
-    if (!shown || height <= 0) return
+    if (!source || !shown || height <= 0) return       // also while it is being made: the source comes last
     var first = Math.max(0, Math.floor((contentY - originY) / rowHeight))
     source.show(first, Math.max(first, Math.ceil((contentY - originY + height) / rowHeight) - 1))
   }
@@ -106,6 +106,7 @@ ListView {
 
   Connections {
     target: root.source
+    function onTotalChanged() { root._fit() }
     function onRevisionChanged() { root._follow(); root._aim(false) }
     function onReplaced() {
       root.picked = root.selectFirst && root.count > 0 ? 0 : -1
@@ -115,7 +116,38 @@ ListView {
     }
   }
 
-  model: Math.max(0, source.total)
+  // As many rows as the source has, in a model that grows and shrinks at its end. A number as the model would be a
+  // new model whenever it changes: every row built again, and the view back at the top, for one contact more. The rows
+  // carry nothing: a row reads its person with source.row(index).
+  ListModel { id: rows }
+  property bool _cutting: false
+  function _fit() {
+    var want = source ? Math.max(0, source.total) : 0, have = rows.count
+    if (want === have) return
+    if (want > have) {
+      var more = []
+      for (var i = have; i < want; i++) more.push({})
+      rows.append(more)
+      return
+    }
+    // The rows the view has built, and the one it may be building right now for the room it keeps ready past them
+    // (cacheBuffer), all come before `edge`. A cut beyond them is only a shorter list.
+    var top = contentY - originY, past = top > Math.max(0, want * rowHeight - height)
+    var edge = Math.floor((top + height + cacheBuffer) / rowHeight) + 1
+    if (want >= edge) { rows.remove(want, have - want); return }
+    // A cut into them: the rows before it stay. The view lets go of the model for the cut when none of its rows stays,
+    // or while it is still building one (the room it keeps ready isn't full): it would keep the number of that row,
+    // which the model no longer has, and Qt warns when it cancels it later. It starts on the short list afresh then,
+    // with the rows it has put aside. A view that was beyond the new end ends there.
+    _cutting = want <= Math.floor(top / rowHeight) || itemAtIndex(Math.min(have, edge) - 1) === null
+    rows.remove(want, have - want)
+    _cutting = false
+    if (past) positionViewAtEnd()
+  }
+  onSourceChanged: { _fit(); look() }
+  Component.onCompleted: _fit()
+
+  model: _cutting ? null : rows
   clip: true
   reuseItems: true
   cacheBuffer: rowHeight * 4
