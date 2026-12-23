@@ -29,6 +29,7 @@ Quickshell picks up new files in a `components/` folder automatically (no qmldir
 | `components/account/` | the Apple ID page: `AccountSignInSheet`, `AccountRevokeWarning` |
 | `components/people/` | people from a phone book, for any page: `PersonCircle`, `PersonRow`, `PeopleList`, `NumberMenu` |
 | `components/callspage/` | the Calls page: `CallGuide`, `RunningCalls`, `Keypad` |
+| `components/calls/` | the calls popup (`calls.qml`, its own process): `CallState`, `CallPopup` and its parts, `CallPress`, `CallButton`, `CallPulse`, `CallPlace`, `Px`. See “The calls popup” under [More components](#more-components-and-app-wide-features) |
 | `components/settings/` | Settings parts: `AgentsSection`, `CallsSection`, `EditorSection`, `EditorSetupRow`, `LauncherShortcutRow` |
 | `components/toolchain/` | the Toolchain page: `UpdatesSection` (the current channel with a Change link to Settings, Check now, one row per tool with an update, notices, progress) |
 | `core/` (repo root) | non-visual: `Cli`, `Stream`, `Resource`, `ThemeWatcher`, `Host`, `CommandCheck`, `Clock` |
@@ -594,6 +595,8 @@ ring) and disabled states, and keeps the kit control's API, so switching is a re
 
 - **AppSwitch**: `checked`, `busy` (swallows clicks), `interactive`, `hasCursor`, `compact`; `toggled()`,
   `hovered(bool)`. A pill track (accent when on) with a round knob that slides. Space/Enter toggles when focused.
+  With `interactive: false` (the row owns the click, or works) it is out of Tab's way and takes no click and no
+  key. One that has the focus when that begins keeps it and its ring, so Space works again when the row is done.
   `rounded`, `cursorRing` (false) and `cursorPad` (0) remain for old call sites: drop the
   `Layout.leftMargin: cursorRing ? -cursorPad : 0` workaround when you switch.
 - **AppTextField**: everything `qs.Ui TextField` has (`text`, `placeholderText`, `password`, `revealed`,
@@ -1486,17 +1489,27 @@ live mirror when no frame can be seen). Frames are double-buffered: the next one
   compositor offers it) lets combos Hyprland already binds reach the box, so a taken one is named instead of run.
 - **CallsSection**: the Settings › Phone calls card. Props: `app`. The switch (`app.callSetup.setEnabled(on)`), the
   switch Contacts and recent calls (`app.callSetup.setContacts(on)`), under each a row for the step that is next
-  (`app.callSetup.current`), and where a call's sound goes. Deep link:
-  `app.nav("settings", { section: "calls" })`, or `ios-studio settings:calls`.
+  (`app.callSetup.current`, with its second button before the first, or under it in a narrow window), and where a
+  call's sound goes. A switch moves only when what it says is true, which can take about 10 s (a listener that fails at
+  its start, a package with a password): meanwhile a spinner turns beside it, in room that is always there, so nothing
+  in the row moves. Deep link: `app.nav("settings", { section: "calls" })`, `ios-studio settings:calls`, or the `fix`
+  of an error of the `calls` group (`{page: "settings", section: "calls"}`; an `action` that begins with `calls` counts
+  too). It shows the section and switches nothing.
 - **CallSetupService** (`app.callSetup`, `services/CallSetupService.qml`): whether phone calls are on and the guided setup.
   `info` (helper `calls status`, loaded when a page that shows calls opens), `enabled_`, `ready`,
-  `connectedText`, `connecting`, `busy`. `guide` is the step to show, `{step, id, title, text, label, action, wait, hint}`
-  from `CallSetup.guide` in `lib/CallSetup.js` (null: nothing to show; step 4: the lists just came, until `finish()`);
+  `connectedText`, `connecting`, `busy` (which switch or fix works), `acting` (the step's button is busy). `guide` is the step to
+  show, `{step, id, title, text, label, action, otherLabel, other, wait, hint}` from `CallSetup.guide` and
+  `CallSetup.shown` in `lib/CallSetup.js` (null: nothing to show; step 4: the lists just came, until `finish()`);
   `current` is the same also after Not now, for Settings. It follows the state by itself, and `hint` appears after 30 s.
   `notNow()` and `resume()` leave out the contacts and bring them back (setting `callsContactsLater`), `aside` says so.
-  `setEnabled(on)`, `run(step)` (does what its button says: connect, Omarchy's Bluetooth panel, its Bluetooth switch, its update menu, its
-  sound restart, or the calls service again; nothing in demo mode), `load(force)`. For contacts: `contactsOn`
-  and `setContacts(on)`, which also installs the package. The Calls page sets `pageShown`, Settings `sectionShown`. `wanted` is the switch
+  `setEnabled(on)`, `run(step)` does what the step's button says, `runOther(step)` what its second button says:
+  connect, turn calls or contacts on, install the package, start the calls service again, ask the iPhone again
+  (`contacts-watch`), read `calls status` again, open the troubleshooting page, or one of Omarchy's own (its Bluetooth
+  panel, its Bluetooth switch, its update menu, its sound restart). In demo mode Omarchy's own change nothing (a toast
+  says so), except that the Bluetooth panel's button pairs the demo's iPhone; everything else runs against the demo's
+  helper and listener. `load(force)`. For contacts: `contactsOn` and `setContacts(on)`, which also installs the
+  package. While the step about Sync Contacts is on screen it has the listener ask the iPhone (`watchContacts`), for as
+  long as the listener says; then `watchOver` is true and the step's button asks again. The Calls page sets `pageShown`, Settings `sectionShown`. `wanted` is the switch
   on *and* Settings or the Calls page on screen: `app.calls` (**CallService**, the client of the listener's socket, see
   [calls-protocol.md](calls-protocol.md)) is `active` only then, so otherwise there is no socket and no timer.
 - **PhoneBook** (`app.phoneBook`, `services/PhoneBook.qml`): contacts, recent calls and pictures from that socket, only while
@@ -1517,11 +1530,37 @@ live mirror when no frame can be seen). Frames are double-buffered: the next one
   `openAt(row, person, first, key)`, signal `picked(number)`; the Enter that opened it (`key`) has to be released before
   Enter picks; it opens upwards near the bottom of the window. None of them knows about calls.
 - **CallGuide** (`components/callspage/`): the step that is next, large, under the marks of the three. Props: `guide`,
-  `busy`, `computer`, `arrived`; signals `action()` and `later()`. **SyncContactsPicture** (`components/common/`): where Sync
+  `busy`, `computer`, `arrived`; signals `action()`, `other()` (the step's second, quieter button) and `later()`. **SyncContactsPicture** (`components/common/`): where Sync
   Contacts is on the iPhone, drawn from shapes. Prop: `computer`, the name the iPhone shows.
 - **RunningCalls** (`components/callspage/`): a slim row per call beside the page's title: who, how long, End, or Answer and
-  Decline. Each call keeps its row, and nothing on the page moves for it. Props: `app`, `shown` (its clock runs and its
-  buttons work only then). **Keypad**: a popup with signals `key(k)`, `erased()`, `called()`; hold 0 for +.
+  Decline. Each call keeps its row, and nothing on the page moves for it: three rows are always there, and more calls
+  are counted ("1 more"). Props: `app`, `shown` (its clock runs and its buttons work only then), `room` (the page's
+  width). In a narrow window (the strip under 360 px) the buttons are round with their glyph only; the word is the
+  tooltip and the accessible name. That follows the width alone, never the caller, so no button moves under the pointer.
+  **Keypad**: a popover under its button. Props: `number` (what Call calls), `disabled` with its `tooltip`, `busy`;
+  signals `key(k)`, `erased()`, `called(number)`; hold 0 for +.
+- **The calls popup** (`components/calls/`, drawn by `calls.qml` in its own
+  process; what it shows is in [features/calls.md](features/calls.md)). Nothing in the app's window uses these, and
+  they use `components/common/`, `core/`, `lib/` and `CallService`, no page and no other service.
+  - **CallState** is the popup without its looks: which call has the buttons (`main`, `other`, `more`, `form` from
+    `Calls.view`), the two sizes (`small`, `open`, `keypad`), the clock, the commands (`answer(id)`, `hangup(id)`,
+    `swap(id)`, `toggleMute()`, `fetchSound()`, `type(key)`, `hide()`) and which of them is busy. Props: `service` (a
+    CallService), `framed` and `moving` (set by the window); signals `finished()` (quit) and `keysWanted(bool)`.
+  - **CallPress** is what every control is pressed through (mouse, Tab with Enter or Space, a focus ring); **CallButton**
+    and **CallTile** are its two looks. Props: `guard` (the CallState), `callId`, `usable`, `busy`, `label`, `tip`; signal
+    `activated(callId)`. The rule that makes a click safe: a release counts only for the state at the press. The
+    popup's layout, the call and what the control does must be the same at both, and the guard must accept both
+    (`CallState.accepts()`: on screen, connected, not dragged, and nothing appeared or moved in the last 400 ms). So a
+    click that was on its way when a call changed does nothing, and never reaches another call.
+  - **CallPopup** draws a CallState: the card while it rings or dials, the slim pill during the call, the card again
+    when the pill is opened. Props: `popup`, `atLeft`, `atBottom` (the corner it grows away from); `shape` is the part
+    that takes the mouse. Its parts: `CallHeader`, `CallAvatar` (`CallPhoto`), `CallRinging`, `CallPill`, `CallActions`,
+    `CallTiles`, `CallKeypad`, `CallRow` (the other call), `CallSurface`, `CallTip`, `CallTime`, `CallGlyph`, `RingPulse`.
+  - **CallPulse** answers the listener's ping (`CallService.pinged`) from the event loop, once the state before the
+    question is drawn. Props: `service`, `popup`.
+  - **CallPlace** keeps where the popup was dragged to, per monitor, in `calls-popup.json` (`current`, `keep(place)`).
+    **Px** (singleton) snaps lengths to whole screen pixels, so edges stay sharp at 125 % and 150 %: `Px.snap(v)`,
+    `Px.line`; `calls.qml` sets its `ratio`.
 - **AgentsSection**: the Settings › AI agents card (helper `agents` group). Props: `app`. Public
   `refresh()` and `prepare(repair)`; SettingsPage deep-links to it with `nav("settings", {section: "agents"})`.
 - **DeviceNetworkView / DeviceCaptureView**: the iPhone page's Network tab. Props: `app`, `active` (loads the

@@ -44,8 +44,9 @@ Phone calls add two more, only for users who turn them on: the calls listener an
 - **Calls listener** (`helper/run.py iosstudio.calls.listener`, unit `ios-studio-calls.service`): the iPhone's phone
   calls over Bluetooth, one per user, off by default. It doesn't use the device daemon or its tunnel: PipeWire has the
   calls and the sound. It waits for D-Bus events and keeps no history. With the contacts switch on it also holds the
-  iPhone's contacts and recent calls in memory and hands the Calls page a few rows at a time.
-  Wire format: [docs/calls-protocol.md](docs/calls-protocol.md).
+  iPhone's contacts and recent calls in memory and hands the Calls page a few rows at a time. When systemd has given
+  up on it, a second unit (`ios-studio-calls-failed.service`) says so with one notification.
+  Wire format, helper commands and the units: [docs/calls-protocol.md](docs/calls-protocol.md).
 - **Calls popup** (`qs -n -p <repo>/calls.qml`): a layer-shell window in its own process, so calls show while the app is
   closed. The listener starts it when a call appears; it ends with the call. See
   [docs/features/calls.md](docs/features/calls.md).
@@ -69,7 +70,7 @@ data with no side effects, on a separate socket (`ios-studio-demo/`).
 | QML helpers | `lib/` | `Model.js` (glyphs, pages, shortcuts, formatters), `Calls.js` (a call's wire format and wording), `CallSetup.js` (the guided setup of calls, the check of a typed number), `PhoneBook.js` (contacts and recent calls) |
 | QML data | `services/` | one service per area (Device, Project, Log, Account, Setup, Toolchain, Watch, Test, EditorDebug, HotReload, CallSetup, PhoneBook), `PagedList` (a long list of which only the pages around the visible rows are loaded) and `CallService`, which the calls popup uses too |
 | Omarchy plugin | `manifest.json`, `plugin/` | a bar button in the Omarchy shell that opens iOS Studio or installs it; separate from the app (see [docs/features/omarchy-plugin.md](docs/features/omarchy-plugin.md)) |
-| QML screens | `pages/`, `components/<area>/` | one page per sidebar entry; widgets in `common/`, `people/`, `device/`, `callspage/`, `projects/`, `logs/`, `account/`, `settings/`, `toolchain/` (`UpdatesSection.qml`) |
+| QML screens | `pages/`, `components/<area>/` | one page per sidebar entry; widgets in `common/`, `people/`, `device/`, `callspage/`, `calls/` (the calls popup, not part of the app's window), `projects/`, `logs/`, `account/`, `settings/`, `toolchain/` (`UpdatesSection.qml`) |
 
 Dependencies point down: pages → components → services → `core/` → helper/daemon. A device feature never
 imports a daemon module (`real/daemon.py` runs as `__main__`), only `real/core.py` or `demo/core.py`. An MCP tool
@@ -141,7 +142,8 @@ module imports only `core/` and `backends/`, never another tool module.
 | Unit tests' build in a project, apart from xtool's | `<project>/.build/host-tests/` |
 | pymobiledevice3 venv, MCP venv | `~/.local/share/ios-studio/venv`, `…/mcp-venv` |
 | Daemon socket, lock and log; watch mode; hot reload sessions | `$XDG_RUNTIME_DIR/ios-studio/` (`ios-studio-demo/` in demo mode; `IOSSTUDIO_RUNTIME_DIR` overrides the base) |
-| Calls socket (only while Phone calls is on) | `$XDG_RUNTIME_DIR/ios-studio/calls.sock` |
+| Phone calls (only while they are on): the listener's socket and lock, and for the length of a call or a look at the Calls page its start time and contact photos | `$XDG_RUNTIME_DIR/ios-studio/calls.sock`, `calls.lock`, `call-times.json`, `call-photos/` |
+| Phone calls: the two units; the choice of sound, the contacts switch and the popup's place (no number or name) | `~/.config/systemd/user/ios-studio-calls*.service`; `~/.local/state/ios-studio/calls.json`, `calls-contacts.json`, `calls-popup.json` |
 | UI state (current page, toasts, overlays) | in memory, on `AppState` and the services |
 | MCP jobs | in memory in the server, newest 25 finished per kind |
 

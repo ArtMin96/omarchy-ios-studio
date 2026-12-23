@@ -85,5 +85,5 @@ APIs: [docs/components.md](../../docs/components.md). Wiring: [docs/development.
 
 - `/usr/lib/qt6/bin/qmllint path/to/File.qml`: must exit 0; read the warnings for your file and don't add
   new ones (unresolved `qs.Commons`/`qs.Ui` warnings are expected without the symlinks).
-- `.venv/bin/pytest tests/qml` when you touch `core/Resource.qml` or `lib/Model.js`; add a `tst_*.qml` there
-  for new logic in them, and in `tests/qml/ui/` for clicks and keys.
+- `.venv/bin/pytest tests/qml` when you touch `core/Resource.qml`, a service or a `lib/*.js` file; add a
+  `tst_*.qml` there for new logic in them, and in `tests/qml/ui/` for clicks and keys.

@@ -3,7 +3,7 @@ Maintainer note (stripped before Claude sees this file).
 Organization: this file holds only what applies to every task: what the project is, exact commands, where
 code goes, the rules that aren't visible in the code, how to use subagents and when work is done. Topic rules
 live in .claude/rules/*.md and load only when Claude touches matching files (their `paths:` frontmatter):
-qml.md, python-helper.md, device.md, mcp.md, tests.md. Details belong in ARCHITECTURE.md, CONTRIBUTING.md and
+qml.md, python-helper.md, device.md, mcp.md, tests.md, calls.md. Details belong in ARCHITECTURE.md, CONTRIBUTING.md and
 docs/; link to them, don't copy them. Keep this file under 150 lines and each rule file under 80.
 Personal notes go in CLAUDE.local.md (gitignored). Change this file and the rules in the same PR as the
 convention they describe. Run `/doctor prompt-audit` now and then to find stale or conflicting instructions.
@@ -30,7 +30,8 @@ ln -sfn "$OMARCHY_PATH/shell/Commons" Commons && ln -sfn "$OMARCHY_PATH/shell/Ui
 .venv/bin/pytest tests/helper                          # helper + daemon modules in process
 .venv/bin/pytest tests/cli                             # the helper as a subprocess with fake tools
 .venv/bin/pytest tests/mcp                             # MCP tools
-.venv/bin/pytest tests/qml                             # Resource, lib/*.js; ui/: real clicks on pages (needs qmltestrunner)
+.venv/bin/pytest tests/qml                             # Resource, lib/*.js; ui/: real clicks on pages (needs qmltestrunner;
+                                                       # the calls popup's window test also sway and grim, else it skips)
 .venv/bin/ruff check                                   # lint (CI pins ruff 0.17.4)
 /usr/lib/qt6/bin/qmllint path/to/File.qml              # fails only on syntax errors; read your file's warnings
 ```
@@ -59,6 +60,8 @@ Real-path checks without a phone: the same commands without `IOSSTUDIO_DEMO` (th
   `MODULES` in `helper/iosstudio/cli.py`, a demo answer in `helper/iosstudio/demo/`.
 - A phone feature: `helper/iosstudio/device/features/<name>/real.py` and `demo.py` (+ `core.py` for shared logic);
   every command and event documented in `docs/deviced-protocol.md`.
+- Phone calls: the listener in `helper/iosstudio/calls/`, its popup in `calls.qml` and `components/calls/`; every
+  command, error code and state field documented in `docs/calls-protocol.md` (a test compares them).
 - An MCP tool: the area's module in `mcp/iosstudio_mcp/tools/`; code two tool modules need goes in `backends/`,
   shared parameter types in `core/params.py`.
 - QML: data in a service in `services/` (as a `Resource`), plumbing in `core/`, pure helpers in `lib/Model.js`,

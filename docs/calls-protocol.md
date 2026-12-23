@@ -10,11 +10,13 @@ iPhone ── Bluetooth HFP ── WirePlumber (org.pipewire.Telephony) ── D
 ```
 
 - **Listener**: `helper/run.py iosstudio.calls.listener`, the system Python with PyGObject. One per user, unit
-  `ios-studio-calls.service`, only while the user has turned the feature on. Event driven: no polling, and no timers while
-  no call is there, except for a planned or running read of the contacts. It starts the popup when a call appears and
-  keeps no history. No number, name or raw error text is in its log (the journal). After an update it starts again with
-  the new code, or with a new unit file (exit 76), between calls. New code that finds itself under an older unit writes the
-  new one first: the old one can forbid what the code needs.
+  `ios-studio-calls.service` ([The units](#the-units)), only while the user has turned the feature on. Event driven: it
+  sleeps until D-Bus or a client wakes it, and polls nothing. While no call is there, the only timers are ones that end
+  by themselves: the 5 s before it connects an iPhone for calls and that attempt (`connecting`), the list of phones
+  asked for again (`service`), a planned or running read of the contacts, and `contacts-watch`. It starts the popup when
+  a call appears and keeps no history. No number, name or raw error text is in its log (the journal). After an update it
+  starts again with the new code, or with a new unit file (exit 76), between calls. New code that finds itself under an
+  older unit writes the new one first: the old one can forbid what the code needs.
 - **What outlives the listener in a call**: the call itself, a mute (see `mute`) and `since`. For the last one there is
   `call-times.json` (0600) in the socket's folder while a call is active: PipeWire's name on the bus, its path and the
   start time of each call, no number or name. It counts only for the same PipeWire, and goes with the last call.
@@ -24,8 +26,10 @@ iPhone ── Bluetooth HFP ── WirePlumber (org.pipewire.Telephony) ── D
     another call brings it back. A call that comes before the process has ended wasn't named, so the listener starts a new
     popup. The exit code alone couldn't tell the two apart.
   - An exit that leaves a call without a popup, whatever its code, is a crash: started again at most twice until all
-    calls are over, then one desktop notification says who is calling and to use the iPhone. The notification goes over
-    D-Bus, because every user of the computer can read a command line.
+    calls are over, then one desktop notification says that there is a call and to use the iPhone; it names nobody
+    ("Incoming call" / "Answer it on your iPhone.", or "Call on your iPhone" / "Use your iPhone to end it."). The
+    notification service is another program, so no name and no number goes there. It is sent over D-Bus and marked
+    `transient`, which keeps it out of the notification history.
   - A popup that hangs counts as a crash too: see [`ping`](#ping-listener--popup).
   - Its environment has `IOSSTUDIO_RUNTIME_DIR` (the folder of the listener that started it),
     `QS_DISABLE_CRASH_HANDLER=1` (Quickshell would otherwise start the config again by itself, unseen by the listener,
@@ -57,13 +61,13 @@ Sent on connect and after every change. Always the whole state: the newest line 
  "computer": "omarchy", "iphone": "ready", "iphoneName": "Alex's iPhone", "connecting": false, "contacts": "ready", "book": 7,
  "phones": [{"id": "ag482113", "name": "Alex's iPhone", "audio": false, "switching": false}],
  "calls": [{"id": "ag482113/call730518", "phone": "ag482113", "state": "incoming", "number": "+14155550118", "withheld": false,
-            "name": "Anna Petrosyan", "photo": "/run/user/1000/ios-studio/call-photos/3f9c….jpg", "since": null,
-            "multiparty": false}]}
+            "name": "Anna Petrosyan", "photo": "/run/user/1000/ios-studio/call-photos/3f9c….jpg", "since": null}]}
 ```
 
 | Field | Values |
 |---|---|
-| `service` | `ready`, `no-telephony` (PipeWire's service isn't there), `no-bluetooth` (no adapter, or it is off) |
+| `event`, `seq` | `state`, and a number that goes up by one with every change. It starts from the beginning again with a new listener, so it only orders the lines of one connection |
+| `service` | `ready`, `no-telephony` (PipeWire's service isn't there, or hasn't said yet which phones it has: when that question fails it is asked again after 1, 5 and 25 s, then not until the sound service starts again), `no-bluetooth` (no adapter, or it is off) |
 | `sound` | `computer`, or `iphone` (the call's sound stays on the iPhone) |
 | `muted` | the microphone of the call is muted, as PipeWire reports it: by `mute`, or in a volume mixer. WirePlumber puts a mixer's mute on the stream of that iPhone's next call too. Nobody muted that call, so the listener takes it off the first stream of a call that began while it ran: once, and `muted` stays `false` meanwhile (`true` if PipeWire refuses). A mixer's mute that comes later in the call is the user's and stays, also over the new stream at the answer. So does one that the listener finds when it starts in the middle of a call, or when an iPhone connects in one: nobody knows who set it |
 | `computer` | this computer's name in the iPhone's Bluetooth settings (BlueZ's `Alias` of the adapter that is on), or empty. Cleaned like the other texts below |
@@ -72,10 +76,12 @@ Sent on connect and after every change. Always the whole state: the newest line 
 | `connecting` | the listener is connecting that iPhone for calls, or will in a moment: true during the 5 s after it got `connected` and while an attempt runs, the listener's own or one that `connect` started. An attempt runs until the iPhone is `ready` (BlueZ says yes a moment before PipeWire shows the phone), BlueZ says no, or 30 s are over. False at all other times, so `connected` with `connecting` false means: it was tried and failed, or the iPhone left hands-free again. Offer `connect` and the reason then, without waiting. Always false with `none` and `ready` |
 | `contacts` | `off`, `loading`, `ready`, `not-allowed` (the iPhone refuses, or reports 0 contacts and 0 calls), `unavailable` (no obexd, no phonebook service on the phone, or it failed). iOS reports 0 of everything while Sync Contacts is off, but so would an iPhone that really has neither. So `not-allowed` is what is probably wrong, not a fact, and the text for it has to be right for both |
 | `book` | goes up when the [lists for the Calls page](#lists-for-the-calls-page) changed |
+| `phones`, `calls` | the iPhones that are connected for calls, and their calls, oldest first. Both empty most of the time |
 | `phones[].id`, `calls[].id` | opaque. Never used again for another connection or call, also not after the listener restarted. A call keeps its id when its number or name arrives late |
 | `phones[].name` | the iPhone's Bluetooth name, or empty. Cleaned like the other texts below |
 | `phones[].audio` | a call's sound is on this computer right now |
 | `phones[].switching` | the sound is on its way: the iPhone opens the link, or closed it a moment ago to open it again, as it does when a call is answered (a gap of about 0.3 s). Never together with `audio`, and over after 1.5 s without news. With both false the call is heard on the iPhone |
+| `calls[].phone` | the `id` of the iPhone the call is on, one of `phones`. `swap`, `tones` and `dial` take it |
 | `calls[].state` | `incoming`, `waiting` (a second call), `dialing`, `alerting`, `active`, `held` |
 | `number`, `name` | `name` is the contact's, else the network's, else empty. Untrusted text: control, bidi and other invisible characters removed, at most 6 accents on a letter and 80 characters. A name with nothing to see in it is empty |
 | `photo` | path of the contact's picture, or empty. A checked JPEG or PNG in the socket's folder; gone after the call |
@@ -93,7 +99,8 @@ there: when it connects, at once with a new call, and 2 s after each answer. The
 reads the socket: a loop that hangs doesn't answer. One answer for several pings is fine.
 
 An answer counts when its `seq` is at least the one of the state before the ping. Without one for 4 s, or for 10 s after its
-start, the popup is killed and another one started, as after a crash. Measured with the real popup (8 cores), an answer
+start, the popup is killed and another one started, as after a crash. A popup whose connection ended has the same 4 s
+to connect again and answer. Measured with the real popup (8 cores), an answer
 took 1 ms, and at most 0.2 s with 24 busy loops beside it and a quarter of its memory swapped out; the first one came after 0.5 s, at most
 3 s. The clock behind these limits stands still while the computer sleeps. After a minute of answers earlier crashes
 don't count any more. The listener that pings and the popup are always of the same version: the popup ends with its
@@ -121,13 +128,17 @@ which then doesn't ping.)
 | `connect` | | Connects a paired iPhone for calls (`iphone` is `paired` or `connected`); with several the one that was connected last, or the first while that isn't known. OK at once when one is `ready`. Answers when it is connected or can't be: `no-phone` without a paired one, `failed` when it is out of range or refuses, or when Bluetooth or the sound service went away meanwhile, `timeout` after 30 s. There is one attempt per iPhone at a time: a `connect` during the listener's own attempt, or a second client's, waits for that attempt and gets its answer. While something else connects the iPhone (PipeWire, a Bluetooth panel) BlueZ refuses a second request and doesn't say how the first one ends, so it is asked again every second, inside the same 30 s. `connecting` is true all the while |
 | `contacts-watch` | `on` | The client shows the Sync Contacts step. While one does and `contacts` is `not-allowed`, the iPhone is asked every 5 s how much it shares, one question at a time and none during a call; `contacts` turns to `loading` and `ready` by itself. The answer to `on` true has `"seconds": 600`: for so long the listener goes on asking for this client, so that one that forgot can't keep it going. When they are over, nothing is asked until the client sends `on` true again. It also ends with `on` false and with the client's connection; a question that was planned for later isn't asked then. At no other time is anything asked repeatedly |
 | `hide` | `calls` (at most 12 ids) | The user closed the popup while it showed these calls: they don't bring it back, until they end. Ids of calls that are over or unknown are ignored |
+| `alive` | `seq` | The popup's answer to a [ping](#ping-listener--popup): the `seq` of the state it shows. It counts only from the popup that the listener started; from anybody else it is answered and changes nothing |
 
-The commands for contacts and recent calls are [below](#lists-for-the-calls-page).
+The commands for contacts and recent calls are [below](#lists-for-the-calls-page). A command that isn't in these two
+tables is answered with `bad-args`.
 
-A muted microphone never opens by itself while a call is there. When the listener stops or crashes in a call, the mute stays,
+A muted microphone never opens by itself while a call is there. The one exception is a mixer's mute of an earlier call
+(see `muted`). When the listener stops or crashes in a call, the mute stays,
 and the listener that starts next takes it over and shows it. When none starts again (calls were turned off, iOS Studio was
 removed, or it crashed too often) the user is heard again by moving the call's sound to the iPhone; the next call isn't
-muted. A listener that is told to stop says so with a desktop notification. Being heard without knowing it would be worse.
+muted. A listener that is told to stop in a call with a muted microphone says so with a desktop notification ("Your
+microphone is still muted"). Being heard without knowing it would be worse.
 
 A command names its call, and the listener refuses it (`call-gone`, `call-changed`) when that call isn't in a state the
 command is for. So a click can't reach another call that took its place. Repeated clicks are sent to the iPhone once.
@@ -143,8 +154,22 @@ A `dial` is pending from the moment it is sent until its call shows up, the iPho
 is, the same number again shares its answer (a double click) and any other number is `call-changed`. An iPhone that took the
 number and then shows no call is waited for 10 s.
 
-Codes: `bad-args`, `call-gone`, `call-changed`, `no-phone`, `not-ready` (no contacts or recent calls to list),
- `failed`, `mute-failed`, `timeout` (the phone didn't answer in 10 s).
+### Errors
+
+`error` is `{code, message}`. `message` is a plain sentence for the user, written by the listener: it never quotes the
+iPhone, PipeWire or BlueZ, and has no number and no name in it. There is no `fix`: the client that shows it knows where
+it is.
+
+| Code | When |
+|---|---|
+| `bad-args` | the command, its `id` or an argument is missing or not what the table says; also a number that the iPhone can't take |
+| `call-gone` | the call has ended; `mute` on without any call |
+| `call-changed` | the call isn't in a state the command is for, or the command would reach another call (above) |
+| `no-phone` | that iPhone isn't connected for calls any more; for `connect`: no iPhone is paired |
+| `not-ready` | no contacts or recent calls to list ([below](#lists-for-the-calls-page)) |
+| `mute-failed` | the call's sound isn't on this computer, or PipeWire didn't take the mute or the unmute |
+| `timeout` | the iPhone didn't answer in 10 s; for `connect`: in 30 s |
+| `failed` | everything else: the iPhone refused, Bluetooth is off, the sound service isn't running or didn't take a change, or something unexpected went wrong in the listener |
 
 ## Contact names and photos
 
@@ -243,13 +268,13 @@ The state has just `"book": 7`, a counter that goes up when either list changed;
 
 | Command | Answer |
 |---|---|
-| `calls status` | `{enabled, running, sound, contacts, requirements: [{id, ok, message, fix}]}` from files, systemd and BlueZ's `Powered`. Quick, changes nothing |
-| `calls enable` | writes and starts the unit, then the same object |
+| `calls status` | `{enabled, running, sound, contacts, requirements: [{id, ok, message, fix}]}` from files, systemd, BlueZ's `Powered` and, while the listener runs, its state line. Quick, changes nothing |
+| `calls enable` | writes both units ([below](#the-units)) and starts the listener, then the same object. A listener that already runs is started again only when its own unit file changed. It returns when the listener takes clients, or when systemd has given up on it: about 10 s for one that fails at its start. Without systemd it answers `no-systemd` and writes nothing |
 | `calls restart` | for the app's "Start it again", when calls are on and the listener doesn't answer: writes the units for this folder when they differ, takes the listener out of a start limit and starts a new process in place of whatever is there (`systemctl restart`), then the same object. The switch stays on: what fails is the start (`systemd`, "The background service for calls didn't start."), and nothing is turned off on the way. Nothing when calls are off |
 | `calls contacts --on` / `--off` | saves the choice, then tells the listener and waits until it has followed; one that can't be told is restarted. Then the same object, or `not-told` when the listener still does otherwise. `--on` while it is on tries again |
 | `calls contacts --install` | installs `bluez-obex` with one `pkexec` (Setup's root tasks) and reads the contacts when they are on. JSON lines: `step`, `progress`, `log`, then `done` with the same object in `data` |
-| `calls disable` | stops and removes the unit and deletes what a crashed listener left in the runtime folder, then the same object |
-| `calls refresh` | for `install.sh`, after an update or a move: when the unit is there, points it at this folder and restarts the listener. During a call the listener isn't touched and renews itself after it. One that had failed is started. Then the same object |
+| `calls disable` | stops the listener, removes both units and deletes what a crashed listener left in the runtime folder (photos, phonebook files, `call-times.json`), then the same object. Nothing when calls are off. The choices stay: `calls.json`, `calls-contacts.json` and the popup's place (`calls-popup.json`) have no number and no name, and are there again when calls are turned on |
+| `calls refresh` | for `install.sh`, after an update or a move: when the units are there, writes both for this folder and restarts the listener. During a call the listener isn't touched and renews itself after it. One that had failed is started. Then the same object |
 
 `contacts` is true or false: what the running listener does, else the saved choice (`calls-contacts.json`, which the listener
 reads when it starts). How reading them goes is the socket's `contacts`.
@@ -261,23 +286,104 @@ null or `{label, action}` for the app's button (`services/CallSetupService.qml` 
 | `id` | Is there when | `fix.action` |
 |---|---|---|
 | `pipewire` | PipeWire's Bluetooth plugin has the telephony service (1.4 or later) | `update` |
-| `bluetooth` | an adapter is on. Without any adapter `fix` is null | `bluetooth-on` |
+| `bluetooth` | an adapter is on, or BlueZ couldn't be asked whether it is (`message` is then "This computer has Bluetooth."; the socket's `service` says `no-bluetooth` when it is off). Without any adapter `fix` is null | `bluetooth-on` |
 | `pygobject` | the system Python can import PyGObject | `update` |
 | `obex` | `bluez-obex` is installed | `contacts-install`: run `calls contacts --install` |
 | `sync-contacts` | the listener didn't say `not-allowed`. `message` has the steps on the iPhone | `contacts-watch`: the socket's command, "Check again" in the app's step once the listener has stopped asking |
 
 Whether PipeWire's service is running is the socket's `service`. Demo: [development.md](development.md#running-from-source).
 
+An error is the helper's usual `{ok: false, error: {code, message, fix}}`; in the stream of `--install` it is in `done`.
+Those of this group:
+
+| Code | When | `fix` |
+|---|---|---|
+| `bad-args` | `calls contacts` without exactly one of `--on`, `--off` and `--install` | none |
+| `no-systemd` | this computer has no `systemctl`: `enable`, before anything is written, and any other command that has to ask systemd. Nothing in the app can change that | none |
+| `systemd` | `systemctl` refused: the listener didn't start, restart or stop. `detail` has what it printed | Settings |
+| `systemd-timeout` | `systemctl` didn't answer in 25 s | Settings |
+| `unsafe-path` | iOS Studio's folder name has a quote, a backslash or a line break, which a unit file can't hold. Nothing is written | Settings |
+| `not-told` | `contacts`: the listener still does otherwise after it was told and restarted | Settings |
+| `not-installed` | `contacts --install`: the package is installed, and obexd's service file still isn't there | Try again |
+
+"Settings" is `{label: "Open Settings", page: "settings", section: "calls"}`: the page opens at Settings › Phone calls,
+where the same switch can be tried again. "Try again" is `{label: "Try again", page: "settings", action:
+"contacts-install"}`. `contacts --install` also passes on the code of whatever stopped Setup's root step (`cancelled`,
+`auth-cancelled`, `no-pkexec`, `pacman-locked` and the like), with that same "Try again".
+
+The helper waits 1 s for the listener's state line and 5 s for its answer to a command.
+`IOSSTUDIO_CALLS_STATUS_TIMEOUT` and `IOSSTUDIO_CALLS_COMMAND_TIMEOUT` (seconds, 0.05 to 60; anything else is ignored)
+replace the two, for tests of a listener that never answers.
+
+### The units
+
+`calls enable` writes two systemd user units into `~/.config/systemd/user/`, and `calls disable` removes both. Their
+texts are in `features/calls/unit.py`, with the reason beside each line.
+
+- `ios-studio-calls.service` is the listener: `Type=notify`, part of the graphical session, `Restart=on-failure` after
+  2 s. It is hardened as far as a program that starts a Wayland client can be (no new privileges, only Unix, netlink and
+  Bluetooth sockets, no core dumps), and limited to 832 MB and 256 tasks for the listener and its popup together.
+- `ios-studio-calls-failed.service` runs `helper/run.py iosstudio.calls.gave_up` once. Only the listener's `OnFailure=`
+  starts it.
+
+How the listener can end:
+
+| Exit | Meaning | systemd then |
+|---|---|---|
+| 0 | it was told to stop | nothing |
+| 1 | the session bus is gone, or an error nobody expected | starts it again |
+| 75 | another listener holds `calls.lock` | starts it again |
+| 76 | its unit file changed, and the last call is over | starts it again with the new unit; not a failure |
+| 78 | PyGObject is missing: trying again doesn't help | gives up at once |
+
+New code alone is no exit: between calls the listener replaces itself with the new program (`exec`), and systemd sees
+the same process go on.
+
+Five failures in five minutes (`StartLimitBurst=5`, `StartLimitIntervalSec=300`) or one exit 78, and systemd gives up:
+the unit is `failed`, and nothing starts the listener until `calls enable` or `calls refresh` (both take it out of the
+start limit) or the next login. A start that takes over 15 s and a listener that had to be killed count as failures
+too. Then, and only then, systemd starts `ios-studio-calls-failed.service`. (`RestartMode=direct` keeps `OnFailure=`
+from running at every restart; it needs systemd 254, and an older one ignores the line.) It shows one desktop
+notification, "Phone calls stopped working", which says where to turn them on again and that a call muted on this
+computer stays muted. The text is the same every time, without a name or number, so `busctl` can carry it on its
+command line. It is only shown while calls are on: a listener that had to be killed to turn them off counts as failed
+too.
+
 ## For QML: `services/CallService.qml`
 
-A client of the socket, used by the popup and the app. Reconnects while `active`, without polling when the feature is off.
+A client of the socket, used by the popup and the app (`app.calls`). Connected while `active`; it connects again by
+itself after 0.25 s, then twice as long each time up to 15 s, and nothing runs while it isn't active.
 
 | Member | |
 |---|---|
 | `property bool active` | connect while true |
-| `readonly property bool connected` | the listener answers |
-| `readonly property var phones, calls`; `string serviceState, sound, contacts`; `int book`; `bool muted` | the last state |
-| `readonly property var ringing, current, held` | the call to answer; the active, dialing or alerting one; the held one (or null) |
-| `answer(id, cb)`, `hangup(id, cb)`, `swap(phone, cb)`, `tones(phone, t, cb)`, `setMuted(on, cb)`, `setSound(where, cb)`, `dial(phone, number, cb)` | `cb(ok, error)`, always called once |
+| `property string socketPath` | empty: `calls.sock` in the [usual folder](#socket) |
+| `readonly property bool connected` | the listener answers: its first state is here. Check it before a button is offered |
+| `readonly property var phones, calls`; `string serviceState, sound, contacts, computer, iphone, iphoneName`; `int book`; `bool muted, connecting` | the last state the listener sent (`serviceState` is the wire's `service`); empty ones while not `active` |
+| `readonly property string folder` | the socket's folder, where photos are; empty while not connected |
+| `answer(id, cb)`, `hangup(id, cb)`, `swap(phone, cb)`, `tones(phone, t, cb)`, `setMuted(on, cb)`, `setSound(where, cb)`, `dial(phone, number, cb)` | `cb(ok, error)`, always called once: with the listener's answer, after 12 s without one, or when the connection ends |
+| `connectPhone(cb)` | `connect`; it has 35 s, as the listener itself takes 30 |
+| `watchContacts(on, cb)` | `contacts-watch`. On: `cb(ok, error, reply)`, and `reply.seconds` is how long the listener goes on asking (`CallSetup.watchSeconds(reply)`). Off sends it and waits for no answer |
+| `hide(ids, cb)` | `hide`, for the popup |
+| `signal pinged(int seq)`, `alive(seq)` | the listener's ping with the `seq` of the last state, and the answer to it. `alive` waits for nothing, so a full list of commands doesn't hold it back (`components/calls/CallPulse.qml`) |
+| `request(cmd, cb)` | any other command, for the lists: `cb(ok, error, reply)` with the listener's whole answer. It may use half of the 16 places, so lists never stand in the way of a call |
 
-Pure helpers (`caller(call)`, `formatNumber`, `duration(since, now)`, `stateLabel(call)`) are in `lib/Calls.js`.
+What it makes of a state line (`Calls.parseState` in `lib/Calls.js`): a line with a lower `seq` than the last one of this
+connection is dropped. Texts are cleaned once more. At most 12 phones and 12 calls are kept. `iphone` is `ready` whenever
+`phones` isn't empty. `connecting` is false only when the listener says so; a listener from before that field is taken
+as still at it. A `photo` counts only as a plain path inside `folder`. A call's `since` is moved to `Clock.now()`'s
+scale (seconds), so setting the computer's clock doesn't change how long a call has lasted. An object that didn't
+change is the same object as before, so bindings on it don't run again.
+
+`error` is the listener's `{code, message}` (a missing code reads `failed`), or one that the service makes itself:
+
+| Code | When |
+|---|---|
+| `disconnected` | the listener doesn't answer, or the connection ended while the command waited |
+| `busy` | 16 commands of this client already wait (8 for `request`) |
+| `timeout` | no answer in 12 s (35 s for `connectPhone`). The listener's own `timeout` has the same code |
+
+Pure helpers are in `lib/Calls.js`: which call is which (`ringing(calls)`, `current(calls)`, `held(calls)`,
+`view(calls)` for the popup), what a click may do (`canHangup(calls, call)`, `canSwap(calls, phone)`), the words
+(`caller(call)`, `callerDetail(call)`, `formatNumber`, `duration(since, now)`, `stateLabel(call)`), and where the popup
+is (`placeAt`, `boxOf`, `readPlaces`, `writePlaces`).
