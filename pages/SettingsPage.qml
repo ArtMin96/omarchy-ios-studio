@@ -8,6 +8,7 @@ import qs.Ui
 import "../components/common"
 import "../core"
 import "../components/settings"
+import "../lib/CallSetup.js" as CallSetup
 import "../lib/Model.js" as Model
 
 // Settings: preferences in ~/.config/ios-studio/settings.json, plus desktop
@@ -45,7 +46,8 @@ PageFrame {
       Qt.callLater(function() { page.pinToTop(agents) })
     }
     // Settings › Phone calls: app.nav("settings", { section: "calls" }), `ios-studio settings:calls`, and the fix of an
-    // error of the `calls` group ({page: "settings", action: "calls"}). It shows the section and switches nothing.
+    // error of the `calls` group ({page: "settings", section: "calls"}, or with an action such as "contacts-install").
+    // It shows the section and switches nothing.
     if (page.wantsCalls(p)) Qt.callLater(function() { page.pinToTop(callsSection) })
     // Settings › Project folders (where to type a folder when the desktop has no chooser):
     // app.nav("settings", { section: "projects" }), the `projects pick-folder` error's fix.
@@ -57,10 +59,9 @@ PageFrame {
       Qt.callLater(function() { page.pinToTop(channelRow); channelFlash.restart() })
     }
   }
-  // "calls" under any of the names a link or a fix uses for a place; as `action` also with more behind it ("calls-contacts").
-  function wantsCalls(p) {
-    return p.section === "calls" || p.tab === "calls" || p.step === "calls" || /^calls(-|$)/.test(String(p.action || ""))
-  }
+  // "calls" under any of the names a link or a fix uses for a place (CallSetup.isSection: the section itself asks the same,
+  // to offer no button that leads to where the user is).
+  function wantsCalls(p) { return CallSetup.isSection(p) }
   Component.onCompleted: refresh()
 
   // Saved folders, or (until the user edits the list) the detected defaults the helper scans.
@@ -107,28 +108,66 @@ PageFrame {
       function(e) { page.opaqueBusy = false; page.app.toastError(e); page.refresh() })
   }
 
-  // Uninstall: install.sh --uninstall removes the launcher entry, icon, hooks and Hyprland rules,
-  // then the app quits. The checkout, settings and toolchain stay (Toolchain › Remove everything).
+  // Uninstall: install.sh --uninstall turns off phone calls, removes the launcher entry, icon, hooks and Hyprland rules,
+  // turns off automatic re-signing and disconnects the AI tools; then the app quits. The checkout, settings and
+  // toolchain stay (Toolchain › Remove everything).
+  // Phone calls are turned off here first, through the helper: its error comes with the button that leads to the
+  // switch, and nothing is uninstalled. The script turns them off first too, and stops in the same way.
+  // What didn't work is said in the card (`uninstallError`): the helper's error, or the script's own reason, which is
+  // the last line it wrote to stderr.
   property bool uninstalling: false
+  property var uninstallError: null
+  readonly property int uninstallLimit: 300                    // seconds; its steps take a few, each with a limit of its own
   Process {
     id: uninstaller
-    command: [page.app.repoPath + "/install.sh", "--uninstall"]
-    onExited: function(code) {
-      page.uninstalling = false
-      if (code === 0) Qt.quit()
-      else page.app.toast("Couldn't uninstall iOS Studio. Run ios-studio --uninstall in a terminal to see why.", "error")
+    // Its end and the end of what it wrote come in either order. Done is done at once; a reason is waited for.
+    property int code: 0
+    property bool ended: false
+    property bool read: false
+    command: ["timeout", String(page.uninstallLimit), page.app.repoPath + "/install.sh", "--uninstall"]
+    stderr: StdioCollector { id: uninstallSaid; onStreamFinished: { uninstaller.read = true; uninstaller.finish() } }
+    onExited: function(exitCode) {
+      if (exitCode === 0) { page.uninstalling = false; Qt.quit(); return }
+      uninstaller.code = exitCode
+      uninstaller.ended = true
+      uninstaller.finish()
     }
+    function finish() {
+      if (!ended || !read) return
+      page.uninstalling = false
+      page.uninstallError = { code: "uninstall", message: page.uninstallReason(code, uninstallSaid.text) }
+      page.app.callSetup.load(true)                            // phone calls may be off now
+    }
+  }
+  // Why the script stopped, in its own words. `timeout` ends it with 124 and says nothing.
+  function uninstallReason(code, said) {
+    if (code === 124) return "iOS Studio wasn't uninstalled completely: it took too long and was stopped. Uninstall again to finish."
+    var lines = String(said || "").trim().split("\n")
+    var last = lines[lines.length - 1].trim()
+    if (last === "") return "iOS Studio wasn't uninstalled. Something went wrong."
+    return last.length > 300 ? last.substring(0, 299) + "…" : last
+  }
+  function uninstall() {
+    page.uninstalling = true
+    page.uninstallError = null
+    page.app.cli.call(["calls", "disable"], "", function() { uninstaller.ended = uninstaller.read = false; uninstaller.running = true },
+      function(e) {
+        page.uninstalling = false
+        page.uninstallError = Object.assign({}, e, { message: "iOS Studio wasn't uninstalled. " + Model.errorMessage(e) })
+        page.app.callSetup.load(true)
+      }, { timeout: 40000 })
   }
   function askUninstall() {
     page.app.confirm({
       title: "Uninstall iOS Studio?",
       message: "Removes iOS Studio from the app launcher, its icon, the ios-studio command, the theme hook and its Hyprland rules and shortcut, then quits."
+               + "\n\nPhone calls and automatic re-signing are turned off, and AI tools are disconnected."
                + "\n\nSwift, xtool, the iOS SDK, your projects and your settings stay. To remove the toolchain too, use Toolchain › Remove everything first."
                + "\n\nThe app folder (" + page.app.repoPath.replace(page.app.home, "~") + ") stays; delete it to finish.",
       confirmText: "Uninstall",
       destructive: true,
       glyph: Model.Glyph.trash,
-      onConfirm: function() { page.uninstalling = true; uninstaller.running = true }
+      onConfirm: function() { page.uninstall() }
     })
   }
 
@@ -389,7 +428,8 @@ PageFrame {
     prominent: true
     accent: Theme.errorTint
     title: "Uninstall iOS Studio"
-    subtitle: "Removes the launcher entry, the ios-studio command and iOS Studio's Hyprland rules, then quits. Your projects, settings and the iOS toolchain stay."
+    subtitle: "Removes the launcher entry, the ios-studio command and iOS Studio's Hyprland rules, turns off phone calls and automatic re-signing, then quits. Your projects, settings and the iOS toolchain stay."
+    subtitleWrap: true                           // all of it, in a narrow window too: it says what is turned off
     glyph: Model.Glyph.trash
     contentSpacing: Theme.gapLg
     actions: [
@@ -402,6 +442,16 @@ PageFrame {
         onClicked: page.askUninstall()
       }
     ]
+    // Why it wasn't uninstalled. Phone calls that couldn't be turned off: the error's button leads up to Settings ›
+    // Phone calls.
+    ErrorState {
+      Layout.fillWidth: true
+      visible: !!page.uninstallError
+      banner: true
+      showRetry: false                           // "Uninstall" above is the way to try again
+      app: page.app
+      error: page.uninstallError
+    }
     Flow {
       Layout.fillWidth: true
       ActionButton {

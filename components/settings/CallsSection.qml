@@ -32,8 +32,23 @@ Card {
     visible: !!root.setup.error
     banner: true
     app: root.app
-    error: root.setup.error
+    error: CallSetup.errorAt(root.setup.error, "settings", root.guide)       // never a button that leads to this section
     onRetry: root.setup.load(true)
+  }
+  // What a switch, or the button of the step under it, failed with (setup.failure): under them, with the error's button.
+  // An error whose fix leads to this section has none: the switch above the message is the way to try again
+  // (CallSetup.errorAt).
+  component Failure: ErrorState {
+    property var setup: null                     // the section's
+    property string group: ""                    // "calls" or "contacts": the switch it stands under
+    property bool last: false                    // nothing follows it in the card
+    Layout.fillWidth: true
+    Layout.bottomMargin: last ? 0 : Theme.gapLg
+    visible: !!error
+    banner: true
+    showRetry: false
+    error: setup ? setup.failureAt(group) : null
+    onFixed: function(fix) { setup.fixed(fix) }
   }
 
   SettingRow {
@@ -99,6 +114,7 @@ Card {
     }
   }
   StepRow { guide: root.guide && root.guide.step < 3 && root.guide.id !== "off" ? root.guide : null }
+  Failure { app: root.app; setup: root.setup; group: "calls"; last: !root.setup.enabled_ }
 
   SettingRow {
     visible: root.setup.enabled_
@@ -125,6 +141,7 @@ Card {
     visible: !!root.guide && root.guide.id === "sync-contacts"
     computer: root.svc.computer || "This computer"
   }
+  Failure { app: root.app; setup: root.setup; group: "contacts"; visible: !!error && root.setup.enabled_ }
 
   SettingRow {
     visible: root.setup.enabled_

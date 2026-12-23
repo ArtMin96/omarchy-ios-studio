@@ -59,6 +59,10 @@ def _run(action: str, flags: dict) -> int:
     elif action == "disable":
         settings.save(demo=True, enabled=False)
         stop()
+    elif action == "restart" and _on():                                # the switch stays as it is; nothing when it is off
+        stop()
+        if start() is None:
+            raise HelperError("systemd", unit.NOT_STARTED, unit.SETTINGS)
     return output.ok(state())
 
 
@@ -73,10 +77,16 @@ def _install() -> int:
     return output.done(True, state())
 
 
+def _on() -> bool:
+    """The switch: as it was last turned, else what the demo's scenario says."""
+    kind = os.environ.get("IOSSTUDIO_DEMO_CALLS") or "off"
+    return bool(settings.load(demo=True).get("enabled", kind not in ("off", "old-pipewire", "no-adapter", "setup")))
+
+
 def state() -> dict:
     kind = os.environ.get("IOSSTUDIO_DEMO_CALLS") or "off"
     saved, names = settings.load(demo=True), settings.contacts(demo=True)
-    on = saved.get("enabled", kind not in ("off", "old-pipewire", "no-adapter", "setup"))
+    on = _on()
     live = start() if saved.get("enabled") is True else said()         # the switch was turned on: it runs, as after a login
     needs = requirements.answers(kind != "old-pipewire", kind != "no-adapter", kind != "no-bluetooth", True)
     why = os.environ.get("IOSSTUDIO_DEMO_CONTACTS") or ("unavailable" if kind == "setup" else "")

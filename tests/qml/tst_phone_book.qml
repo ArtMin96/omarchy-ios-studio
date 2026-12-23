@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import "../../services"
 import "../../lib/PhoneBook.js" as Book
+import "../../lib/Calls.js" as Calls
 
 // The Calls page's data: checking what the iPhone sent, words and initials, and PagedList / PhoneBook against a
 // stand-in for the listener (no socket). Run by tests/qml/test_qml_core.py.
@@ -26,9 +27,20 @@ TestCase {
     compare(Book.recentLine(r, t => "t" + t), "3 missed calls · t1000")
     compare(Book.recentLine(Book.recent({ kind: "outgoing", time: "now", count: -4 }), t => t), "Outgoing call")
     compare(Book.title(Book.recent({ kind: "incoming", number: "+14155550123" })), "+1\u00a0415\u00a0555\u00a00123")
-    compare(Book.title(Book.recent({ kind: "incoming" })), "Unknown number")
+    compare(Book.recent({ kind: "incoming" }).numbers.length, 0)   // a caller who hid the number (title: test_title)
     compare(Book.recent({ kind: "toString" }), null)
     compare(Book.recent({ kind: "video" }), null)
+  }
+  // Who a row is: the name, else the number. One without either has the app's one name for it, the same as in the
+  // popup and in the recent calls (Calls.HIDDEN), never a second wording.
+  function test_title() {
+    compare(Book.title(Book.contact({ id: "p1", name: "Anna Petrosyan", numbers: [{ label: "", number: "+14155550123" }] })), "Anna Petrosyan")
+    compare(Book.title(Book.contact({ id: "p2", name: "", numbers: [{ label: "", number: "+14155550123" }] })), "+1\u00a0415\u00a0555\u00a00123")
+    for (const row of [Book.contact({ id: "p3", name: "", numbers: [] }), Book.recent({ kind: "incoming" })]) {
+      compare(Book.title(row), Calls.HIDDEN)
+      compare(Book.title(row), Calls.past(row))
+    }
+    compare(Calls.HIDDEN, "Hidden number")
   }
   function test_numberLine() {
     const n = (...labels) => ({ name: "A", numbers: labels.map(l => ({ label: l, number: "1" })) })

@@ -192,11 +192,13 @@ TestCase {
     compare(row(contacts), null)
     compare(app.toasts.length, 0)
   }
+  // What it says then, and where: tst_calls_failures.qml.
   function test_a_switch_the_helper_refuses() {
     section()
     app.refuses = { code: "systemd", message: "The calls service couldn't be started." }
     click(toggle(calls))
-    compare(app.toasts.join(), "The calls service couldn't be started.")
+    verify(sees("The calls service couldn't be started."))
+    compare(app.toasts.length, 0)
     compare(toggle(calls).checked, false)
     compare(toggle(calls).busy, false)
     app.refuses = null
@@ -427,6 +429,7 @@ TestCase {
             { tag: "a fix with action calls", params: { label: "Open Settings", page: "settings", action: "calls" }, shown: true },
             { tag: "a fix with a longer action", params: { label: "Open Settings", page: "settings", action: "calls-contacts" }, shown: true },
             { tag: "a fix with step calls", params: { label: "Open Settings", page: "settings", step: "calls" }, shown: true },
+            { tag: "the fix of an install that failed", params: { label: "Try again", page: "settings", action: "contacts-install" }, shown: true },
             { tag: "another section", params: { section: "editor" }, shown: false },
             { tag: "another action", params: { action: "recalls" }, shown: false },
             { tag: "nothing", params: {}, shown: false }]

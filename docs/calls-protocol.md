@@ -245,6 +245,7 @@ The state has just `"book": 7`, a counter that goes up when either list changed;
 |---|---|
 | `calls status` | `{enabled, running, sound, contacts, requirements: [{id, ok, message, fix}]}` from files, systemd and BlueZ's `Powered`. Quick, changes nothing |
 | `calls enable` | writes and starts the unit, then the same object |
+| `calls restart` | for the app's "Start it again", when calls are on and the listener doesn't answer: writes the units for this folder when they differ, takes the listener out of a start limit and starts a new process in place of whatever is there (`systemctl restart`), then the same object. The switch stays on: what fails is the start (`systemd`, "The background service for calls didn't start."), and nothing is turned off on the way. Nothing when calls are off |
 | `calls contacts --on` / `--off` | saves the choice, then tells the listener and waits until it has followed; one that can't be told is restarted. Then the same object, or `not-told` when the listener still does otherwise. `--on` while it is on tries again |
 | `calls contacts --install` | installs `bluez-obex` with one `pkexec` (Setup's root tasks) and reads the contacts when they are on. JSON lines: `step`, `progress`, `log`, then `done` with the same object in `data` |
 | `calls disable` | stops and removes the unit and deletes what a crashed listener left in the runtime folder, then the same object |
@@ -263,7 +264,7 @@ null or `{label, action}` for the app's button (`services/CallSetupService.qml` 
 | `bluetooth` | an adapter is on. Without any adapter `fix` is null | `bluetooth-on` |
 | `pygobject` | the system Python can import PyGObject | `update` |
 | `obex` | `bluez-obex` is installed | `contacts-install`: run `calls contacts --install` |
-| `sync-contacts` | the listener didn't say `not-allowed`. `message` has the steps on the iPhone | `contacts-retry`: run `calls contacts --on` |
+| `sync-contacts` | the listener didn't say `not-allowed`. `message` has the steps on the iPhone | `contacts-watch`: the socket's command, "Check again" in the app's step once the listener has stopped asking |
 
 Whether PipeWire's service is running is the socket's `service`. Demo: [development.md](development.md#running-from-source).
 
