@@ -163,6 +163,17 @@ TestCase {
     mouseClick(win, p.x, p.y)
     frame()
   }
+  // Every solid button on screen.
+  function primaries(from) {
+    let out = []
+    const kids = (from || win).children
+    for (let i = 0; i < kids.length; i++) {
+      if (!kids[i].visible || kids[i].opacity === 0) continue
+      if (kids[i].kind === "primary" && typeof kids[i].text === "string") out.push(kids[i])
+      else out = out.concat(primaries(kids[i]))
+    }
+    return out
+  }
   function press(label) { frame(); const b = button(label); verify(b, "a button " + label); click(b) }
   function row(title) { return find(i => i.title === title && i.description !== undefined && i.noteLevel !== undefined) }
   function toggle(title) { const r = row(title); return r ? find(i => i.toggled !== undefined && i.trackWidth !== undefined, r) : null }
@@ -278,6 +289,7 @@ TestCase {
     app.refuses = { code: "helper-timeout", message: "The helper took too long to answer.", fix: { label: "Open Setup", page: "setup", action: "tools" } }
     click(toggle(calls))
     verify(sees("The helper took too long to answer."))
+    compare(button("Open Setup", strip()).kind, "primary")        // the section has no solid button of its own
     click(button("Open Setup", strip()))
     compare(app.went.join(), "setup tools")
   }
@@ -417,23 +429,27 @@ TestCase {
     fuzzyCompare(said.mapToItem(null, said.width / 2, 0).x, title.mapToItem(null, title.width / 2, 0).x, 0.51)   // in the step's column
     verify(bottomOf(said) <= bottomOf(view))
     compare(b.busy, false)
-    verify(button("Open Settings", said))
+    // One solid button: the step's own. The error's is the quieter one, and still a button.
+    compare(b.kind, "primary")
+    compare(button("Open Settings", said).kind, "secondary")
+    compare(primaries().length, 1)
     app.refuses = null
     press(d.label)                                                // and the step's own button tries again
     compare(strip(), null)
   }
 
-  // "Start it again" is two commands; whichever fails, the step says so.
+  // "Start it again" is one command (`calls restart`): what it fails with is about starting, and calls stay on.
   function test_starting_again_fails() {
     app.status = Object.assign({}, app.status, { enabled: true, running: false })
     page()
     findChild(app.callSetup, "silent").triggered()
     frame()
     compare(step(), "1 listener")
-    app.refuses = noStop
+    app.refuses = noStart
     press("Start it again")
-    compare(app.ran.join(), "calls disable")
-    verify(sees(noStop.message))
+    compare(app.ran.join(), "calls restart")
+    verify(sees(noStart.message))
+    compare(step(), "1 listener")                                 // still on: the same step, with its button
     compare(button("Start it again").busy, false)
     compare(app.toasts.length, 0)
   }

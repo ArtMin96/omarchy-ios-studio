@@ -137,9 +137,9 @@ Item {
   onInfoChanged: _settle()
   onErrorChanged: _settle()
   function failureAt(where) { return CallSetup.failureAt(failure, where, current) }
-  // The button of such an error that leads nowhere: one of run()'s actions (CallSetup.errorAt). After the button's own
-  // handler: running it takes the error away, which that handler still reads.
-  function fixed(fix) { if (fix && !fix.url && !fix.page && fix.action) Qt.callLater(run, { action: fix.action }) }
+  // The button of such an error that leads nowhere: one of run()'s actions (CallSetup.errorAt). Running it takes the
+  // error away.
+  function fixed(fix) { if (fix && !fix.url && !fix.page && fix.action) run({ action: fix.action }) }
 
   function setEnabled(on) {
     if (root.busy !== "") return
@@ -186,13 +186,10 @@ Item {
     if (root.busy !== "") return
     if (step.action === "recheck") { root.failure = null; root.busy = "recheck"; root.load(true); return }
     if (step.action === "enable") { root.setEnabled(true); return }
-    if (step.action === "contacts-on" || step.action === "contacts-retry") { root.setContacts(true); return }
+    if (step.action === "contacts-on") { root.setContacts(true); return }
     if (step.action === "contacts-install") { root._install(); return }
-    if (step.action === "restart") {
-      root.busy = "restart"
-      root._helper("restart", "disable", function() { root._helper("restart", "enable", function() { root.busy = "" }) })
-      return
-    }
+    // One command, not off and on: what it fails with is about starting, and calls stay on (`calls restart`).
+    if (step.action === "restart") { root.busy = "restart"; root._helper("restart", "restart", function() { root.busy = "" }); return }
     const c = root._commands[step.action]
     if (!c) return
     if (root.app.demo !== "" && step.action === "bluetooth-panel") { root.svc.connectPhone(null); return }      // the demo's iPhone pairs itself

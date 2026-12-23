@@ -92,11 +92,10 @@ TestCase {
   function test_every_action_data() {
     return [
       { tag: "enable", does: "helper: calls enable" },
-      { tag: "restart", does: "helper: calls disable, calls enable" },
+      { tag: "restart", does: "helper: calls restart" },
       { tag: "recheck", does: "read `calls status` again" },
       { tag: "connect", does: "listener: connect" },
       { tag: "contacts-on", does: "helper: calls contacts --on" },
-      { tag: "contacts-retry", does: "helper: calls contacts --on" },
       { tag: "contacts-install", does: "started: /x/bin/iosstudio-helper calls contacts --install" },
       { tag: "contacts-watch", does: "listener: contacts-watch true,true", sharing: true },      // it asked already, and asks again
       { tag: "sound-help", does: "opened: /x/docs/troubleshooting.md" },
@@ -129,21 +128,30 @@ TestCase {
     compare(did(), "started: timeout 60 omarchy-shell shell summon omarchy.bluetooth")
   }
 
-  // Starting again is two commands. The second one fails: the service is off by then, and that is what is said.
-  function test_starting_again_stops_at_the_command_that_fails_data() {
-    return [{ tag: "the first", refused: "calls disable", ran: "calls disable" },
-            { tag: "the second", refused: "calls enable", ran: "calls disable, calls enable" }]
-  }
-  function test_starting_again_stops_at_the_command_that_fails(d) {
+  // Starting again is one command of the helper (`calls restart`): nothing is turned off on the way, so what it fails
+  // with is about starting, and that is what is said.
+  function test_starting_again_that_fails() {
     app.calls.connected = false                                   // why it is started again
-    app.refuses = { [d.refused]: { code: "systemd", message: "The calls service couldn't be started." } }
+    app.refuses = { "calls restart": { code: "systemd", message: "The background service for calls didn't start." } }
     setup.run({ action: "restart" })
-    compare(app.ran.join(", "), d.ran)
+    compare(app.ran.join(", "), "calls restart")
     compare(setup.busy, "")
     compare(setup.failure.what, "restart")
-    compare(setup.failure.error.message, "The calls service couldn't be started.")
+    compare(setup.failure.error.message, "The background service for calls didn't start.")
     compare(app.toasts.length, 0)                                 // somebody looks at the page: it is said there
     compare(app.fetched, 1)                                       // what is so now is read again
+  }
+  function test_starting_again_takes_what_the_helper_answers() {
+    app.calls.connected = false
+    app.slow = true
+    setup.run({ action: "restart" })
+    compare(setup.busy, "restart")
+    app.status = Object.assign({}, app.status, { running: true, sound: "iphone" })
+    app.waiting()
+    compare(setup.busy, "")
+    compare(setup.info.sound, "iphone")                           // its answer is `calls status`
+    compare(setup.failure, null)
+    compare(app.fetched, 0)
   }
 
   // ------------------------------------------------------------ a fix that doesn't work
@@ -204,7 +212,7 @@ TestCase {
     app.slow = true
     setup.run({ action: "enable" })
     compare(setup.busy, "switch")
-    for (const a of ["enable", "restart", "contacts-on", "contacts-retry", "contacts-install", "recheck", "bluetooth-on", "update", "audio", "bluetooth-panel"]) setup.run({ action: a })
+    for (const a of ["enable", "restart", "contacts-on", "contacts-install", "recheck", "bluetooth-on", "update", "audio", "bluetooth-panel"]) setup.run({ action: a })
     compare(did(), "helper: calls enable")
     setup.run({ action: "connect" })
     setup.run({ action: "sound-help" })
@@ -249,9 +257,7 @@ TestCase {
     app.slow = true
     setup.run({ action: "restart" })
     verify(!silent.running)
-    app.waiting()                                                 // `calls disable` answered: `calls enable` runs
-    verify(!silent.running)
-    app.waiting()
+    app.waiting()                                                 // `calls restart` answered
     compare(setup.busy, "")
     verify(silent.running)
     silent.triggered()

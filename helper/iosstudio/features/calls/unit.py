@@ -183,13 +183,26 @@ def _must(result: CompletedProcess, message: str) -> None:
         raise HelperError("systemd", message, SETTINGS, result.stderr)
 
 
+NOT_STARTED = "The background service for calls didn't start."
+
+
 def enable() -> None:
     if not subproc.which("systemctl"):
         raise no_systemd()                   # before anything is written: the files alone would read as "on"
     changed = _write()
     systemctl("reset-failed", UNIT)          # out of a start limit
     _must(systemctl("enable", UNIT), "Couldn't turn on phone calls.")
-    _must(systemctl("restart" if changed else "start", UNIT), "The background service for calls didn't start.")
+    _must(systemctl("restart" if changed else "start", UNIT), NOT_STARTED)
+
+
+def start_again() -> None:
+    """`calls restart`, for a listener that is on and doesn't answer: a new process, also instead of one that hangs or that
+    systemd has given up on. The switch stays as it is, on; nothing when it is off."""
+    if not settings.unit_file().exists():
+        return
+    _write()
+    systemctl("reset-failed", UNIT)          # out of a start limit
+    _must(systemctl("restart", UNIT), NOT_STARTED)
 
 
 def restart() -> None:
@@ -219,7 +232,7 @@ def refresh(in_call: Callable[[], bool]) -> None:
     _write()
     if "ActiveState=failed" in systemctl("show", UNIT, "-p", "ActiveState").stdout.split():
         systemctl("reset-failed", UNIT)                  # an update may have fixed what made it fail
-        _must(systemctl("start", UNIT), "The background service for calls didn't start.")
+        _must(systemctl("start", UNIT), NOT_STARTED)
     elif not in_call():
         systemctl("reset-failed", UNIT)                  # out of a start limit
         restart()

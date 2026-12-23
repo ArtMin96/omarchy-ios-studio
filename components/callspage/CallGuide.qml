@@ -19,6 +19,7 @@ ColumnLayout {
   property string computer: ""
   property string arrived: ""                    // step 4: what came, "" while it is read
   readonly property int step: guide ? guide.step : 0
+  readonly property bool hasButton: !!guide && guide.label !== ""      // the step's own, solid one
   signal action()
   signal other()                                 // the step's second, quieter button (guide.other)
   signal later()
@@ -93,7 +94,7 @@ ColumnLayout {
   Row {
     Layout.alignment: Qt.AlignHCenter
     Layout.topMargin: Theme.gapXxl
-    visible: !!root.guide && root.guide.label !== ""
+    visible: root.hasButton
     spacing: Theme.buttonGap
     ActionButton {
       text: root.guide ? root.guide.label : ""
@@ -115,6 +116,7 @@ ColumnLayout {
     visible: !!root.error
     banner: true
     showRetry: false                             // the step's own button is the way to try again
+    fixKind: root.hasButton ? "secondary" : "primary"       // one solid button: the step's own, when it has one
     app: root.app
     error: root.error
     onFixed: function(fix) { root.fixed(fix) }

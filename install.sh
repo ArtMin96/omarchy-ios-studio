@@ -56,8 +56,37 @@ refresh_icons() {
   command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database -q "$APPS_DIR" 2>/dev/null || true
 }
 
+# The `message` of the error in a helper answer on stdin ({"ok": false, "error": {"message": …}}); nothing when it has none.
+helper_message() {
+  /usr/bin/python3 -I -c '
+import json, sys
+try:
+    print(json.loads(sys.stdin.read().strip().splitlines()[-1])["error"]["message"])
+except Exception:
+    pass' 2>/dev/null || true
+}
+
+# iPhone calls have a background service (a systemd user unit) that runs this folder's code and answers calls. It is
+# turned off before anything is removed: while it can't be, iOS Studio has to stay, because Settings › Phone calls is
+# where it is turned off. So this stops the uninstall, with an error and a last line on stderr that says why and what
+# to do (Settings shows that line as it is). Calls count as off when the unit file is gone, whatever the helper said:
+# a helper that can't run doesn't keep an iOS Studio that never had calls on from being uninstalled.
+turn_off_calls() {
+  local unit="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/ios-studio-calls.service" answer why
+  if answer=$("$REPO/bin/iosstudio-helper" calls disable 2>/dev/null) || [[ ! -e $unit ]]; then
+    say "turned off iPhone calls (if they were on)"
+    return 0
+  fi
+  say "couldn't turn off iPhone calls"
+  why=$(printf '%s' "$answer" | helper_message)
+  [[ -n $why ]] || why="Phone calls couldn't be turned off."
+  echo "iOS Studio wasn't uninstalled, and nothing was removed. $why Turn them off in Settings › Phone calls, then uninstall again." >&2
+  exit 1
+}
+
 uninstall() {
   echo "Uninstalling iOS Studio launcher integration"
+  [[ -x $REPO/bin/iosstudio-helper ]] && turn_off_calls
   [[ -L $BIN_DIR/ios-studio ]] && rm -f "$BIN_DIR/ios-studio" && say "removed $BIN_DIR/ios-studio"
   [[ -f $DESKTOP ]] && rm -f "$DESKTOP" && say "removed $DESKTOP"
   [[ -f $ICON_PATH ]] && rm -f "$ICON_PATH" && say "removed $ICON_PATH"
@@ -73,12 +102,6 @@ uninstall() {
     # The daily re-sign timer (a systemd user unit) and AI agent registrations point into this folder.
     "$REPO/bin/iosstudio-helper" projects autorenew --disable >/dev/null 2>&1 || true
     say "turned off automatic re-signing (if it was on)"
-    # The background service for iPhone calls (another systemd user unit).
-    if "$REPO/bin/iosstudio-helper" calls disable >/dev/null 2>&1; then
-      say "turned off iPhone calls (if they were on)"
-    else   # the unit's ConditionPathExists: without this folder it doesn't start any more
-      say "couldn't turn off iPhone calls: run this again, or delete this folder and log in again"
-    fi
     local clients
     clients=$("$REPO/bin/iosstudio-helper" agents list 2>/dev/null | /usr/bin/python3 -I -c '
 import json, sys

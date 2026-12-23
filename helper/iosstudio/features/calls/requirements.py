@@ -1,7 +1,7 @@
 """What phone calls need on this computer. Read-only and quick: `calls status` runs whenever Settings opens.
 
-`fix.action` names a button the app has (services/CallSetupService.qml): "update", "bluetooth-on",
-"contacts-install" (`calls contacts --install`) and "contacts-retry" (`calls contacts --on` again).
+`fix` is the button the app's step for it has (lib/CallSetup.js, done by services/CallSetupService.qml): "update",
+"bluetooth-on", "contacts-install" (`calls contacts --install`) and "contacts-watch" (the listener asks the iPhone again).
 """
 from __future__ import annotations
 
@@ -54,7 +54,7 @@ def for_contacts(obexd: bool, on: bool, allowed: bool) -> list[dict]:
         _item("sync-contacts", allowed, "Your iPhone hasn't refused to share its contacts.", "Your iPhone hasn't sent any "
               "contacts or calls yet. If it has some, open Settings › Bluetooth on it, tap ⓘ next to this computer's name and turn "
               "on Sync Contacts. If the switch isn't there, close that page and open it again: it can take a few minutes to appear.",
-              {"label": "Try again", "action": "contacts-retry"}),
+              {"label": "Check again", "action": "contacts-watch"}),
     ]
     return needs if on else needs[:1]
 

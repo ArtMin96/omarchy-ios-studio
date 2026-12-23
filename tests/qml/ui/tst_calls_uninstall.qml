@@ -5,8 +5,9 @@ import "../pages"
 import "../services"
 
 // Settings › Uninstall and phone calls (pages/SettingsPage.qml): the dialog says that they are turned off, and they are
-// turned off before anything is removed, so that the helper's error can be shown here. install.sh, which turns them off
-// too, can say so only in a terminal.
+// turned off before anything is removed, so that the helper's error can be shown here with its button. install.sh turns
+// them off first too; when it stops, for that or anything else, the card says the script's own reason (the last line it
+// wrote to stderr), never "run it in a terminal to see why".
 TestCase {
   id: test
   name: "CallsUninstall"
@@ -153,6 +154,17 @@ TestCase {
   function uninstallCard() { return card("Uninstall iOS Studio") }
   // The script that was started, as one line.
   function started() { return Quickshell.started.map(p => p.command.join(" ")).join(" | ") }
+  readonly property string script: "timeout 300 /x/install.sh --uninstall"      // with a limit, as every program the app starts
+  // The script ends with `code` after writing `said` to stderr. Its end and the end of its output come in either order.
+  function scriptEnds(code, said, outputFirst) {
+    const p = Quickshell.started[Quickshell.started.length - 1]
+    const output = () => { p.stderr.text = said; p.stderr.streamFinished() }
+    if (outputFirst) output()
+    p.end(code)
+    if (!outputFirst) output()
+    frame()
+  }
+  function strip() { return find(i => i.banner === true && i.runFix !== undefined, uninstallCard()) }
   // Uninstall, and Uninstall again in the dialog.
   function uninstall() {
     app.asked = null
@@ -194,7 +206,7 @@ TestCase {
     compare(started(), "")
     compare(button("Uninstall", uninstallCard()).busy, true)
     app.waiting()
-    compare(started(), "/x/install.sh --uninstall")
+    compare(started(), script)
     compare(button("Uninstall", uninstallCard()).busy, true)      // until the script has ended
   }
 
@@ -225,7 +237,7 @@ TestCase {
     uninstall()
     verify(!sees("wasn't uninstalled"))
     app.waiting()
-    compare(started(), "/x/install.sh --uninstall")
+    compare(started(), script)
   }
 
   // The script itself fails: phone calls are off by then, and the section says so.
@@ -235,11 +247,63 @@ TestCase {
     uninstall()
     compare(app.callSetup.enabled_, true)                         // read before; nothing has told it yet
     const before = app.checked
-    Quickshell.started[0].end(1)
-    frame()
+    scriptEnds(1, "It didn't work.\n", true)
     compare(app.checked, before + 1)
     compare(app.callSetup.enabled_, false)
     compare(button("Uninstall", uninstallCard()).busy, false)
-    compare(app.toasts.length, 1)
+  }
+
+  // Why it stopped is the script's own last line, in the card. Nothing sends the user to a terminal.
+  readonly property string stillOn: "iOS Studio wasn't uninstalled, and nothing was removed. Couldn't turn off phone calls. Turn them off in Settings › Phone calls, then uninstall again."
+  function test_the_scripts_reason_is_said_in_the_card_data() {
+    return [{ tag: "output, then the end", first: true }, { tag: "the end, then output", first: false }]
+  }
+  function test_the_scripts_reason_is_said_in_the_card(d) {
+    uninstall()
+    scriptEnds(1, "  rm: a line of some tool\n" + stillOn + "\n", d.first)
+    const said = strip()
+    verify(said, "the strip")
+    compare(said.message, stillOn)
+    verify(sees(stillOn, said))
+    compare(app.toasts.length, 0)
+    verify(!find(i => typeof i.text === "string" && /terminal|--uninstall/.test(i.text), view), "no terminal command anywhere")
+    compare(button("Try again", uninstallCard()), null)           // "Uninstall" is the way to try again
+    compare(button("Uninstall", uninstallCard()).busy, false)
+    // and the next try starts clean
+    uninstall()
+    compare(strip(), null)
+    compare(Quickshell.started.length, 2)
+  }
+  // Busy until both are there: the reason is never missed because the end came first.
+  function test_it_waits_for_the_reason() {
+    uninstall()
+    Quickshell.started[0].end(1)
+    frame()
+    compare(button("Uninstall", uninstallCard()).busy, true)
+    compare(strip(), null)
+    Quickshell.started[0].stderr.text = stillOn
+    Quickshell.started[0].stderr.streamFinished()
+    frame()
+    compare(strip().message, stillOn)
+  }
+  function test_a_script_that_says_nothing_or_takes_too_long_data() {
+    return [{ tag: "nothing", code: 1, said: "", says: "iOS Studio wasn't uninstalled. Something went wrong." },
+            { tag: "only blank lines", code: 2, said: "\n \n", says: "iOS Studio wasn't uninstalled. Something went wrong." },
+            { tag: "stopped at the limit", code: 124, said: "", says: "iOS Studio wasn't uninstalled completely: it took too long and was stopped. Uninstall again to finish." },
+            { tag: "a very long line", code: 1, said: "x".repeat(5000), says: "x".repeat(299) + "…" }]
+  }
+  function test_a_script_that_says_nothing_or_takes_too_long(d) {
+    uninstall()
+    scriptEnds(d.code, d.said, true)
+    compare(strip().message, d.says)
+    compare(app.toasts.length, 0)
+  }
+  // Done: the app quits, whatever was written.
+  function test_a_script_that_ends_well_shows_nothing() {
+    uninstall()
+    Quickshell.started[0].end(0)
+    frame()
+    compare(strip(), null)
+    compare(app.toasts.length, 0)
   }
 }

@@ -34,6 +34,12 @@ def disable(_flags: dict) -> int:
     return answer()
 
 
+def restart(_flags: dict) -> int:
+    """The app's "Start it again": one command, so that what fails is the start and calls stay on."""
+    unit.start_again()
+    return answer()
+
+
 def contacts(flags: dict) -> int:
     asked = [name for name in ("on", "off", "install") if flags.get(name)]
     if len(asked) != 1:

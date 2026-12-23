@@ -64,8 +64,9 @@ TestCase {
   }
   // Every action a fix can name is one the service has a branch for (tests/qml/ui/tst_calls_failures.qml runs each).
   function test_the_actions() {
-    for (const a of ["enable", "restart", "contacts-on", "contacts-retry", "contacts-install", "recheck", "connect"]) verify(CallSetup.ACTIONS.includes(a), a)
+    for (const a of ["enable", "restart", "contacts-on", "contacts-watch", "contacts-install", "recheck", "connect"]) verify(CallSetup.ACTIONS.includes(a), a)
     verify(!CallSetup.ACTIONS.includes("calls"))
+    verify(!CallSetup.ACTIONS.includes("contacts-retry"))         // no fix and no step names it any more
   }
 
   // ------------------------------------------------------------ where a failure is shown

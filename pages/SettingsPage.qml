@@ -108,28 +108,54 @@ PageFrame {
       function(e) { page.opaqueBusy = false; page.app.toastError(e); page.refresh() })
   }
 
-  // Uninstall: install.sh --uninstall removes the launcher entry, icon, hooks and Hyprland rules, turns off phone calls
-  // and automatic re-signing and disconnects the AI tools; then the app quits. The checkout, settings and toolchain stay
-  // (Toolchain › Remove everything).
-  // Phone calls are turned off here first: the script can say that this failed only in a terminal, and would go on with
-  // the service still answering calls. Here the helper's error is shown with its fix, and nothing is uninstalled.
+  // Uninstall: install.sh --uninstall turns off phone calls, removes the launcher entry, icon, hooks and Hyprland rules,
+  // turns off automatic re-signing and disconnects the AI tools; then the app quits. The checkout, settings and
+  // toolchain stay (Toolchain › Remove everything).
+  // Phone calls are turned off here first, through the helper: its error comes with the button that leads to the
+  // switch, and nothing is uninstalled. The script turns them off first too, and stops in the same way.
+  // What didn't work is said in the card (`uninstallError`): the helper's error, or the script's own reason, which is
+  // the last line it wrote to stderr.
   property bool uninstalling: false
   property var uninstallError: null
+  readonly property int uninstallLimit: 300                    // seconds; its steps take a few, each with a limit of its own
   Process {
     id: uninstaller
-    command: [page.app.repoPath + "/install.sh", "--uninstall"]
-    onExited: function(code) {
-      page.uninstalling = false
-      if (code === 0) { Qt.quit(); return }
-      page.app.toast("Couldn't uninstall iOS Studio. Run ios-studio --uninstall in a terminal to see why.", "error")
-      page.app.callSetup.load(true)                            // phone calls are off now
+    // Its end and the end of what it wrote come in either order. Done is done at once; a reason is waited for.
+    property int code: 0
+    property bool ended: false
+    property bool read: false
+    command: ["timeout", String(page.uninstallLimit), page.app.repoPath + "/install.sh", "--uninstall"]
+    stderr: StdioCollector { id: uninstallSaid; onStreamFinished: { uninstaller.read = true; uninstaller.finish() } }
+    onExited: function(exitCode) {
+      if (exitCode === 0) { page.uninstalling = false; Qt.quit(); return }
+      uninstaller.code = exitCode
+      uninstaller.ended = true
+      uninstaller.finish()
     }
+    function finish() {
+      if (!ended || !read) return
+      page.uninstalling = false
+      page.uninstallError = { code: "uninstall", message: page.uninstallReason(code, uninstallSaid.text) }
+      page.app.callSetup.load(true)                            // phone calls may be off now
+    }
+  }
+  // Why the script stopped, in its own words. `timeout` ends it with 124 and says nothing.
+  function uninstallReason(code, said) {
+    if (code === 124) return "iOS Studio wasn't uninstalled completely: it took too long and was stopped. Uninstall again to finish."
+    var lines = String(said || "").trim().split("\n")
+    var last = lines[lines.length - 1].trim()
+    if (last === "") return "iOS Studio wasn't uninstalled. Something went wrong."
+    return last.length > 300 ? last.substring(0, 299) + "…" : last
   }
   function uninstall() {
     page.uninstalling = true
     page.uninstallError = null
-    page.app.cli.call(["calls", "disable"], "", function() { uninstaller.running = true },
-      function(e) { page.uninstalling = false; page.uninstallError = e; page.app.callSetup.load(true) }, { timeout: 40000 })
+    page.app.cli.call(["calls", "disable"], "", function() { uninstaller.ended = uninstaller.read = false; uninstaller.running = true },
+      function(e) {
+        page.uninstalling = false
+        page.uninstallError = Object.assign({}, e, { message: "iOS Studio wasn't uninstalled. " + Model.errorMessage(e) })
+        page.app.callSetup.load(true)
+      }, { timeout: 40000 })
   }
   function askUninstall() {
     page.app.confirm({
@@ -416,7 +442,8 @@ PageFrame {
         onClicked: page.askUninstall()
       }
     ]
-    // Phone calls couldn't be turned off, so nothing was removed. The error's button leads up to Settings › Phone calls.
+    // Why it wasn't uninstalled. Phone calls that couldn't be turned off: the error's button leads up to Settings ›
+    // Phone calls.
     ErrorState {
       Layout.fillWidth: true
       visible: !!page.uninstallError
@@ -424,7 +451,6 @@ PageFrame {
       showRetry: false                           // "Uninstall" above is the way to try again
       app: page.app
       error: page.uninstallError
-      message: "iOS Studio wasn't uninstalled. " + Model.errorMessage(page.uninstallError)
     }
     Flow {
       Layout.fillWidth: true

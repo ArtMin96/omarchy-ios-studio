@@ -46,6 +46,7 @@ TestCase {
           const now = () => {
             const s = Object.assign({}, app.status)
             if (a === "enable" || a === "disable") { s.enabled = s.running = a === "enable"; app.status = s; app.calls.up(s.enabled) }
+            if (a === "restart" && s.enabled) { s.running = true; app.status = s; app.calls.up(true) }      // on stays on
             if (a === "contacts --on" || a === "contacts --off") {
               s.contacts = a === "contacts --on"; app.status = s
               app.calls.contacts = !s.contacts ? "off" : app.missing ? "unavailable" : "loading"
@@ -561,7 +562,7 @@ TestCase {
     compare(step(), "1 listener")
     verify(sees("The calls service isn't running"))
     press("Start it again")
-    compare(app.ran.join(), "calls disable,calls enable")
+    compare(app.ran.join(), "calls restart")
     compare(step(), "2 pair")
     verify(!silent.running)
   }

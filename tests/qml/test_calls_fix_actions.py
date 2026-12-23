@@ -11,6 +11,8 @@ import ast
 import re
 from pathlib import Path
 
+from iosstudio.features.calls import requirements
+
 ROOT = Path(__file__).resolve().parents[2]
 SOURCES = [*sorted((ROOT / "helper/iosstudio/features/calls").glob("*.py")), ROOT / "helper/iosstudio/demo/calls_demo.py"]
 
@@ -39,7 +41,24 @@ def app_actions() -> set[str]:
 def test_the_helper_sends_fix_actions() -> None:
     """The scan finds them: the ones this was written for are there."""
     actions = set().union(*(sent(s) for s in SOURCES))
-    assert {"update", "bluetooth-on", "contacts-install", "contacts-retry"} <= actions
+    assert {"update", "bluetooth-on", "contacts-install", "contacts-watch"} <= actions
+
+
+def test_no_action_that_no_fix_and_no_step_names() -> None:
+    """The other way round: a name in the app's list that neither the helper sends nor a step of the guide has is one
+    that nothing can ask for ("contacts-retry" was one: the step it was meant for has "contacts-watch")."""
+    source = (ROOT / "lib/CallSetup.js").read_text()
+    guide = source.replace(re.search(r"^var ACTIONS = \[.*?\]", source, flags=re.M | re.S).group(0), "")
+    named = set().union(*(sent(s) for s in SOURCES)) | set(re.findall(r'\b(?:action|other): "([^"]+)"', guide))
+    assert app_actions() <= named, sorted(app_actions() - named)
+
+
+def test_a_requirements_fix_is_the_button_its_step_has() -> None:
+    """`calls status` says what is missing with the app's button for it. While the iPhone shares no contacts that is the
+    step's "Check again", which asks the listener to look again (`contacts-watch`): the same label and action in both."""
+    fix = requirements.for_contacts(True, True, False)[1]["fix"]
+    assert fix == {"label": "Check again", "action": "contacts-watch"}
+    assert f'label: "{fix["label"]}", action: "{fix["action"]}"' in (ROOT / "lib/CallSetup.js").read_text()
 
 
 def test_the_app_does_every_action_the_helper_sends() -> None:
