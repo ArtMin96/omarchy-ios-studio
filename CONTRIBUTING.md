@@ -38,6 +38,7 @@ export IOSSTUDIO_DEMO=1
 | The helper | `bin/iosstudio-helper setup check`, `bin/iosstudio-helper projects list` |
 | The device daemon | `python3 helper/run.py iosstudio.device.client device.info` (starts the demo daemon on demand); `… daemon.features`; `… daemon.shutdown '{"all": true}'` |
 | The MCP server | `bin/iosstudio-mcp` (stdio; builds its venv under `$XDG_DATA_HOME` on first run). To call tools without an agent, see [docs/mcp.md](docs/mcp.md#demo-mode) (MCP Inspector) |
+| Phone calls | Turn on phone calls on the demo's Calls page (or `bin/iosstudio-helper calls enable`): that starts a demo listener with a made-up iPhone, which ends with `calls disable` or with the program that started it. A ringing call, the popup and the guided setup: `IOSSTUDIO_DEMO_CALLS`, see [docs/development.md](docs/development.md#running-from-source) |
 
 ## Tests and checks
 
@@ -46,9 +47,9 @@ export IOSSTUDIO_DEMO=1
 | Helper and daemon modules, in process (stdlib only) | `tests/helper/` | `.venv/bin/pytest tests/helper` |
 | The helper as a subprocess, with fake xtool/swift (`slow`) | `tests/cli/` | `.venv/bin/pytest tests/cli` |
 | MCP tools (`mcp`) | `tests/mcp/` | `.venv/bin/pytest tests/mcp` |
-| QML core (`Resource`, `lib/Model.js`); needs `qmltestrunner` from `qt6-declarative`, skipped without it | `tests/qml/` | `.venv/bin/pytest tests/qml` |
+| QML core (`Resource`, the services' logic, `lib/*.js`); needs `qmltestrunner` from `qt6-declarative`, skipped without it. And the calls popup's real window on a compositor without a screen (`test_calls_popup_window.py`; needs `sway`, `grim`, `qs`; skipped without them) | `tests/qml/` | `.venv/bin/pytest tests/qml` |
 | QML pages and components with real clicks and keys, offscreen | `tests/qml/ui/` | `.venv/bin/pytest tests/qml/test_qml_ui.py` |
-| Real Swift toolchain and network (`slow`, `network`) | `tests/e2e/` | `.venv/bin/pytest tests/e2e -m ""` |
+| Real Swift toolchain and network (`slow`, `network`); the calls popup under the real listener (needs `sway`, `grim`, `qs`) | `tests/e2e/` | `.venv/bin/pytest tests/e2e -m ""` |
 | Everything CI runs | `tests/` | `.venv/bin/pytest` (skips `network`; `-m "not slow"` for a quick run) |
 
 ```bash
@@ -115,7 +116,7 @@ Put it in the area's module in `mcp/iosstudio_mcp/tools/` (a new module goes in 
       uses `job_id`, never a `<feature>_id`.
 - [ ] Answers within 25 s: step timeouts go through `deadline.clamp()`; longer work is a job
       (`state.jobs.run(...)`, then `follow_job()` and `still_running()`).
-- [ ] No blocking I/O in the handler (`asyncio.to_thread`, bounded reads); phone calls go through `dcall()`.
+- [ ] No blocking I/O in the handler (`asyncio.to_thread`, bounded reads); requests to the iPhone go through `dcall()`.
 - [ ] Imports only `core/` and `backends/`, never another tool module.
 - [ ] Description at most 400 characters; details go to `mcp/iosstudio_mcp/guide.md` (`iosstudio://guide`).
 - [ ] Works in demo mode; a test in `tests/mcp/`; the tool table in `docs/mcp.md` updated
