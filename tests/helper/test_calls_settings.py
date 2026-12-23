@@ -73,7 +73,6 @@ def test_contacts_stay_off_without_a_plain_yes(files, value):
     assert settings.contacts() is False
 
 
-@pytest.mark.xfail(strict=True, reason="settings.contacts() takes everything that isn't empty for a yes: bool(\"false\") is True")
 @pytest.mark.parametrize("value", ["false", "no", "off", 1, [False], {"on": False}])
 def test_contacts_stay_off_with_anything_but_true(files, value):
     files[False][1].write_text(json.dumps({"contacts": value}))

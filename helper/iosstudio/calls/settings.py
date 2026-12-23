@@ -45,7 +45,8 @@ def sound(demo: bool = False) -> str:
 
 
 def contacts(demo: bool = False) -> bool:
-    """Off until the user turns it on. A demo with calls starts with names and photos, except the one of the setup."""
+    """Off until the user turns it on: only a saved `true` is a yes, so a damaged file ("false", 1, a list) reads nobody's
+    contacts. A demo with calls starts with names and photos, except the one of the setup."""
     calls = os.environ.get("IOSSTUDIO_DEMO_CALLS") or "off"
     names = os.environ.get("IOSSTUDIO_DEMO_CONTACTS") or ("off" if calls == "setup" else "ready")
-    return bool(_load(_file(demo, contacts=True)).get("contacts", demo and "off" not in (calls, names)))
+    return _load(_file(demo, contacts=True)).get("contacts", demo and "off" not in (calls, names)) is True
