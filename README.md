@@ -39,7 +39,9 @@ On the iPhone page you can:
 
 ![iPhone › Performance](docs/screenshots/performance.png)
 
-On the Calls page you call people through your iPhone, and its calls ring in a popup here, also while the window is closed:
+On the Calls page you call people through your iPhone, and its calls ring in a popup here, also while the window is closed.
+
+**Known problem: the other side may not hear this computer's microphone.** We saw it with one iPhone 17 Pro and one laptop that has a common Intel Bluetooth adapter, and we are working on the cause. Until it is fixed, move the call's sound to the iPhone with the Audio button on the iPhone's call screen. You still answer, end and start calls here. See [Phone calls](docs/features/calls.md#if-the-other-side-doesnt-hear-you).
 
 ![Calls › Recents](docs/screenshots/calls.png)
 
@@ -72,7 +74,7 @@ omarchy plugin add https://github.com/ArtMin96/omarchy-ios-studio --enable
 
 After that the button opens iOS Studio, or brings its window to the front, and offers an update when the plugin has a newer version (see Updating). You can also open it from the app launcher or with `ios-studio`.
 
-`ios-studio <page>` opens the app on a page, or brings it to the front if it's already open. The pages are `home`, `setup`, `account`, `device`, `projects`, `logs`, `toolchain` and `settings`. Run `ios-studio --help` for the other options.
+`ios-studio <page>` opens the app on a page, or brings it to the front if it's already open. The pages are `home`, `setup`, `account`, `device`, `calls`, `projects`, `logs`, `toolchain` and `settings`. Run `ios-studio --help` for the other options.
 
 ### What the install changes
 
@@ -86,7 +88,7 @@ The install (the plugin's `install.sh`, run by the panel) only changes files in 
 - `~/.config/ios-studio`, `~/.local/state/ios-studio` and `~/.cache/ios-studio`: folders for settings, history and caches
 - the `Commons` and `Ui` links inside the app folder, to Omarchy's UI kit
 
-It adds no timers or services and installs no packages. The iOS tools come from the Setup page, which asks for your password once for the system packages. Three things are off by default and only added when you turn them on in Settings: automatic re-signing (a systemd user timer), phone calls (a systemd user service, `ios-studio-calls.service`, which waits for your iPhone's calls over Bluetooth; showing contacts needs the package `bluez-obex`, which a button installs) and the launcher shortcut.
+It adds no timers or services and installs no packages. The iOS tools come from the Setup page, which asks for your password once for the system packages. Three things are off by default and only added when you turn them on: automatic re-signing in Settings (a systemd user timer), phone calls in Settings or on the Calls page, and the launcher shortcut in Settings. Phone calls add two systemd user units: `ios-studio-calls.service` waits for your iPhone's calls over Bluetooth, and `ios-studio-calls-failed.service` only runs to tell you when the first one keeps failing. Showing contacts needs the package `bluez-obex`, which a button installs; you're asked for your password once. Turning phone calls off removes both units.
 
 ### Updating
 
@@ -129,7 +131,7 @@ iOS Studio comes with an MCP server, so coding agents can build, run and debug y
 ## Uninstall
 
 1. If you want the iOS tools gone too (Swift, xtool, the iOS SDK and caches), open Toolchain › Remove everything first. Your projects and iPhone pairing stay. Toolchain › Remove everything also deletes the firewall rules screen mirroring opened, and turns avahi off again if Setup turned it on.
-2. If you turned on Phone calls in Settings, turn it off: that removes its background service. Then open Settings › Uninstall iOS Studio (or run `ios-studio --uninstall`). It removes the launcher entry, the icon, the `ios-studio` command, the theme hook and iOS Studio's Hyprland rules and shortcut. It also turns off automatic re-signing and disconnects any AI agents you connected, then quits.
+2. Open Settings › Uninstall iOS Studio (or run `ios-studio --uninstall`). It removes the launcher entry, the icon, the `ios-studio` command, the theme hook and iOS Studio's Hyprland rules and shortcut. It also turns off automatic re-signing and phone calls, which removes their background service, and disconnects any AI agents you connected, then quits. If `ios-studio --uninstall` says that it couldn't turn off iPhone calls, run it again. Their service also stops starting once the app folder is deleted (step 4) and you have logged in again.
 3. Remove the bar button: `omarchy plugin remove io.github.artmin96.ios-studio`. Removing only the button leaves iOS Studio installed; steps 1 and 2 remove the app.
 4. Delete the app folder. Settings › About shows where it is; it's `~/.local/share/omarchy-ios-studio` unless you run iOS Studio from a git checkout. Your settings, history and caches stay in `~/.config/ios-studio`, `~/.local/state/ios-studio`, `~/.local/share/ios-studio` and `~/.cache/ios-studio` until you delete them.
 
@@ -152,7 +154,7 @@ together. To work on iOS Studio itself, see [CONTRIBUTING.md](CONTRIBUTING.md).
 - [docs/features/editor-setup.md](docs/features/editor-setup.md) explains Swift completion in Zed, Neovim and VS Code: what's set up once, what each project gets by itself, and what each file contains.
 - [docs/features/editor-debugging.md](docs/features/editor-debugging.md) explains debugging from VS Code and Zed: the configuration each project gets, what iOS Studio holds open while you debug, Neovim, and the limits.
 - [docs/features/appearance.md](docs/features/appearance.md) explains testing with other display settings: what can be changed, how your own settings are remembered and restored.
-- [docs/features/calls.md](docs/features/calls.md) explains phone calls: the three setup steps, the popup, the Calls page, what is sent where, and the limits. Known problem: on the one laptop we tested, the other side didn't hear the computer's microphone, and the sound had to go to the iPhone.
+- [docs/features/calls.md](docs/features/calls.md) explains phone calls: the three setup steps, the popup, the Calls page, what is sent where, and the limits. Known problem: the other side may not hear this computer's microphone; until that is fixed, the call's sound can go to the iPhone.
 - [docs/features/screenshot-compare.md](docs/features/screenshot-compare.md) explains screenshot baselines and diffs: what counts as a change, what's ignored, where the files go and the agent tools.
 - [docs/features/ui-inspect.md](docs/features/ui-inspect.md) explains reading the screen's elements, pressing them and the accessibility audit: how it works, its limits and the agent tools.
 - [docs/features/packages.md](docs/features/packages.md) explains Swift package dependencies: listing, adding by URL, updating and removing, what is checked, and the agent tools.
