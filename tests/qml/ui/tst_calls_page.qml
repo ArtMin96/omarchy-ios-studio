@@ -20,8 +20,10 @@ TestCase {
       id: app
       property string page: "calls"
       property var toasts: []
+      property var went: []                  // nav() calls: "settings calls"
       function toast(text) { toasts.push(text) }
       function toastError(e) { toasts.push(e.message) }
+      function nav(page, params) { went.push(page + " " + (params && params.action || "")) }
       property var callSetup: QtObject {
         property bool pageShown
         property var info: ({ enabled: true })
@@ -30,6 +32,7 @@ TestCase {
         property var guide: null
         property bool aside: false
         property string busy: ""
+        property bool acting: false
         property bool ready: true
       }
       property var calls: QtObject {
@@ -37,17 +40,22 @@ TestCase {
         property var phones: [{ id: "ag0", name: "P" }]
         property var calls: []
         property string contacts: "ready"
+        property string computer: "omarchy"
         property int book: 1
         property string folder: "/run/x"
         property var people: []              // what the listener has: contacts, and as recent calls
         property var done: []                // "dial +1…", "hangup a", "answer b"
         property var cbs: []
+        property var asked: []               // every question about the lists: "recents", "contacts", "book-refresh"
+        property var refuses: null           // the listener's error for a list, while it has none
         function dial(phone, number, cb) { done.push("dial " + number); cbs.push(cb) }
         function hangup(id, cb) { done.push("hangup " + id); cbs.push(cb) }
         function answer(id, cb) { done.push("answer " + id); cbs.push(cb) }
         function request(cmd, cb) {
+          if (cmd.cmd !== "photo") asked.push(cmd.cmd)
           if (!cb) return
           if (cmd.cmd === "photo") return cb(true, null, { path: "" })
+          if (refuses) return cb(false, refuses, null)
           let rows = people
           if (cmd.cmd === "contacts" && cmd.query) rows = rows.filter(p => p.name.toLowerCase().startsWith(cmd.query.toLowerCase()))
           const items = rows.slice(cmd.offset, cmd.offset + cmd.limit)
@@ -439,6 +447,239 @@ TestCase {
     verify(button("Answer"))
   }
 
+  // ------------------------------------------------------------ the rows of the calls (a narrow window: tst_calls_page_narrow.qml)
+  // Wide enough, the buttons have their words.
+  function test_wide_buttons_have_their_words() {
+    svc.calls = [call("a", "active"), call("b", "waiting")]
+    frame()
+    for (const word of ["Answer", "Decline", "End"]) { compare(button(word).text, word); compare(button(word).Accessible.name, word) }
+  }
+  // End is inside the place where Decline was, away from Answer: the second half of a double click on Answer can't reach it.
+  function test_end_stands_where_decline_was() {
+    svc.calls = [call("a", "incoming")]
+    frame()
+    const answer = button("Answer"), decline = button("Decline")
+    const a = answer.mapToItem(null, 0, 0), from = decline.mapToItem(null, 0, 0).x, to = from + decline.width
+    svc.calls = [call("a", "active")]
+    frame()
+    const end = button("End"), e = end.mapToItem(null, 0, 0)
+    verify(e.x >= from && e.x + end.width <= to, "End from " + e.x + " to " + (e.x + end.width) + ", Decline was from " + from + " to " + to)
+    verify(e.x >= a.x + answer.width)
+  }
+  // More calls than rows: the last row counts them, after what it says itself or alone.
+  function test_more_calls_than_rows() {
+    svc.calls = [call("a", "active"), call("b", "held"), call("c", "held"), call("d", "held")]
+    frame()
+    verify(find(i => i.text === "On hold · 1 more"))
+    svc.calls = [call("a", "active"), call("b", "held"), call("c", "held"), call("d", "waiting")]
+    frame()
+    verify(find(i => i.text === "1 more"))
+  }
+
+  // ------------------------------------------------------------ no second call by accident
+  function test_no_second_call_data() {
+    return [{ tag: "one rings", calls: [call("a", "incoming")], why: "Answer or decline the call first." },
+            { tag: "a second one rings", calls: [call("a", "active"), call("b", "waiting")], why: "Answer or decline the call first." },
+            { tag: "one is being called", calls: [call("a", "dialing")], why: "Your iPhone is already calling someone." },
+            { tag: "it rings there", calls: [call("a", "alerting")], why: "Your iPhone is already calling someone." },
+            { tag: "two calls", calls: [call("a", "active"), call("b", "held")], why: "End one of the two calls first." }]
+  }
+  function test_no_second_call(d) {
+    svc.calls = d.calls
+    frame()
+    const r = row("Yan"), at = r.mapToItem(null, 100, r.height / 2)
+    mouseMove(win, at.x, at.y)
+    frame()
+    const b = button("Call", r), p = middle(b)
+    compare(b.disabled, true)
+    compare(b.tooltip + ".", d.why)                    // the button says why
+    mouseClick(win, p.x, p.y)
+    compare(dialled().indexOf("dial"), -1)
+    compare(app.toasts.length, 0)
+    mouseMove(win, 2, 2)
+    keyClick(Qt.Key_Down)                              // the keyboard reaches no button: it is told
+    keyClick(Qt.Key_Return)
+    compare(dialled().indexOf("dial"), -1)
+    compare(app.toasts.join(), d.why)
+    typeText("+14155550120")
+    keyClick(Qt.Key_Return)
+    compare(dialled().indexOf("dial"), -1)
+    compare(app.toasts.length, 2)
+  }
+  function test_a_number_that_cant_be_dialled() {
+    svc.change([{ name: "Yan", numbers: ["0800-EXAMPLE"] }])
+    frame()
+    const p = aim("Yan")
+    mouseClick(win, p.x, p.y)
+    compare(dialled(), "")
+    compare(app.toasts.join(), "A number can only have digits, +, * and #.")
+  }
+  function test_no_call_while_the_iphone_isnt_ready() {
+    app.callSetup.ready = false
+    const p = aim("Yan")
+    mouseClick(win, p.x, p.y)
+    compare(dialled(), "")
+    compare(app.toasts.join(), "Your iPhone isn't connected yet. Try again in a moment.")
+  }
+  function test_a_call_that_fails_can_be_tried_again() {
+    const p = aim("Yan")
+    mouseClick(win, p.x, p.y)
+    mouseClick(win, p.x, p.y)                          // while the iPhone hasn't answered: once
+    compare(svc.done.length, 1)
+    svc.cbs[0](false, { code: "failed", message: "Your iPhone didn't take the call." })
+    compare(app.toasts.join(), "Your iPhone didn't take the call.")
+    frame()
+    mouseClick(win, p.x, p.y)
+    compare(svc.done.join(), "dial +14155550101,dial +14155550101")
+  }
+
+  // ------------------------------------------------------------ a list that can't be loaded
+  // The lists are read anew (the iPhone came back), and the listener can't give them.
+  function unread(error) {
+    svc.contacts = "loading"
+    svc.refuses = error
+    svc.contacts = "ready"
+    frame()
+  }
+  function test_a_list_that_cant_be_loaded_says_why() {
+    unread({ code: "not-ready", message: "Your iPhone's recent calls couldn't be read.", fix: { label: "Open Settings", page: "settings", action: "calls" } })
+    verify(find(i => i.text === "Couldn't load this list"))
+    verify(find(i => i.text === "Your iPhone's recent calls couldn't be read."))
+    compare(row("Yan"), null)
+    let p = middle(button("Open Settings"))
+    mouseClick(win, p.x, p.y)
+    compare(app.went.join(), "settings calls")
+    svc.asked = []
+    p = middle(button("Try again"))
+    mouseClick(win, p.x, p.y)
+    compare(svc.asked.join(), "book-refresh,recents")     // the iPhone is asked, then the list
+    svc.refuses = null
+    svc.change([yan])                                    // the iPhone answered: the list comes by itself
+    frame()
+    verify(row("Yan"))
+    compare(find(i => i.text === "Couldn't load this list"), null)
+  }
+  // A typed number can be called without the list.
+  function test_a_number_without_the_list() {
+    unread({ code: "not-ready", message: "Your iPhone's recent calls couldn't be read." })
+    typeText("+14155550120")
+    frame()
+    compare(find(i => i.text === "Couldn't load this list"), null)
+    keyClick(Qt.Key_Return)
+    compare(dialled(), "dial +14155550120")
+  }
+
+  // ------------------------------------------------------------ keys the window passes on, and the keypad
+  function pass(k, text) { const e = { key: k, text: text || "", modifiers: 0, isAutoRepeat: false, accepted: false }; const took = page.handleKey(e); frame(); return took }
+  function test_left_and_right_switch_the_list() {
+    compare(pass(Qt.Key_Right), true)
+    compare(page.tab, "contacts")
+    compare(pass(Qt.Key_Left), true)
+    compare(page.tab, "recents")
+    search("yan")
+    pass(Qt.Key_Right)                                 // a search has no tabs
+    compare(page.tab, "recents")
+    compare(page.text, "yan")
+  }
+  function test_the_long_keys_move_the_selection() {
+    const many = []
+    for (let i = 0; i < 90; i++) many.push({ name: "P" + i, numbers: ["+1415555" + (1000 + i)] })
+    svc.change(many)
+    frame()
+    const jump = Math.max(1, Math.floor(page.list.height / page.list.rowHeight) - 1)
+    pass(Qt.Key_Down)
+    compare(page.list.picked, 0)
+    pass(Qt.Key_PageDown)
+    compare(page.list.picked, jump)
+    pass(Qt.Key_PageUp)
+    compare(page.list.picked, 0)
+    pass(Qt.Key_End)
+    compare(page.list.picked, 89)
+    pass(Qt.Key_Home)
+    compare(page.list.picked, 0)
+  }
+  function test_escape_clears_the_search_then_the_selection() {
+    search("yan")
+    compare(page.list.picked, 0)
+    compare(pass(Qt.Key_Escape), true)
+    compare(page.text, "")
+    pass(Qt.Key_Down)
+    compare(page.list.picked, 0)
+    compare(pass(Qt.Key_Escape), true)
+    compare(page.list.picked, -1)
+    compare(pass(Qt.Key_Escape), false)                // nothing left: the window may use it
+  }
+  function keypad() {
+    const k = middle(find(i => i.tooltip === "Keypad"))
+    mouseClick(win, k.x, k.y)
+    frame()
+  }
+  function digit(d) {
+    const c = find(i => i.modelData === d && i.width === 56)
+    verify(c, "the key " + d)
+    const p = middle(c)
+    mouseClick(win, p.x, p.y)
+  }
+  function test_the_keypad_types_erases_and_calls() {
+    keypad()
+    for (const d of ["4", "1", "5", "*", "0", "#"]) digit(d)
+    compare(page.text, "415*0#")
+    const erase = find(i => i.Accessible.name === "Delete the last digit" && i.glyph !== undefined), e = middle(erase)
+    mouseClick(win, e.x, e.y)
+    mouseClick(win, e.x, e.y)
+    compare(page.text, "415*")
+    digit("7")
+    frame()
+    const b = find(i => i.text === "Call" && i.kind === "primary"), p = middle(b)
+    mouseMove(win, p.x, p.y)
+    mouseClick(win, p.x, p.y)
+    compare(dialled(), "dial 415*7")
+    frame()
+    compare(find(i => i.modelData === "5" && i.width === 56), null)      // it closed
+  }
+  // A name that was typed makes room for the number that is clicked.
+  function test_the_keypad_starts_a_number_after_a_name() {
+    typeText("yan")
+    keypad()
+    digit("4")
+    compare(page.text, "4")
+  }
+  function test_the_keypad_calls_nobody_during_a_call_that_rings() {
+    typeText("+14155550120")
+    keypad()
+    svc.calls = [call("a", "incoming")]
+    frame()
+    const b = find(i => i.text === "Call" && i.kind === "primary"), p = middle(b)
+    compare(b.disabled, true)
+    mouseClick(win, p.x, p.y)
+    compare(dialled(), "")
+  }
+  // What was typed was for that call: it goes when the page is left, not before.
+  function test_the_number_goes_with_the_page_after_its_call() {
+    typeText("+14155550120")
+    keyClick(Qt.Key_Return)
+    svc.cbs[0](true, null)
+    compare(page.text, "+14155550120")
+    app.page = "home"
+    compare(page.text, "")
+    app.page = "calls"
+    typeText("+14155550121")                           // one that wasn't called stays
+    app.page = "home"
+    app.page = "calls"
+    compare(page.text, "+14155550121")
+  }
+
+  // ------------------------------------------------------------ the line under the title
+  function test_the_subtitle_names_the_iphone_when_there_are_two() {
+    const line = () => find(i => i.text === page.subtitle && i.maximumLineCount === 2)
+    compare(page.subtitle, "Call with your iPhone from this computer.")
+    verify(line())
+    svc.phones = [{ id: "ag0", name: "Alex's iPhone" }, { id: "ag1", name: "Work" }]
+    compare(page.subtitle, "Call with Alex's iPhone.")
+    frame()
+    verify(line())
+  }
+
   // ------------------------------------------------------------ not on screen, and other clocks
   function test_a_hidden_page_calls_nobody() {
     typeText("+14155550120")
@@ -459,13 +700,19 @@ TestCase {
   function test_the_clock_is_set(d) {
     svc.calls = [call("a", "active", { since: Clock.now() / 1000 - 65 })]
     frame()
-    const time = () => find(i => /^\d+:\d\d$/.test(i.text || ""))
-    compare(time().text, "1:05")
+    // The seconds on screen, and what the clock that only goes forward says they are at most: the test may take as long as it likes.
+    const since = svc.calls[0].since
+    const shown = () => { const t = find(i => /^\d+:\d\d$/.test(i.text || "")).text.split(":"); return Number(t[0]) * 60 + Number(t[1]) }
+    const atMost = () => Math.floor(Clock.now() / 1000 - since)
+    let s = shown()
+    verify(s >= 65 && s <= atMost(), "shows " + s)
     Date.now = () => realNow() + d.by
     try {
       Date.passed = (Date.passed || 0) + 10000
       svc.calls = [call("a", "active", svc.calls[0]), call("b", "held")]            // drawn again
-      tryVerify(() => time().text === "1:15" || time().text === "1:16", 2000)
+      tryVerify(() => shown() >= 75)                   // at the strip's next tick
+      s = shown()
+      verify(s <= atMost(), "shows " + s)
       compare(calls([svc.calls[0]], [], "End", 0), "hangup a")
       svc.done = []; svc.calls = []
       frame()

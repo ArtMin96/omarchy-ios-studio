@@ -37,28 +37,36 @@ PageFrame {
   property bool numberPicked: false             // the typed number's row is the selected one
   property string dialling: ""                  // who is being called: PhoneBook.key(person), or "number"
 
-  // What stands in the way of calling at all, else of the lists.
+  // What stands in the way of calling at all, else of the lists. Until `calls status` has answered once nothing is known:
+  // the page then shows neither the field nor a list, and claims nothing.
+  readonly property bool checking: !setup.info && !setup.error
   readonly property bool unknown: !!setup.error && !setup.info
   readonly property var guide: setup.guide
-  readonly property bool closed: unknown || (!!guide && guide.step < 3)
+  readonly property bool closed: checking || unknown || (!!guide && guide.step < 3)
   readonly property bool guided: !!guide && guide.step >= 3                  // no lists yet, but numbers can be called
   readonly property bool failed: !closed && !guided && !setup.aside && !!list.source.error && !list.source.loaded && !loading
   readonly property bool lists: !closed && !guided && !setup.aside && !failed
   readonly property bool loading: svc.contacts === "loading"
   // Nothing to show yet. Normally that takes a few milliseconds, so it says so only after half a second.
-  readonly property bool waiting: onScreen && lists && !searching && !list.source.loaded
+  readonly property bool waiting: onScreen && (checking || (lists && !searching && !list.source.loaded))
   property bool slow: false
+  property int slowAfter: 500
   onWaitingChanged: slow = false
-  Timer { interval: 500; running: page.waiting; onTriggered: page.slow = true }
+  Timer { interval: page.slowAfter; running: page.waiting; onTriggered: page.slow = true }
+  // The field wasn't there when the page was opened: it takes the keys when it comes.
+  onCheckingChanged: if (!checking) Qt.callLater(focusSearch)
 
   // The last word of the setup, "77 contacts … are here": long enough to read, or until the user goes on.
   readonly property bool arriving: onScreen && !!guide && guide.step === 4
   readonly property bool arrived: arriving && book.contacts.total >= 0 && book.recents.total >= 0
-  // A list that can't be loaded says so itself, below.
+  // A list that can't be loaded says so itself, below. Ending the step changes what `lost` is made of, so it is ended
+  // when `lost` has settled, not from inside its own change.
   readonly property bool lost: arriving && (!!book.contacts.error || !!book.recents.error)
-  onLostChanged: if (lost) setup.finish()
+  onLostChanged: if (lost) Qt.callLater(_giveUp)
+  function _giveUp() { if (lost) setup.finish() }
   onArrivedChanged: if (arrived) enjoy.restart(); else enjoy.stop()
-  Timer { id: enjoy; interval: 2500; onTriggered: page.setup.finish() }
+  property int readTime: 2500
+  Timer { id: enjoy; interval: page.readTime; onTriggered: page.setup.finish() }
 
   // ------------------------------------------------------------ calling
   // A page that isn't shown calls nobody. PageSlot already keeps the keys from it; this holds if anything else reaches it.
@@ -122,6 +130,8 @@ PageFrame {
   function setTab(t) { if (searching) search.clear(); tab = t; search.focusField() }
   function focusSearch() { if (page.onScreen && search.visible) search.focusField() }
   function refresh() { setup.load(true); book.refresh() }
+  // The lists come again by themselves when the iPhone has answered (PhoneBook, `book`); this asks for the one on screen now.
+  function retryList() { book.refresh(); list.source.reload(true) }
   function goBack() {
     if (search.text !== "") { search.clear(); return true }
     if (list.picked >= 0) { list.select(-1); return true }
@@ -147,14 +157,14 @@ PageFrame {
   // ------------------------------------------------------------ content
   actions: RunningCalls { id: strip; app: page.app; shown: page.onScreen; room: page._colWidth }
 
-  EmptyState {
+  ErrorState {
     Layout.fillWidth: true
     Layout.fillHeight: true
     visible: page.unknown
-    glyph: Model.Glyph.call
+    app: page.app
+    error: page.setup.error
     title: "Couldn't check phone calls"
-    actionText: "Try again"
-    onAction: page.setup.load(true)
+    onRetry: page.setup.load(true)
   }
 
   RowLayout {
@@ -210,7 +220,7 @@ PageFrame {
     Flickable {                                 // scrolls only in a very low window
       id: setupArea
       anchors.fill: parent
-      visible: (page.closed || page.guided) && page.number === ""
+      visible: !!page.guide && page.number === ""
       contentHeight: guideView.y + guideView.height + page._margin
       interactive: contentHeight > height
       boundsBehavior: Flickable.StopAtBounds
@@ -293,22 +303,28 @@ PageFrame {
     EmptyState {
       anchors.fill: parent
       anchors.bottomMargin: page._margin
-      visible: title !== "" && page.number === "" && (page.lists || page.failed)
+      visible: title !== "" && page.number === "" && page.lists
       compact: true
-      glyph: page.failed ? Model.Glyph.account : ""
-      title: page.failed ? "Couldn't load this list"
-           : !page.list.source.loaded ? ""
-           : page.list.source.total > 0 ? ""
+      title: !page.list.source.loaded || page.list.source.total > 0 ? ""
            : page.searching ? (page.book.searched ? "No contact matches “" + page.text + "”" : "")
            : page.tab === "recents" ? "No recent calls" : "No contacts on this iPhone"
-      actionText: page.failed ? "Try again" : ""
-      onAction: page.list.source.reload(true)
+    }
+    // The listener says why (docs/calls-protocol.md, `not-ready`). Trying again asks the iPhone, not only the listener.
+    ErrorState {
+      anchors.fill: parent
+      anchors.bottomMargin: page._margin
+      visible: page.failed && page.number === ""
+      compact: true
+      app: page.app
+      error: page.list.source.error
+      title: "Couldn't load this list"
+      onRetry: page.retryList()
     }
     LoadingState {
       anchors.fill: parent
       anchors.bottomMargin: page._margin
       visible: page.waiting && page.slow
-      text: page.loading ? "Reading your iPhone's contacts and recent calls…" : "Looking for your iPhone…"
+      text: page.checking ? "Checking phone calls…" : page.loading ? "Reading your iPhone's contacts and recent calls…" : "Looking for your iPhone…"
     }
   }
 
