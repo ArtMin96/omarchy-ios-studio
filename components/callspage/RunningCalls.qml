@@ -11,6 +11,9 @@ import "../../lib/Model.js" as Model
 //   PageFrame { actions: RunningCalls { app: page.app; shown: page.onScreen; room: page._colWidth } }
 // It always takes the same place, also without a call, so nothing on the page moves when one comes or goes. A call keeps
 // its row while it lasts, and End stands where Decline was, away from Answer.
+// In a narrow window (`compact`) the buttons are round, with their glyph only, so the caller's number has room. That
+// follows the width alone, never the caller or the call: no button changes its place under the pointer because a name
+// arrived, and End is still exactly where Decline was.
 Item {
   id: root
   required property var app
@@ -20,8 +23,11 @@ Item {
   readonly property var calls: svc.calls
   property var waiting: ({})             // call id -> the command that is on its way
 
-  implicitWidth: Math.max(Style.space(200), Math.min(Style.space(400), room - Style.space(120)))
+  // What the title leaves: its word and one gap between unrelated blocks.
+  implicitWidth: Math.max(Style.space(200), Math.min(Style.space(400), room - Style.space(96)))
   implicitHeight: Theme.controlHeight
+  // Two buttons with their words leave a ringing row about 150 px for the caller from here on: the longest number, grouped.
+  readonly property bool compact: root.width < Style.space(360)
 
   // The row of each call: the title's line, then under it, then above it. More calls than rows (a conference) are
   // counted; the one that rings always gets a row.
@@ -82,19 +88,27 @@ Item {
       border.width: Style.normalBorderWidth
       border.color: Theme.tintBorder(tint, false)
 
+      // A number without a name or picture has only the plain glyph before it: that one gives way before a digit is cut.
+      readonly property bool plain: call !== null && call.name === "" && call.photo === ""
+      readonly property real beside: status.x - who.anchors.rightMargin - (circle.x + circle.width + Theme.gapMd)
+      // Without its word a button is round, and says the word to a pointer that rests on it.
+      readonly property bool bare: root.compact
+
       PersonCircle {
         id: circle
         x: Style.space(3)
         anchors.verticalCenter: parent.verticalCenter
+        visible: !(row.plain && who.implicitWidth > row.beside)
         size: Style.space(22)
         name: row.call ? row.call.name : ""
         picture: row.call ? row.call.photo : ""
       }
       AppText {
-        anchors.left: circle.right
+        id: who
+        anchors.left: circle.visible ? circle.right : parent.left
         anchors.leftMargin: Theme.gapMd
         anchors.right: status.left
-        anchors.rightMargin: Theme.gapMd
+        anchors.rightMargin: status.text !== "" ? Theme.gapMd : 0
         anchors.verticalCenter: parent.verticalCenter
         text: row.call ? Calls.caller(row.call) : ""
         strong: true
@@ -106,8 +120,11 @@ Item {
         anchors.right: row.rings ? answer.left : end.left
         anchors.rightMargin: Theme.gapMd
         anchors.verticalCenter: parent.verticalCenter
-        text: (!row.call || row.rings ? "" : row.call.state === "active" && row.call.since !== null ? Calls.duration(row.call.since, root.now) : Calls.stateLabel(row.call))
-              + (root.more > 0 && row.index === root.rows - 1 ? " · " + root.more + " more" : "")
+        text: {
+          var what = !row.call || row.rings ? "" : row.call.state === "active" && row.call.since !== null ? Calls.duration(row.call.since, root.now) : Calls.stateLabel(row.call)
+          var more = root.more > 0 && row.index === root.rows - 1 ? root.more + " more" : ""
+          return what !== "" && more !== "" ? what + " · " + more : what + more
+        }
         size: "small"
         tone: "dim"
       }
@@ -116,9 +133,14 @@ Item {
         anchors.right: end.left
         anchors.rightMargin: Theme.gapSm
         anchors.verticalCenter: parent.verticalCenter
+        width: row.bare ? answer.height : answer.implicitWidth
         opacity: row.rings ? 1 : 0
         compact: true
-        text: "Answer"
+        text: row.bare ? "" : "Answer"
+        tooltip: row.bare && row.rings ? "Answer" : ""
+        Accessible.role: Accessible.Button
+        Accessible.name: "Answer"
+        Accessible.ignored: !row.rings
         glyph: Model.Glyph.call
         kind: "primary"
         strict: true
@@ -129,18 +151,23 @@ Item {
       }
       ActionButton {
         id: end
+        readonly property string word: row.rings ? "Decline" : "End"
         anchors.right: parent.right
         anchors.rightMargin: Math.round((row.height - height) / 2)
         anchors.verticalCenter: parent.verticalCenter
+        width: row.bare ? end.height : end.implicitWidth
         compact: true
-        text: row.rings ? "Decline" : "End"
+        text: row.bare ? "" : word
+        Accessible.role: Accessible.Button
+        Accessible.name: word
+        Accessible.ignored: row.call === null
         glyph: Model.Glyph.callEnd
         kind: "danger"
         strict: true
-        target: row.call ? text + " " + row.callId : null
+        target: row.call ? word + " " + row.callId : null
         busy: row.command === "hangup"
         disabled: row.call !== null && (!row.canEnd || row.command === "answer")
-        tooltip: row.call === null || row.canEnd ? "" : "End this one on your iPhone: another call is in the way"
+        tooltip: row.call === null ? "" : !row.canEnd ? "End this one on your iPhone: another call is in the way" : row.bare ? word : ""
         onClicked: root.send("hangup", row.callId)
       }
     }

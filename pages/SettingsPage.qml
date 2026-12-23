@@ -44,8 +44,9 @@ PageFrame {
       if (p.action === "agents-repair") agents.prepare(true)
       Qt.callLater(function() { page.pinToTop(agents) })
     }
-    // Settings › Phone calls: app.nav("settings", { section: "calls" })
-    if (p.section === "calls" || p.tab === "calls") Qt.callLater(function() { page.pinToTop(callsSection) })
+    // Settings › Phone calls: app.nav("settings", { section: "calls" }), `ios-studio settings:calls`, and the fix of an
+    // error of the `calls` group ({page: "settings", action: "calls"}). It shows the section and switches nothing.
+    if (page.wantsCalls(p)) Qt.callLater(function() { page.pinToTop(callsSection) })
     // Settings › Project folders (where to type a folder when the desktop has no chooser):
     // app.nav("settings", { section: "projects" }), the `projects pick-folder` error's fix.
     if (p.section === "projects") {
@@ -56,8 +57,10 @@ PageFrame {
       Qt.callLater(function() { page.pinToTop(channelRow); channelFlash.restart() })
     }
   }
-  // Brings a section to the top of the page (with the page's section gap above it), and keeps it there for a moment:
-  // on the first visit the sections above it still load and change their height.
+  // "calls" under any of the names a link or a fix uses for a place; as `action` also with more behind it ("calls-contacts").
+  function wantsCalls(p) {
+    return p.section === "calls" || p.tab === "calls" || p.step === "calls" || /^calls(-|$)/.test(String(p.action || ""))
+  }
   Component.onCompleted: refresh()
 
   // Saved folders, or (until the user edits the list) the detected defaults the helper scans.
