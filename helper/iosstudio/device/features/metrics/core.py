@@ -28,6 +28,7 @@ import itertools
 import time
 from pathlib import Path
 
+from iosstudio.device.features.apps.private import refuse_private
 from iosstudio.device.features.metrics import stats
 from iosstudio.device.kit import CursorRing
 
@@ -374,12 +375,14 @@ def register_commands(reg, backend) -> dict:
     async def launch_profile(ctx, a):
         if not a.get("bundleId"):
             raise E("bad-args", "Which app? (bundleId missing)")
+        refuse_private(a["bundleId"])     # it ends the app and starts it again
         return await backend.launch_profile(ctx, a)
 
     @reg.command("metrics.leaks")
     async def leaks(ctx, a):
         if not a.get("bundleId"):
             raise E("bad-args", "Which app? (bundleId missing)")
+        refuse_private(a["bundleId"])     # it reads the app's memory
         return await backend.leaks(ctx, a)
 
     @reg.welcome

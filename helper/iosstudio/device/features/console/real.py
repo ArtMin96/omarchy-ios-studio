@@ -18,6 +18,7 @@ import uuid
 
 from pymobiledevice3.remote.core_device.open_stdio_socket import OpenStdioSocketService
 
+from iosstudio.device.features.apps.lookup import launch_allowed
 from iosstudio.device.features.console import core as app_console
 from iosstudio.device.real.core import dlog, emit, err
 
@@ -63,6 +64,7 @@ class RealBackend:
 
     async def launch(self, d, sess, a):
         s, rsd = await d.rsd(a)
+        await launch_allowed(d, s, rsd, a)     # the split launch below doesn't go through app.launch
         await s.ensure_ddi()
         try:
             out = await self._open(rsd)

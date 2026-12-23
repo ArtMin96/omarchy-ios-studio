@@ -5,10 +5,12 @@ Not a feature module: the loader only imports features/<name>/real.py and demo.p
 * exe_path(proc): a process from AppServiceService.list_processes() -> its executable path.
 * find_app(): "the installed app for this bundle id" through the cached AppIndex, never the full
   app list with every attribute.
+* launch_allowed(): the check before anything starts an app (private.py).
 """
 from __future__ import annotations
 
-from iosstudio.device.features.apps.index import INDEX, Fetch
+from iosstudio.device.features.apps.index import INDEX, Fetch, device_fetcher
+from iosstudio.device.features.apps.private import refuse_launch
 
 
 def exe_path(proc: dict) -> str:
@@ -34,3 +36,10 @@ async def find_app(udid: str, bundle_id: str, fetch: Fetch) -> dict | None:
     plain = bundle_id.split(".", 1)[-1] if bundle_id.startswith("XTL-") else bundle_id
     await INDEX.list(udid, "User", fetch, sync=True)
     return INDEX.cached(udid, bundle_id) or (INDEX.cached(udid, plain) if plain != bundle_id else None)
+
+
+async def launch_allowed(d, s, rsd, a: dict) -> None:
+    """Before the real daemon starts an app (app.launch, the console's own launch): not an app for calls, contacts
+    or messages (`private-app`), and no arguments or environment for one of the iPhone's own apps (`system-app`)."""
+    bid = str(a.get("bundleId") or "").strip()
+    await refuse_launch(bid, a.get("args"), a.get("env"), lambda: INDEX.lookup(s.udid, bid, device_fetcher(d.pmd3, rsd)))
