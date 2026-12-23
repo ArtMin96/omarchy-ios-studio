@@ -44,8 +44,8 @@ TestCase {
   }
   function test_numberLine() {
     const n = (...labels) => ({ name: "A", numbers: labels.map(l => ({ label: l, number: "1" })) })
-    compare(Book.numberLine(n("work")), "work")
-    compare(Book.numberLine(n("")), "phone")
+    compare(Book.numberLine(n("work")), "work · 1")               // the number the row dials is always in it (tst_calls_row_dials.qml)
+    compare(Book.numberLine(n("")), "1")
     compare(Book.numberLine(n("a", "b")), "2 numbers")
     compare(Book.numberLine(n()), "No number")
     compare(Book.key({ id: "3-1", numbers: [] }), "3-1")

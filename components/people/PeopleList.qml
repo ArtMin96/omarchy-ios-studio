@@ -6,8 +6,10 @@ import "../../lib/PhoneBook.js" as PhoneBook
 
 // A long list of people from a PagedList, with one selected row. It knows nothing about what its button does.
 //   PeopleList { source: book.contacts; photos: book; action: "Call"; actionGlyph: …
-//                describe: function(p) { return { title: …, detail: …, level: "" } }
+//                describe: function(p) { return { title: …, detail: …, number: …, level: "" } }
 //                onActed: function(person, row, key) { … } }
+// What describe() says of a person is all the row shows: `number` is the one the button acts on. A person whose button
+// does something else than the list's says so there too: {action, actionGlyph, tip}, the button's word, glyph and tooltip.
 // Every action is for the person it was meant for, however the list changes meanwhile (a call ended, the contacts were
 // read again): the selection follows its person, a click counts only for the person the pointer came to, and a new
 // state of the list waits while the pointer is on it.
@@ -16,7 +18,7 @@ ListView {
   id: root
   required property var source
   property var photos: null                  // {photo(id), wantPhoto(id), forgetPhoto(id), photoRevision}
-  property var describe: function(p) { return { title: p.name, detail: "", level: "" } }
+  property var describe: function(p) { return { title: p.name, detail: "", number: "", level: "" } }
   property string action: ""
   property string actionGlyph: ""
   property string busyId: ""                 // PhoneBook.key of the person whose button is at work
@@ -25,6 +27,7 @@ ListView {
   property bool busyWith: false              // something of the list is open (a menu): it doesn't change meanwhile
   property bool disabled: false              // every row's button, with the reason in `tooltip`
   property string tooltip: ""
+  property bool still: false                 // the list came under a pointer that hasn't moved since: no row takes a click
   readonly property int rowHeight: Style.space(52)
   property int picked: -1                    // the selected row; not currentIndex, which a ListView moves to 0 by itself
   readonly property var selected: { source.revision; return picked >= 0 ? source.row(picked) : null }
@@ -132,16 +135,17 @@ ListView {
     title: words ? words.title : ""
     detail: words ? words.detail : ""
     detailLevel: words ? words.level : ""
+    number: words && words.number || ""
     name: person ? person.name : ""
     picture: { if (root.photos) root.photos.photoRevision; return photoId !== "" ? root.photos.photo(photoId) : "" }
-    action: person && person.numbers.length > 0 ? root.action : ""
-    actionGlyph: root.actionGlyph
+    action: person && person.numbers.length > 0 ? words.action || root.action : ""
+    actionGlyph: words && words.action ? words.actionGlyph || "" : root.actionGlyph
     busy: person !== null && root.busyId !== "" && root.busyId === PhoneBook.key(person)
     current: root.picked === index && person !== null
-    target: person === null || (index === root._aimRow && who !== root._aimWho) ? null : who
+    target: person === null || root.still || (index === root._aimRow && who !== root._aimWho) ? null : who
     hot: index === root._aimRow && target !== null
     disabled: root.disabled
-    tooltip: root.tooltip
+    tooltip: root.tooltip !== "" ? root.tooltip : words && words.tip || ""
     onClicked: root.picked = index
     onActed: { root.picked = index; root.acted(person, row, false) }
 

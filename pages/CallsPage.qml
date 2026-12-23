@@ -13,6 +13,8 @@ import "../lib/PhoneBook.js" as PhoneBook
 // Calls: one field for a name or a number, then the recent calls or the contacts. Dialling happens only here, on a
 // click on a Call button or Enter: no link, IPC call or clipboard reaches it. The calls that are going on are beside the
 // title, where they move nothing else.
+// Every row shows the number its button dials, and only an ordinary number is dialled by a row at all: see "a number
+// that isn't an ordinary one" below.
 // Until everything is there, the guided setup (CallGuide) stands in place of what needs it: the field works from step 3 on.
 PageFrame {
   id: page
@@ -106,8 +108,39 @@ PageFrame {
   function callPerson(person, row, key) {
     if (!usable) return
     if (person.numbers.length > 1) numbers.openAt(row, person, searching ? PhoneBook.matchingNumber(person, text) : 0, key)
-    else if (person.numbers.length === 1) call(person.numbers[0].number, PhoneBook.key(person))
+    else if (person.numbers.length === 1) callShown(person.numbers[0].number, PhoneBook.key(person), key ? null : pointer.point.scenePosition)
   }
+
+  // ------------------------------------------------------------ a number that isn't an ordinary one
+  // The contacts and recent calls are the iPhone's: a shared card or a synced address book can put a service code under
+  // a name the user trusts (**21*…# forwards every call). So a row, the menu of numbers and a search result dial only
+  // what PhoneBook.checkFirst lets through. Anything else goes into the number field: there the row "Call …" shows it
+  // whole, and only the user's next, own click or Enter calls it. The button of such a row says so ("Check first").
+  // `at`: where the pointer was at the click, null for a key.
+  function callShown(number, who, at) {
+    if (!PhoneBook.checkFirst(number)) { call(number, who); return }
+    if (!usable) return
+    var n = CallSetup.dialCheck(number).number
+    _rest = at || null
+    _shown = n
+    search.text = n
+    search.field.forceActiveFocus()
+    search.field.cursorPosition = n.length
+  }
+  // That click brought "Call …" and new rows up, maybe right under the pointer: the second half of a double click
+  // isn't a go-ahead for them. They take a click once the pointer has moved, by more than a hand shakes (`resting`
+  // ends), or the user has typed on. Enter is always the user's own.
+  property var _rest: null                      // where the pointer was, while it hasn't moved since
+  property string _shown: ""                    // the number that was put into the field
+  readonly property bool resting: _rest !== null
+  function _moved(at) {
+    var far = Qt.styleHints.startDragDistance
+    if (_rest !== null && (Math.abs(at.x - _rest.x) > far || Math.abs(at.y - _rest.y) > far)) _rest = null
+  }
+  readonly property var checkFirst: ({ action: "Check first", actionGlyph: Model.Glyph.dialpad,
+                                       tip: "Not an ordinary number. Check it in the number field, then call." })
+  // What a row adds to its words when its one number is such a one.
+  function careful(person, words) { return person.numbers.length === 1 && PhoneBook.checkFirst(person.numbers[0].number) ? Object.assign(words, checkFirst) : words }
   function callSelected() {
     if (!usable) return
     if (numberPicked) call(number, "number")
@@ -119,7 +152,11 @@ PageFrame {
     if (by < 0 && list.picked === 0 && number !== "") { list.select(-1); numberPicked = true; return }
     if (list.visible) list.step(by)
   }
-  onTextChanged: { numberPicked = CallSetup.dialCheck(text).number !== ""; if (numberPicked) resultList.select(-1) }
+  onTextChanged: {
+    if (text !== _shown) { _rest = null; _shown = "" }       // typed on: it is the user's number now
+    numberPicked = CallSetup.dialCheck(text).number !== ""
+    if (numberPicked) resultList.select(-1)
+  }
 
   // ------------------------------------------------------------ page contract
   function activated(params) {
@@ -217,6 +254,12 @@ PageFrame {
     Layout.bottomMargin: -page._margin            // the list scrolls to the window's edge, and ends above it
     visible: !page.unknown
 
+    HoverHandler {                              // the pointer moved on, or left: what is under it next is meant
+      id: pointer
+      onPointChanged: page._moved(point.scenePosition)
+      onHoveredChanged: if (!hovered) page._rest = null
+    }
+
     Flickable {                                 // scrolls only in a very low window
       id: setupArea
       anchors.fill: parent
@@ -261,8 +304,10 @@ PageFrame {
       tint: Theme.success
       current: page.numberPicked
       busy: page.dialling === "number"
-      target: page.number
+      target: page.resting ? null : page.number
+      hot: over.hovered && target !== null
       onClicked: page.call(target, "number")
+      HoverHandler { id: over }
     }
 
     component People: PeopleList {
@@ -276,6 +321,7 @@ PageFrame {
       busyId: page.dialling
       shown: visible && page.onScreen
       busyWith: numbers.visible
+      still: page.resting
       disabled: page.blocked !== ""
       tooltip: page.blocked
       onActed: function(person, row, key) { page.callPerson(person, row, key) }
@@ -286,22 +332,22 @@ PageFrame {
       visible: !page.searching && page.tab === "recents" && page.lists
       source: page.book.recents
       describe: function(p) {
-        return { title: Calls.past(p), level: p.kind === "missed" ? "error" : "",
-                 detail: PhoneBook.recentLine(p, function(t) { return Model.relativeTime(t * 1000, page.now) }) }
+        return page.careful(p, { title: Calls.past(p), level: p.kind === "missed" ? "error" : "", number: PhoneBook.recentNumber(p),
+                                 detail: PhoneBook.recentLine(p, function(t) { return Model.relativeTime(t * 1000, page.now) }) })
       }
     }
     People {
       id: contactList
       visible: !page.searching && page.tab === "contacts" && page.lists
       source: page.book.contacts
-      describe: function(p) { return { title: PhoneBook.title(p), detail: PhoneBook.numberLine(p, ""), level: "" } }
+      describe: function(p) { return page.careful(p, Object.assign({ title: PhoneBook.title(p), level: "" }, PhoneBook.numberParts(p, ""))) }
     }
     People {
       id: resultList
       visible: page.searching && page.lists
       source: page.book.results
       selectFirst: page.number === ""
-      describe: function(p) { return { title: PhoneBook.title(p), detail: PhoneBook.numberLine(p, page.text), level: "" } }
+      describe: function(p) { return page.careful(p, Object.assign({ title: PhoneBook.title(p), level: "" }, PhoneBook.numberParts(p, page.text))) }
     }
 
     EmptyState {
@@ -334,5 +380,9 @@ PageFrame {
     }
   }
 
-  NumberMenu { id: numbers; onPicked: function(n) { page.call(n, PhoneBook.key(person)) } }
+  NumberMenu {
+    id: numbers
+    note: function(n) { return PhoneBook.checkFirst(n) ? page.checkFirst.action : "" }
+    onPicked: function(n) { page.callShown(n, PhoneBook.key(person), pickedAt) }
+  }
 }

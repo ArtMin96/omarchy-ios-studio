@@ -11,6 +11,8 @@ import "../../lib/Model.js" as Model
 //   NumberMenu { id: menu; onPicked: function(number) { … } }        menu.openAt(row, person, 0)
 // Keys: ↑/↓ (j/k) move, Enter picks, Esc closes; the focus goes back to where it was. The Enter that opened it picks
 // nothing: it has to be let go first (openAt's `key`), however long it is held.
+// `note(number)` is said after a number's label when a pick does something else with it than with the others.
+// `pickedAt` is where the pointer was at the last pick (in the window), null when a key picked.
 Popup {
   id: root
   property var person: null
@@ -20,6 +22,8 @@ Popup {
   property bool _held: false                 // the key that opened it is still down
   property var _rest: null                   // where the pointer was when the menu came up under it
   readonly property var numbers: person ? person.numbers : []
+  property var note: function(number) { return "" }
+  property var pickedAt: null
   signal picked(string number)
 
   function openAt(row, who, first, key) {
@@ -39,10 +43,11 @@ Popup {
     y = fits ? top.y + row.height + Theme.gapXs : top.y - tall - Theme.gapXs
     open()
   }
-  function _pick(i) {
+  function _pick(i, at) {
     var n = numbers[i]
     if (!_open || !n) return
     close()
+    pickedAt = at || null
     picked(n.number)
   }
   // The highlight follows the pointer when it moves, not when the menu opens under it.
@@ -91,6 +96,7 @@ Popup {
         id: row
         required property var modelData
         required property int index
+        readonly property string words: [modelData.label, root.note(modelData.number)].filter(function(w) { return !!w }).join(" · ")
         width: rows.width
         height: Theme.rowHeight
         radius: Theme.radiusSmall
@@ -102,10 +108,10 @@ Popup {
           anchors.verticalCenter: parent.verticalCenter
           spacing: Theme.gapXxs
           AppText { width: parent.width; text: Calls.formatNumber(row.modelData.number); elide: Text.ElideRight }
-          AppText { width: parent.width; visible: text !== ""; text: row.modelData.label; size: "small"; tone: "dim"; elide: Text.ElideRight }
+          AppText { width: parent.width; visible: text !== ""; text: row.words; size: "small"; tone: "dim"; elide: Text.ElideRight }
         }
         HoverHandler { cursorShape: Qt.PointingHandCursor; onPointChanged: if (hovered) root._over(row.index, point.scenePosition) }
-        TapHandler { onTapped: root._pick(row.index) }
+        TapHandler { onTapped: function(point) { root._pick(row.index, point.scenePosition) } }
       }
     }
   }

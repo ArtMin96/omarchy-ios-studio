@@ -24,7 +24,7 @@ TestCase {
   function test_names_are_one_harmless_line() {
     compare(Calls.clean("  Anna\n\u202ePetrosyan\u0007 "), "AnnaPetrosyan")
     compare(Calls.clean("x".repeat(200)).length, 80)
-    compare(Array.from(Calls.clean("😀".repeat(200))).length, 80)
+    compare(Calls.clean("😀".repeat(200)), "😀".repeat(80))          // 80 characters, each whole (Array.from() would count halves)
     compare(Calls.clean(null), "")
     compare(Calls.clean({}), "")
   }
