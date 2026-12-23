@@ -32,7 +32,15 @@ MouseArea {
   }
   acceptedButtons: Qt.LeftButton
   cursorShape: interactive ? Qt.PointingHandCursor : Qt.ArrowCursor
-  activeFocusOnTab: visible && enabled && usable
+  // In Tab's way only while it can be pressed. One that has the focus then gives it back to the popup first: Qt
+  // doesn't take a focused item out of Tab's way, so it would keep its ring and its place.
+  readonly property bool _reachable: visible && enabled && usable
+  on_ReachableChanged: _reach()
+  Component.onCompleted: _reach()
+  function _reach() {
+    if (!_reachable && activeFocus) focus = false
+    activeFocusOnTab = _reachable
+  }
 
   onPressed: {
     guard.touched()

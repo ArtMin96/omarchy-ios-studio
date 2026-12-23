@@ -24,9 +24,11 @@ TestCase {
       function tones(phone, t, cb) { _ask("tones " + t, cb) }
       function setMuted(on, cb) { _ask("mute " + on, cb) }
       function setSound(where, cb) { _ask("sound " + where, cb) }
+      function hide(ids, cb) { _ask("hide " + ids.join("+"), cb) }
     }
   }
   SignalSpy { id: finished; signalName: "finished" }
+  SignalSpy { id: keys; signalName: "keysWanted" }
   property var service: null
 
   function call(id, state, extra) { return Object.assign({ id: id, phone: "ag0", state: state, number: "+1555", withheld: false, name: "", photo: "", since: Clock.now() / 1000 - 65 }, extra || {}) }
@@ -37,6 +39,8 @@ TestCase {
     const s = createTemporaryObject(comp, tc, { service: service })
     finished.target = s
     finished.clear()
+    keys.target = s
+    keys.clear()
     s.framed = true
     return s
   }
@@ -178,6 +182,7 @@ TestCase {
 
   function test_after_the_last_call() {
     const s = make([call("a", "active")])
+    s.endedFor = 600000                                      // not while the test looks at what is shown
     show([])
     compare(s.form, "ended")
     compare(s.main.id, "a")
@@ -186,10 +191,11 @@ TestCase {
     verify(!s.live)
     show([call("b", "incoming")])                            // another one before it is gone
     compare(s.form, "ringing")
-    wait(1600)
+    s.endedFor = 20                                          // a limit that still ran would be over now
+    wait(200)
     compare(s.leaving, false)
     show([])
-    tryCompare(s, "leaving", true, 2000)
+    tryCompare(s, "leaving", true)
   }
 
   function test_no_call_at_all() {
@@ -203,13 +209,153 @@ TestCase {
 
   function test_the_listener_goes() {
     const s = make([call("a", "active")])
+    s.lostFor = 600000
     service.connected = false
-    wait(300)
-    service.connected = true
-    wait(1500)
+    verify(!s.live)                                          // no button works meanwhile
     compare(s.leaving, false)
+    service.connected = true                                 // back in time
+    s.lostFor = 20                                           // a limit that still ran would be over now
+    wait(200)
+    compare(s.leaving, false)
+    verify(s.live)
     service.connected = false
-    tryCompare(s, "leaving", true, 2000)
+    tryCompare(s, "leaving", true)
+  }
+  function test_the_listener_goes_after_the_last_call() {
+    const s = make([call("a", "active")])
+    s.lostFor = 20
+    s.endedFor = 600000
+    show([])
+    service.connected = false                                // "Call ended" stays its own time
+    wait(200)
+    compare(s.leaving, false)
+    s.endedFor = 20
+    tryCompare(s, "leaving", true)
+  }
+
+  // ------------------------------------------------------------ limits that run out
+  function test_a_command_the_iphone_ignores_gives_the_button_back() {
+    const s = make([call("a", "incoming")])
+    s.busyFor = 600000
+    s.answer("a")
+    service.cbs[0](true, null)                               // taken, and then nothing happens
+    verify(s.isBusy("answer", "a"))
+    s.busyFor = 20
+    tryVerify(() => !s.isBusy("answer", "a"))
+    compare(s.error, "")
+    later(420)
+    s.answer("a")                                            // and it can be pressed again
+    compare(service.asked.join(), "answer a,answer a")
+  }
+  function test_what_failed_is_said_for_a_while() {
+    const s = make([call("a", "active")])
+    s.errorFor = 600000
+    s.hangup("a")
+    service.cbs[0](false, { code: "failed", message: "Your iPhone didn't take that." })
+    compare(s.error, "Your iPhone didn't take that.")
+    compare(s.small, false)                                  // the card, which has room for it
+    s.errorFor = 20
+    tryCompare(s, "error", "")
+    compare(s.small, true)
+  }
+
+  // ------------------------------------------------------------ the time
+  function test_the_time_runs_by_itself() {
+    const s = make([call("a", "active")])
+    compare(s.time, "1:05")
+    tryCompare(s, "time", "1:06")                            // the popup's own timer: within a second
+    show([call("a", "held")])
+    compare(s.time, "")                                      // on hold: no time
+    show([call("a", "held"), call("b", "active", { since: Clock.now() / 1000 - 9 })])
+    compare(s.main.id, "b")
+    compare(s.time, "0:09")
+    compare(s.otherTime, "")
+    tryCompare(s, "time", "0:10")
+    show([call("b", "active", { since: Clock.now() / 1000 - 9 }), call("c", "waiting")])
+    compare(s.main.id, "c")                                  // the one that rings has the buttons, the other its time
+    compare(s.time, "")
+    verify(s.otherTime === "0:09" || s.otherTime === "0:10", s.otherTime)
+    const before = s.otherTime
+    tryVerify(() => s.otherTime !== before)
+    show([])
+    const last = s.time
+    verify(last !== "")                                      // how long the last call was
+    later(5000)
+    wait(50)
+    compare(s.time, last)                                    // and it stands still
+  }
+
+  // ------------------------------------------------------------ commands
+  function test_mute_stays_busy_when_the_calls_change() {
+    const s = make([call("a", "active")])
+    s.toggleMute()
+    s.hangup("a")
+    verify(s.isBusy("mute"))
+    verify(s.isBusy("hangup", "a"))
+    show([call("a", "active"), call("b", "waiting")])        // another call: the buttons are other ones now
+    verify(s.isBusy("mute"))                                 // but the microphone is the same
+    verify(!s.isBusy("hangup", "a"))
+    service.cbs[0](true, null)
+    verify(!s.isBusy("mute"))
+  }
+  function test_a_key_the_iphone_refuses() {
+    const s = make([call("a", "active")])
+    s.unfold(true)
+    s.keypad = true
+    s.type("5")
+    service.cbs[0](false, { code: "failed", message: "No tones." })
+    compare(s.error, "No tones.")
+    s.touched()
+    s.type("6")
+    s.keypad = false                                         // closed before the answer: nothing to say it about
+    service.cbs[1](false, { code: "failed", message: "No tones." })
+    compare(s.error, "")
+  }
+  function test_hiding_it_needs_a_call_that_is_on() {
+    const s = make([call("a", "active")])
+    service.connected = false
+    s.hide()
+    compare(service.asked.length, 0)                         // the listener isn't there to be told
+    compare(s.leaving, false)
+    service.connected = true
+    s.hide()
+    compare(service.asked.join(), "hide a")
+    compare(s.leaving, true)
+    s.hide()
+    compare(service.asked.length, 1)                         // once
+  }
+
+  // ------------------------------------------------------------ the keyboard: wanted after a click, given back with Escape
+  function test_who_has_the_keyboard() {
+    const s = make([call("a", "active")])
+    const escape = () => s.key({ key: Qt.Key_Escape, text: "", isAutoRepeat: false, accepted: false })
+    const wanted = () => keys.signalArguments.map(a => a[0]).join()
+    s.touched()
+    compare(wanted(), "true")
+    s.unfold(true)
+    s.keypad = true
+    escape()                                                 // closes the keypad
+    escape()                                                 // then the card
+    compare(wanted(), "true")
+    escape()                                                 // then the keyboard goes back
+    compare(wanted(), "true,false")
+    s.touched()
+    s.hide()
+    compare(wanted(), "true,false,true,false")
+  }
+  function test_a_key_held_down_counts_once() {
+    const s = make([call("a", "active")])
+    s.unfold(true)
+    s.keypad = true
+    later(420)
+    const press = repeat => { const e = { key: Qt.Key_7, text: "7", isAutoRepeat: repeat, accepted: false }; s.key(e); return e.accepted }
+    verify(press(false))
+    verify(!press(true))
+    verify(!press(true))
+    compare(s.typed, "7")
+    s.unfold(false)                                          // the pill has no keypad: the key isn't the popup's
+    verify(!press(false))
+    compare(service.asked.join(), "tones 7")
   }
 
   function test_keys() {
