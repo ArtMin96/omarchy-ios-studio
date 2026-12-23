@@ -6,7 +6,6 @@ import contextlib
 import subprocess
 import sys
 import tempfile
-import types
 from pathlib import Path
 
 import pytest
@@ -69,14 +68,14 @@ def leftovers(folder: Path) -> list[str]:
 @pytest.mark.parametrize("module, name", [(support.calls, "CallsBus"), (test_calls_phonebook, "ObexBus")])
 def test_a_bus_whose_fake_service_does_not_start_leaves_nothing(module, name, monkeypatch, tmp_path):
     """The dbus-daemon is running by then. Left behind, every test that fails this way adds one that stays for good."""
-    made = []
+    made, real = [], tempfile.mkdtemp
 
     def mkdtemp(**kwargs):
-        made.append(Path(tempfile.mkdtemp(**kwargs)))
+        made.append(Path(real(**kwargs)))
         return str(made[-1])
     getattr(module, name)().close()                          # skips here without dbus-daemon or PyGObject
     monkeypatch.setattr(module, "SYSTEM_PYTHON", str(write_exe(tmp_path / "python3", "#!/bin/sh\nexit 1\n")))
-    monkeypatch.setattr(module, "tempfile", types.SimpleNamespace(mkdtemp=mkdtemp))
+    monkeypatch.setattr(tempfile, "mkdtemp", mkdtemp)        # whoever makes the bus's folder, with whatever helper
     with pytest.raises(RuntimeError, match="didn't start"):
         getattr(module, name)()
     [folder] = made
