@@ -18,8 +18,9 @@ SETTINGS = {**fix("Open Settings", "settings"), "section": "calls"}
 # for sdp.py. The listener and its popup have no network. Tests run the listener under these with the real systemd.
 SERVICE = """Restart=on-failure
 RestartSec=2
-# a restart is no failure: OnFailure= is for the end only, the start limit or exit 78. Without this line systemd 262 starts
-# it at every restart too. It needs systemd 254; an older one ignores the line. `systemctl start` waits for that end as well
+# a restart is no failure: OnFailure= is for the end only, the start limit or exit 78. Without this line systemd 254 and
+# later start it at every restart too. 253 and older never did, and ignore the line. With it `systemctl start` waits for
+# that end as well
 RestartMode=direct
 # 78: a part of the system is missing, trying again doesn't help
 RestartPreventExitStatus=78
