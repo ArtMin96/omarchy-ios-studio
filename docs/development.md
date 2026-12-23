@@ -60,6 +60,8 @@ helper/
                              (the socket), mic.py (mute), popup.py, tasks.py, times.py and settings.py; telephony.py (D-Bus) imports gi, bluetooth.py knows the paired iPhones, demo.py is a
                              made-up iPhone. Contacts and recent calls: contacts.py (vCards, search), phonebook.py (when to
                              read, and obexd over D-Bus), sdp.py (where the iPhone's phonebook service is), lists.py (the Calls page's commands).
+                             sound.py (the two words of `sound`) and leftovers.py (deleting what a crash left about people) are small on
+                             purpose: the helper's `calls` commands load them, and no asyncio, parser or model with them
                              gave_up.py is a program of its own: the one notification when the listener has failed for good
     features/              one module or package per helper group, plus logic the daemon features share
       calls/                 group `calls`: unit.py (ios-studio-calls.service and ios-studio-calls-failed.service),
@@ -389,13 +391,19 @@ computer's Bluetooth or its sound. Numbers and names in them are placeholders.
   state, which command fits which calls, the socket, the microphone's stream), `test_calls_state_fields.py` what a state
   line is made of, `test_calls_mic.py` whose mute a mute is, `test_calls_popup_watchdog.py` the popup's process and its
   limits on a clock that jumps, `test_calls_fallback_notification.py` that the notification for a popup that can't be shown
-  names nobody, `test_calls_bluetooth.py` which paired device is an iPhone, `test_calls_settings.py` what is remembered
+  names nobody, `test_calls_bluetooth.py` which paired device is an iPhone, `test_calls_bluetooth_news.py` which of
+  BlueZ's property changes are news at all (signal strength isn't), `test_calls_settings.py` what is remembered
   when a settings file is damaged (only a saved `true` turns contacts on), and `test_calls_socket_path.py` where the
   socket is in every case. Contacts and recent calls:
   `test_calls_contacts.py` (vCards; `IOSSTUDIO_FUZZ=60` runs its fuzz test for a minute), `test_calls_pictures.py` (what
-  a photo may cost a decoder), `test_calls_lists.py` and `test_calls_recents_list.py` (the Calls page's commands),
+  a photo may cost a decoder), `test_calls_png_budget.py` (what the PNG photos of a whole phonebook may cost the
+  listener: the bytes that come out of zlib are counted), `test_calls_number_lookup.py` (whose number it is, held
+  against a plain reading of every number, and that a lookup doesn't read through them), `test_calls_lists.py` and
+  `test_calls_recents_list.py` (the Calls page's commands),
   `test_calls_phonebook.py` and `test_calls_phonebook_memory.py` (when to read, and what is remembered of which
-  iPhone), `test_calls_watch_limit.py` (`contacts-watch` ends), `test_calls_sdp.py` (the phone's answers about its
+  iPhone), `test_calls_stopped_read.py` (a read that ends early leaves no phonebook in memory; with the garbage
+  collector off, in the test run's Python and in `/usr/bin/python3`), `test_calls_watch_limit.py` (`contacts-watch`
+  ends), `test_calls_sdp.py` (the phone's answers about its
   services, over a local socket). Three files also run the real D-Bus code under the system Python against
   `tests/support/fake_obex.py`, a stand-in for BlueZ's obexd that crashes when a session doesn't use RFCOMM:
   `test_calls_phonebook.py`, `test_calls_sdp_failures.py` and `test_calls_transfer_cap.py`.
@@ -418,7 +426,8 @@ computer's Bluetooth or its sound. Numbers and names in them are placeholders.
 - The helper's `calls` commands: `tests/cli/test_calls_command.py` (the commands and the unit files with a fake
   `systemctl`, the unit checked by the real `systemd-analyze` where there is one), `test_calls_errors.py` (every error
   is a plain sentence with a way back to Settings, and a program that doesn't answer is ended), `test_calls_restart.py`
-  (`calls restart`: the switch stays on, and what fails is the start), `test_calls_demo_listener.py` (plain demo mode
+  (`calls restart`: the switch stays on, and what fails is the start), `test_calls_imports.py` (which modules a command
+  has loaded when it ends: nothing of the listener, so no asyncio), `test_calls_demo_listener.py` (plain demo mode
   starts and ends its own listener, and leaves none behind) and `test_install_sh_uninstall_calls.py` (uninstalling turns
   calls off first, and stops when it can't). Two run under the real systemd, with units of a name of their own that are
   gone afterwards, and skip without a user manager, unless `IOSSTUDIO_TESTS_SYSTEMD=required` is set, as in CI's Python

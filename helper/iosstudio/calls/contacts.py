@@ -16,7 +16,6 @@ import heapq
 import os
 import re
 import secrets
-import shutil
 import unicodedata
 import zlib
 from collections import Counter
@@ -25,6 +24,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import BinaryIO, Callable, Iterator, Sequence
 
+from iosstudio.calls import leftovers
 from iosstudio.calls.protocol import MAX_TEXT, clean_text
 
 MAX_BYTES = 32 << 20            # of one phonebook; the rest is left out
@@ -33,10 +33,12 @@ MAX_PHOTO, MAX_PHOTOS = 256 << 10, 16 << 20     # bytes: one, and all together
 MAX_SIDE = 1024                 # pixels of a photo; the iPhone sends small ones
 MAX_SCANS = 20                  # of a progressive JPEG; encoders make about 10
 MAX_PARTS = 1000                # segments or chunks of a picture
-MAX_ROWS = MAX_SIDE * (MAX_SIDE * 8 + 2)        # bytes of a PNG unpacked: 16 bit RGBA, up to two filter bytes a row
+# Bytes that the PNG photos of one phonebook unpack to, all together: half a second. Photographs pack 2 to 10 times, so
+# 16 MB of real ones fit; one PNG made for it stands for 8 MB of rows in 8 KB
+MAX_UNPACKED = 16 * MAX_PHOTOS
 MAX_LINES = 1_000_000           # 32 MB in lines of 75 characters is under 500,000
 MAX_NUMBERS = 64                # of one contact
-MAX_ALL_NUMBERS = 40_000        # so that looking one up stays quick
+MAX_ALL_NUMBERS = 40_000        # so that the book stays small: its index of numbers has 100 bytes for each
 MAX_ALIKE = 500                 # numbers with the same last digits that are compared
 MAX_SHOWN = 5                   # numbers of a contact in the list
 MAX_CALLS = 200                 # of each kind; the iPhone has about 100
@@ -146,15 +148,25 @@ _MARKER = re.compile(rb"\xff+([^\x00\xff])", re.DOTALL)
 _SCAN_END = re.compile(rb"\xff[^\x00\xff\xd0-\xd7]", re.DOTALL)      # escaped bytes and restarts belong to the scan
 
 
-def clean_picture(data: bytes) -> bytes:
-    """The picture with nothing in it but what it takes to draw it, or b"" when it isn't a JPEG or PNG we show.
+@dataclass
+class Budget:
+    """What the PNG photos of one phonebook may still unpack to. Unpacking is the one work here that grows faster than the
+    file: 2 ms for each MB of rows. A PNG says in its header how many bytes its rows have, so it is charged, or refused,
+    before anything of it is unpacked."""
+    unpack: int
+
+
+def clean_picture(data: bytes, budget: Budget | None = None) -> bytes:
+    """The picture with nothing in it but what it takes to draw it, or b"" when it isn't a JPEG or PNG we show, or a PNG
+    that `budget` has no room for. Without a budget: one picture, whatever it costs (16 ms at most).
 
     A file of a few KB can keep a decoder, and with it the popup, busy for seconds. What the work depends on is bounded
     here: the pixels (MAX_SIDE), how often they are gone through (MAX_SCANS), the pieces of the file (MAX_PARTS) and what a PNG
-    unpacks to (MAX_ROWS). Texts, colour profiles, Exif and thumbnails are left out: they can be packed thousandfold, have
-    parsers of their own, and the popup doesn't use them. docs/calls-protocol.md has what the dearest pictures cost."""
+    unpacks to (the rows its header says, _png_rows). Texts, colour profiles, Exif and thumbnails are left out: they can
+    be packed thousandfold, have parsers of their own, and the popup doesn't use them. docs/calls-protocol.md has what the
+    dearest pictures cost."""
     if data.startswith(b"\x89PNG\r\n\x1a\n"):
-        return _clean_png(data)
+        return _clean_png(data, budget or Budget(MAX_UNPACKED))
     return _clean_jpeg(data) if data.startswith(b"\xff\xd8\xff") else b""
 
 
@@ -162,10 +174,29 @@ def _fits(width: int, height: int) -> bool:
     return 0 < width <= MAX_SIDE and 0 < height <= MAX_SIDE
 
 
-def _clean_png(data: bytes) -> bytes:
-    if data[8:16] != b"\0\0\0\rIHDR" or not _fits(int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")):
+_CHANNELS = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}      # of a PNG, by colour type: grey, RGB, palette, grey with alpha, RGBA
+
+
+def _png_rows(data: bytes) -> int:
+    """How many bytes the rows of a PNG unpack to, as its header says: each row with a filter byte in front. 0 when it
+    isn't a picture that a decoder draws, or is larger than we show."""
+    if len(data) < 33 or data[8:16] != b"\0\0\0\rIHDR":
+        return 0
+    width, height = int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+    depth, colour, interlaced = data[24], data[25], data[28]
+    if not _fits(width, height) or depth not in (1, 2, 4, 8, 16) or colour not in _CHANNELS or interlaced > 1:
+        return 0
+    rows = height * (1 + (width * depth * _CHANNELS[colour] + 7) // 8)
+    # Adam7 sends the pixels in seven passes. Each row of each pass has its own filter byte and its own last byte.
+    return rows + 3 * height + 14 if interlaced else rows
+
+
+def _clean_png(data: bytes, budget: Budget) -> bytes:
+    left = _png_rows(data)
+    if not 0 < left <= budget.unpack:
         return b""
-    out, pos, size, unpacked = [data[:8]], 8, 0, zlib.decompressobj()
+    budget.unpack -= left
+    out, pos, unpacked = [data[:8]], 8, zlib.decompressobj()
     for _ in range(MAX_PARTS):
         kind, end = data[pos + 4:pos + 8], pos + 12 + int.from_bytes(data[pos:pos + 4], "big")
         if len(kind) < 4 or end > len(data):
@@ -178,9 +209,9 @@ def _clean_png(data: bytes) -> bytes:
             rest = data[pos + 8:end - 4]
             while rest and not unpacked.eof:                 # libpng unpacks what is behind the last row too
                 with contextlib.suppress(zlib.error):
-                    size += len(unpacked.decompress(rest, READ))
+                    left -= len(unpacked.decompress(rest, min(READ, left + 1)))      # never further than one byte too many
                     rest = unpacked.unconsumed_tail
-                    if size <= MAX_ROWS:
+                    if left >= 0:
                         continue
                 return b""
         if kind == b"IEND":
@@ -233,7 +264,7 @@ class CallPhotos:
     0600. The caller deletes each with its call; clear() at the start removes what a crash left behind."""
 
     def __init__(self, folder: Path):
-        self.folder = folder / "call-photos"
+        self.folder = folder / leftovers.PHOTOS
 
     def write(self, photo: bytes) -> str:
         """The path of a new file with the photo (from clean_picture), or "" when there is none or it can't be written."""
@@ -267,10 +298,7 @@ class CallPhotos:
                 os.unlink(path)
 
     def clear(self) -> None:
-        with contextlib.suppress(OSError):
-            if self.folder.is_symlink():
-                self.folder.unlink()
-        shutil.rmtree(self.folder, ignore_errors=True)
+        leftovers.clear_photos(self.folder.parent)
 
 
 # -------------------------------------------------------------------- the phonebook in memory
@@ -305,14 +333,17 @@ def fold(text: str) -> str:
 
 class Book:
     """Contacts that have a number, as a few lists of strings instead of objects for each contact. add() them all, then
-    arrange() once. Looking a number up reads through the numbers once."""
+    arrange() once. Looking a number up goes straight to the numbers that end like it, however many others there are."""
 
     def __init__(self):
         self.serial = 0                           # names this version of the list in contact ids
         self._names: list[str] = []
         self._lines: list[str] = []               # " c+37499000000 h099000000": the letter of the label, the number
         self._keys: list[str] = []                # " anna petrosyan"
-        self._numbers = bytearray(b"\n")          # "+37499000000:N\n" for each number
+        # "+37499000000:N\n" for each number, those with the same last digits in a row, then an empty line. Two numbers
+        # that are the same line (same_number) always end alike, so a group is all that a number is compared with.
+        self._numbers = bytearray()
+        self._alike: dict[bytes, int] = {}        # the last digits of a number: where its group starts
         self._photos: dict[int, bytes] = {}
         self._last: tuple[str, Sequence[int]] = "", ()     # the last search: its next page follows
 
@@ -361,12 +392,19 @@ class Book:
         go_on()
         self._names, self._lines, self._keys = ([values[i] for i in order] for values in (self._names, self._lines, keys))
         self._photos = {now: self._photos[old] for now, old in enumerate(order) if old in self._photos}
-        self._numbers = bytearray(b"\n")
+        groups: dict[bytes, list[bytes]] = {}
         for index, line in enumerate(self._lines):
             if index % PIECE == 0:
                 go_on()
             for number in line.split():
-                self._numbers += b"%s:%d\n" % (number[1:].encode(), index)
+                digits = number[1:].encode()
+                groups.setdefault(digits[-MIN_NATIONAL:], []).append(b"%s:%d\n" % (digits, index))
+        self._numbers, self._alike = bytearray(), {}
+        for count, (last, group) in enumerate(groups.items()):
+            if count % PIECE == 0:
+                go_on()
+            self._alike[last] = len(self._numbers)
+            self._numbers += b"".join(group) + b"\n"
 
     def search(self, query: str) -> Sequence[int]:
         """Contacts, by name, where every word of `query` begins a word of the name, or that have a number with its
@@ -404,21 +442,20 @@ class Book:
         """Which contact has this number, or None: also when contacts with different names have it. Two cards with the
         same name (the same person in two accounts) count as one contact, and the one with a photo is taken."""
         wanted = normalize(number)
-        if not wanted:
+        at = self._alike.get(wanted[-MIN_NATIONAL:].encode()) if wanted else None
+        if at is None:
             return None
         found: list[int] = []
-        tail = (wanted[-MIN_NATIONAL:] if len(wanted) >= MIN_NATIONAL else "\n" + wanted).encode() + b":"
-        at, looked = self._numbers.find(tail), 0
-        while at >= 0 and looked < MAX_ALIKE:
-            looked += 1
-            colon = at + len(tail) - 1
-            start, end = self._numbers.rfind(b"\n", 0, colon) + 1, self._numbers.index(b"\n", colon)
-            if same_number(wanted, self._numbers[start:colon].decode()):
-                index = int(self._numbers[colon + 1:end])
-                if found and self._names[index].casefold() != self._names[found[0]].casefold():
+        for _ in range(MAX_ALIKE):
+            end = self._numbers.index(b"\n", at)
+            if end == at:                             # the empty line: no more numbers that end like this one
+                break
+            alike, _, index = self._numbers[at:end].partition(b":")
+            if same_number(wanted, alike.decode()):
+                if found and self._names[int(index)].casefold() != self._names[found[0]].casefold():
                     return None
-                found.append(index)
-            at = self._numbers.find(tail, colon)
+                found.append(int(index))
+            at = end + 1
         return next((i for i in found if i in self._photos), found[0]) if found else None
 
     def find(self, number: str) -> Person | None:
@@ -510,14 +547,14 @@ class _Property:
             return value.decode("utf-8", "ignore" if self.cut else "strict")
         return value.decode("cp1252", "ignore")
 
-    def photo(self) -> bytes:
+    def photo(self, budget: Budget) -> bytes:
         if self.cut or not self.size:
             return b""
         try:
             data = binascii.a2b_base64(self.raw())
         except ValueError:
             return b""
-        return clean_picture(data) if len(data) <= MAX_PHOTO else b""
+        return clean_picture(data, budget) if len(data) <= MAX_PHOTO else b""
 
 
 def _unescape(text: str) -> str:
@@ -577,10 +614,12 @@ class _Card:
     missed: bool = False
     lines: int = 0             # TEL lines, the same number again included
     photo: bytes = b""
+    budget: Budget | None = None       # for its photo; None: nobody wants one (a list of calls)
 
     def take(self, prop: _Property) -> None:
         if prop.name == b"PHOTO":
-            self.photo = self.photo or prop.photo()
+            if self.budget and not self.photo:
+                self.photo = prop.photo(self.budget)
         elif prop.name == b"TEL":
             self.lines += 1
             if self.lines <= MAX_NUMBERS:
@@ -601,8 +640,9 @@ class _Card:
         return clean_text(" ".join(filter(None, (first, middle, last)))) or clean_text(_fields(self.names.get(b"ORG", ""))[0])
 
 
-def _cards(file: BinaryIO, most: int, stop: Callable[[], bool]) -> Iterator[_Card]:
-    """The first `most` cards. Broken when there is something, but no whole card in it."""
+def _cards(file: BinaryIO, most: int, stop: Callable[[], bool], budget: Budget | None = None) -> Iterator[_Card]:
+    """The first `most` cards, with photos when there is a `budget` for them. Broken when there is something, but no whole
+    card in it."""
     card: _Card | None = None
     cards = depth = 0
     agent = content = whole = False
@@ -615,7 +655,7 @@ def _cards(file: BinaryIO, most: int, stop: Callable[[], bool]) -> Iterator[_Car
                 if cards == most:
                     break
                 cards += 1
-                card, depth = _Card(), 0
+                card, depth = _Card(budget=budget), 0
         elif value == b"VCARD" and depth:
             depth -= 1
         elif value == b"VCARD" and card:
@@ -635,7 +675,7 @@ def read_book(file: BinaryIO, stop: Callable[[], bool] = lambda: False) -> Book:
     phonebook; Broken when there is no card in it at all."""
     book = Book()
     numbers = photos = 0
-    for card in _cards(file, MAX_CONTACTS, stop):
+    for card in _cards(file, MAX_CONTACTS, stop, Budget(MAX_UNPACKED)):
         name = card.name()
         if not card.numbers or not (name or card.photo):
             continue

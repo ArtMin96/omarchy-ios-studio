@@ -1,11 +1,13 @@
 """What BlueZ says about this computer's Bluetooth and the paired iPhones, as plain data: no D-Bus here, telephony.py feeds it.
 
-Only paired devices are kept: while a Bluetooth panel searches, BlueZ announces everything in the neighbourhood.
+Only paired devices are kept: while a Bluetooth panel searches, BlueZ announces everything in the neighbourhood, and
+reports the signal strength of each device again and again. wanted() tells that news apart from ours before it costs
+the listener anything.
 """
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import Any, Iterable
 
 from iosstudio.calls.protocol import clean_text
 
@@ -15,6 +17,14 @@ MAX_DEVICES = 64
 _KEPT = {ADAPTER: ("Powered", "Alias"), DEVICE: ("Address", "Alias", "Paired", "Connected", "Class", "Icon", "Modalias")}
 _PHONE = 2                                                   # major device class
 _APPLE = {"bluetooth:v004C", "usb:v05AC"}
+
+
+def wanted(iface: str, names: Iterable[str]) -> bool:
+    """Whether a change of these properties of an adapter or a device is news for us: one of them is kept. For the thread
+    that receives BlueZ's signals (telephony.py), so that the others, RSSI, TxPower, ManufacturerData and the like, dozens
+    a second during a search, never wake the listener's loop. `Paired` is kept: it is how a new iPhone is noticed."""
+    kept = _KEPT.get(iface, ())
+    return any(name in kept for name in names)
 
 
 def is_iphone(props: dict[str, Any]) -> bool:
