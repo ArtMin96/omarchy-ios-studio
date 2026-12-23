@@ -10,7 +10,7 @@
     phonebook.book(), phonebook.recents()   # those lists; Refused while there are none
     phonebook.picture(contact id, client)   # a photo for the page, until client_gone(client) of the last client
     phonebook.refresh()                     # the recent calls again, or whether the iPhone shares now
-    phonebook.watch(on, client)             # ask every few seconds whether it shares now
+    phonebook.watch(on, client)             # ask every few seconds whether it shares now, for the seconds it answers
     await phonebook.stop()
 
 One read at a time, never while a call is there: the contacts, then the recent calls in the same session, because iPhones
@@ -37,6 +37,10 @@ From BlueZ 5.88's source (obexd/client, gdbus/object.c):
 - Status "complete" is always sent before the transfer's object goes away. An object that goes without it belongs to a
   session that ended, so the file may be half a phonebook.
 - No reason comes with Status "error".
+- A transfer that ends without "complete" has its file deleted by name (transfer.c, obc_transfer_free). Ours has no name
+  by then, so obexd logs "remove(…): No such file or directory" for every read that a call, a limit or a timeout cut
+  short. No order avoids that line: a name that is still there for obexd is there for a late PullAll to write to as well.
+- Transfer1.Cancel answers when the phone has answered the abort. A session ends without the phone.
 From people who tried iPhones (docs/calls-protocol.md names them): vCard 3.0 without a Fields filter brings names,
 numbers and photos; Offset 1 leaves out the owner's card; the phone answers Forbidden while Sync Contacts is off, and
 sometimes also right after another session.
@@ -82,9 +86,9 @@ CALLS_AGE = 60.0                 # recent calls aren't asked for again sooner, e
 # Nothing tells us when a phone that refused, or was busy, would let us in: ask again a few times, ever later.
 RETRIES = (30.0, 120.0, 600.0)   # then not before the iPhone connects again or a call ends
 RECENT = 600.0                   # reads of one iPhone that worked are at least this far apart
-WATCH, WATCH_LIMIT = 5.0, 600.0  # while the page shows how to share: how often to ask, and for how long
+WATCH, WATCH_LIMIT = 5.0, 600    # while the page shows how to share: how often to ask, and for how long (in the answer)
 MAX_AGE = 12 * 3600.0
-MAX_BOOKS = 4
+MAX_BOOKS = 4                    # also: of so many iPhones that aren't here anything is remembered at all
 MAX_PICTURES = 64                # of the Calls page
 MAX_LIST_BYTES = 2 << 20         # of a list of calls
 
@@ -162,7 +166,8 @@ class Target:
 
 
 async def transfer(link: Link, target: Target, offset: int, count: int, most: int) -> bool:
-    """Fill `target`. Over `most` bytes it stops, and what is there counts. Whether it got everything."""
+    """Fill `target`. Whether it got everything: over `most` bytes it stops, and what is there counts. Stopping is the
+    end of the session: obexd writes for as long as that is open, whoever reads, and its Cancel waits for the phone."""
     await link.pull(str(target.path), offset, count)
     target.opened()
     size, start = 0, time.monotonic()
@@ -170,6 +175,7 @@ async def transfer(link: Link, target: Target, offset: int, count: int, most: in
     while (done := await link.finished(TICK)) is None:
         now, before, size = time.monotonic(), size, target.size()
         if size > most:
+            link.close()
             return False
         if size != before:
             grown = now
@@ -202,6 +208,7 @@ class Phonebook:
         self.on = False
         self.photos = CallPhotos(folder)
         self._phones: set[str] = set()
+        self._away: dict[str, None] = {}            # iPhones that were here; the one that left last at the end
         self._calls: dict[str, tuple[str, str]] = {}
         self._callers: dict[str, tuple[str, str]] = {}
         self._books: dict[str, Book] = {}           # by iPhone; kept while it is out of range
@@ -256,6 +263,7 @@ class Phonebook:
     def _off(self) -> None:
         self._cancel()
         self.on = False
+        # Not _session_at: it holds nobody, and a no right after off and on is still "too soon" (_failed).
         for memory in (self._books, self._read_at, self._tried_at, self._status, self._due, self._recents, self._no_calls,
                        self._calls_at):
             memory.clear()
@@ -267,12 +275,17 @@ class Phonebook:
         phones, calls = {p for p in phones if p}, dict(calls)
         before, ended = self._phones, bool(self._calls and not calls)
         self._phones = phones
+        for address in phones:
+            self._away.pop(address, None)
         for address in before - phones:
             self._due.pop(address, None)
             if self._reading == address:
                 self._cancel()
             if self._status.get(address) == LOADING:
                 del self._status[address]
+            self._away[address] = None
+        while len(self._away) > MAX_BOOKS:
+            self._forget_phone(next(iter(self._away)))
         if self.on:
             for address in phones:
                 ready = self._status.get(address) == READY
@@ -365,20 +378,27 @@ class Phonebook:
                       else "Your iPhone's recent calls are still being read.")
 
     def refresh(self) -> None:
-        """The page was opened. Does nothing when the calls are fresh or a read is planned anyway."""
+        """The page was opened, or its user asks to try again. Does nothing when the calls are fresh or a read is planned
+        anyway. Calls that couldn't be read aren't fresh: they are asked for again, WATCH after the last session at
+        the earliest."""
         for address in self._phones:
-            refused = self._status.get(address) == NOT_ALLOWED
-            if ((refused or self._status.get(address) == READY) and address not in self._due and self._reading != address
-                    and self._older(self._calls_at, address, WATCH if refused else CALLS_AGE)):
-                self._want(address, 0, book=refused)
+            status = self._status.get(address)
+            if status not in (NOT_ALLOWED, READY) or address in self._due or self._reading == address:
+                continue
+            if address in self._no_calls:
+                self._want(address, max(0.0, self._calls_at.get(address, 0.0) + WATCH - self.now()), book=False)
+            elif self._older(self._calls_at, address, WATCH if status == NOT_ALLOWED else CALLS_AGE):
+                self._want(address, 0, book=status == NOT_ALLOWED)
         self._plan()
 
-    def watch(self, on: bool, client: object) -> None:
-        """`client` shows how to share the contacts. While one does, the iPhone is asked again and again."""
+    def watch(self, on: bool, client: object) -> float:
+        """`client` shows how to share the contacts. While one does, the iPhone is asked again and again: for the seconds
+        this says, so that a client that forgot can't keep it going. Then the client has to ask for more."""
         self._watchers.pop(client, None)
         if on:
             self._watchers[client] = self.now() + WATCH_LIMIT
         self._plan()
+        return WATCH_LIMIT if on else 0
 
     def picture(self, contact_id: str, client: object) -> str:
         path = self._pictures.pop(contact_id, "") or self.photos.write(self.book().photo(contact_id))
@@ -416,17 +436,18 @@ class Phonebook:
         if not self.on or self._calls or self._task:
             return
         self._watchers = {client: until for client, until in self._watchers.items() if until > self.now()}
-        for address in self._phones if self._watchers else ():
-            if self._status.get(address) == NOT_ALLOWED and address not in self._due:
-                self._want(address, max(0.0, self._tried_at.get(address, 0.0) + WATCH - self.now()))
-        if not self._due:
+        due = dict(self._due)
+        for address in self._phones if self._watchers else ():      # not kept in _due: it counts only while one watches
+            if self._status.get(address) == NOT_ALLOWED and address not in due:
+                due[address] = self._tried_at.get(address, 0.0) + WATCH, 0, True
+        if not due:
             return
-        address, (when, failed, book) = min(self._due.items(), key=lambda item: item[1])
+        address, (when, failed, book) = min(due.items(), key=lambda item: item[1])
         wait = when - self.now()
         if wait > 0:
             self._timer = asyncio.get_running_loop().call_later(wait, self._plan)
             return
-        del self._due[address]
+        self._due.pop(address, None)
         self._reading, self._reading_book = address, book
         self._task = self._tasks.start(self._read(address, failed), self._read_over)
 
@@ -467,7 +488,7 @@ class Phonebook:
                 if people:                          # the owner's own card counts, so 1 is nobody
                     target = targets["pb"] = await self._pull(link, 1, MAX_CONTACTS, MAX_BYTES) if people > 1 else None
                     new = await self._in_thread(self._book_from(target, self._books.get(address)))
-                    whole = not target or target.whole      # else it is still running, and the lists would wait behind it
+                    whole = not target or target.whole      # else the session is over (transfer), and the lists with it
                     if target:
                         target.close()
                     del targets["pb"]
@@ -481,6 +502,10 @@ class Phonebook:
                         log.warning("recent calls: %s %s", exc.step, exc.kind)
                         failed = True
                         if exc.kind == TIMEOUT:     # the others would hang as well
+                            break
+                    else:
+                        whole = not targets[listing] or targets[listing].whole
+                        if not whole:               # no session for the others
                             break
                 if whole and not people and not any(targets.values()):
                     if book or not await self._size(link, address, "pb"):
@@ -613,10 +638,19 @@ class Phonebook:
             self._want(address, RETRIES[failed], failed + 1, book)
 
     def _forget(self, address: str) -> None:
+        """Its people. When it was asked stays: that is what keeps the next question from coming too soon."""
         for memory in (self._books, self._read_at, self._status, self._recents):
             memory.pop(address, None)
         self._no_calls.discard(address)
         self._drop_pictures()
+
+    def _forget_phone(self, address: str) -> None:
+        """Everything about an iPhone that isn't here: it is like one that was never seen."""
+        if address in self._books:
+            self._forget(address)
+        self._no_calls.discard(address)
+        for memory in (self._away, self._status, self._session_at, self._tried_at, self._calls_at):
+            memory.pop(address, None)
 
 
 # -------------------------------------------------------------------- obexd over D-Bus

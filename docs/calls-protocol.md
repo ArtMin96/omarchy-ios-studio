@@ -118,7 +118,7 @@ which then doesn't ping.)
 | `dial` | `phone`, `number` | `[0-9+*#]{1,40}` after removing spaces, dashes, dots and brackets |
 | `book-switch` | `on` | Contact names, photos and the lists on or off; remembered. On again while it is on tries again now, after `not-allowed` or `unavailable`. Off is answered when it is done: a read that was going on has ended, the files are deleted and a state line without the names is out |
 | `connect` | | Connects a paired iPhone for calls (`iphone` is `paired` or `connected`); with several the one that was connected last, or the first while that isn't known. OK at once when one is `ready`. Answers when it is connected or can't be: `no-phone` without a paired one, `failed` when it is out of range or refuses, `timeout` after 30 s |
-| `contacts-watch` | `on` | The client shows the Sync Contacts step. While one does and `contacts` is `not-allowed`, the iPhone is asked every 5 s how much it shares, one question at a time and none during a call; `contacts` turns to `loading` and `ready` by itself. Ends with `on` false, the client's connection, or 10 minutes after the last `on`. At no other time is anything asked repeatedly |
+| `contacts-watch` | `on` | The client shows the Sync Contacts step. While one does and `contacts` is `not-allowed`, the iPhone is asked every 5 s how much it shares, one question at a time and none during a call; `contacts` turns to `loading` and `ready` by itself. The answer to `on` true has `"seconds": 600`: for so long the listener goes on asking for this client, so that one that forgot can't keep it going. When they are over, nothing is asked until the client sends `on` true again. It also ends with `on` false and with the client's connection; a question that was planned for later isn't asked then. At no other time is anything asked repeatedly |
 | `hide` | `calls` (at most 12 ids) | The user closed the popup while it showed these calls: they don't bring it back, until they end. Ids of calls that are over or unknown are ignored |
 
 The commands for contacts and recent calls are [below](#lists-for-the-calls-page).
@@ -169,8 +169,14 @@ Contacts in its Bluetooth settings.
 - Kept in the listener's memory only. obexd needs a file: it is in the socket's folder (memory-backed, 0600), and its name
   is deleted as soon as obexd has it open, long before the iPhone's data is in it. Turning it off, or the listener ending,
   forgets everything; so does an iPhone that no longer allows it. `contacts` is `ready` while no iPhone is connected.
+  For a transfer that didn't finish (a call came, a limit was reached) obexd wants to delete the file by its name, and
+  writes `remove(…/phonebook-…/pb.vcf): No such file or directory` to the journal. That line is expected: the name has
+  to be gone before the data comes, and obexd has no other way to be told.
 - Bounds: 32 MB per read, 10,000 contacts, 64 numbers each and 40,000 together, 256 KB per photo, 16 MB of photos. What is
-  over is left out.
+  over is left out. A read that reaches 32 MB, or 2 MB in one list of calls, ends its session at once, so obexd stops
+  writing; what came until then counts, and the lists behind it aren't read. The contacts of 4 iPhones are kept. Of an
+  iPhone that isn't connected anything at all is remembered (also when it was last asked) only while it is among the last
+  4 that left.
 - A photo is a JPEG (baseline or progressive, 8 bit, grey or colour) or a PNG of at most 1024 pixels a side. A file of a few KB can cost a decoder
   seconds, so what the work depends on is limited too: 20 scans, 1000 segments or chunks, and a PNG that unpacks to no
   more than its pixels need. Only what draws the picture is kept; Exif, colour profiles, texts and thumbnails are cut out.
@@ -211,9 +217,9 @@ The state has just `"book": 7`, a counter that goes up when either list changed;
 | `cmd` | Arguments | Answer, next to `ok` |
 |---|---|---|
 | `contacts` | `query` (at most 64 characters, may be empty), `offset`, `limit` (1 to 50) | `total`, `book`, `items: [{id, name, photo, numbers: [{label, number}]}]`, sorted by name |
-| `recents` | `list` (`all` or `missed`), `offset`, `limit` (1 to 50) | `total`, `book`, `items: [{id, name, photo, number, kind, time, count}]`, newest first |
+| `recents` | `list` (`all`, the one list there is), `offset`, `limit` (1 to 50) | `total`, `book`, `items: [{id, name, photo, number, kind, time, count}]`, newest first |
 | `photo` | `contact` (an `id` of `contacts` or `recents`) | `path` of the picture as in `calls[].photo`, or empty |
-| `book-refresh` | | reads the recent calls again when the last read is over 60 s old, or everything after `not-allowed`. Answers at once |
+| `book-refresh` | | reads the recent calls again when the last read is over 60 s old, or everything after `not-allowed`. Recent calls that couldn't be read are asked for again without that minute, 5 s after the last session at the earliest. Answers at once |
 
 - An answer has as many items as fit into its 16 KB line, so it can be shorter than `limit`; go on at `offset` + its length.
 - `query` matches the beginning of any word of the name, without case and accents, or three or more digits anywhere in a
@@ -222,7 +228,7 @@ The state has just `"book": 7`, a counter that goes up when either list changed;
   Contacts without a number aren't listed.
 - In `recents`, `id` is the contact's id as in `contacts`, or empty when the number belongs to no contact or to several.
   Ids change with `book`. `number` is empty for a hidden caller.
-- `kind` is `incoming`, `outgoing` or `missed`; `time` is Unix time or null. Calls in a row with the same kind and contact
+- `kind` is `incoming`, `outgoing` or `missed`: missed calls are in the same list, there is no list of their own. `time` is Unix time or null. Calls in a row with the same kind and contact
   (without one: the same number) are one item with `count`, and the `number` and `time` of the newest. The iPhone shares about 100 calls of each kind (`ich`, `och`, `mch`; the combined list isn't
   reliable). A missed call that is among the incoming ones too counts once. Read when the iPhone connects, 5 s after a call, and with `book-refresh`; never while a call is there.
   A list that can't be read costs neither the others nor the names; the last recent calls then stay.

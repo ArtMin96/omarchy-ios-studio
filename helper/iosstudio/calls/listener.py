@@ -193,14 +193,11 @@ class Listener:
     # ---------------------------------------------------------------- the popup gave up
 
     async def popup_failed(self) -> None:
-        call = next(iter(sorted(self.state.calls.values(), key=lambda c: c.state not in RINGING)), None)
-        if call is None:
-            return
-        who = call.name or call.number or ("No caller ID" if call.withheld else "Unknown caller")
-        if call.state in RINGING:
-            await self.backend.notify("Incoming call", f"{who}. Answer it on your iPhone.")
-        else:
-            await self.backend.notify("Call on your iPhone", f"{who}. Use your iPhone to end it.")
+        """What to do, not who it is: the notification service is another program, and no name or number goes there."""
+        if any(call.state in RINGING for call in self.state.calls.values()):
+            await self.backend.notify("Incoming call", "Answer it on your iPhone.")
+        elif self.state.calls:
+            await self.backend.notify("Call on your iPhone", "Use your iPhone to end it.")
 
     # ---------------------------------------------------------------- run
 
