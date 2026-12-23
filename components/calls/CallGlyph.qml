@@ -1,6 +1,6 @@
 import QtQuick
 import qs.Commons
-import "../common"
+import "../base"
 
 // A glyph centred on its ink in a square box (IconBadge's rule: a Nerd Font icon's ink is wider than its advance and
 // sits off the line's centre), so it lines up with a label or a circle. `busy` shows the turning sync glyph.

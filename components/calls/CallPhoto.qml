@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Effects
-import "../common"
+import "../base"
 import "../../lib/Calls.js" as Calls
 
 // A contact's photo as a circle, in its own file so its imports load only with a photo. Decoded in the background and

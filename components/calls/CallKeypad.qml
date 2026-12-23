@@ -1,6 +1,6 @@
 import QtQuick
 import qs.Commons
-import "../common"
+import "../base"
 
 // The keypad: what was typed, then 1 to #.
 Column {

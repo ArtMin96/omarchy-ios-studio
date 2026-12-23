@@ -1,6 +1,6 @@
 import QtQuick
 import qs.Commons
-import "../common"
+import "../base"
 import "../../lib/Model.js" as Model
 
 // Decline and Answer, far enough apart that one is never hit for the other.

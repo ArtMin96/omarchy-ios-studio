@@ -1,6 +1,6 @@
 import QtQuick
 import qs.Commons
-import "../common"
+import "../base"
 import "../../lib/Calls.js" as Calls
 
 // Who the call is with: avatar, name or number, the number under a name, and a status line; it looks the same in every

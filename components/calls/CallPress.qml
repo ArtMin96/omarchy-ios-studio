@@ -1,6 +1,6 @@
 import QtQuick
 import qs.Commons
-import "../common"
+import "../base"
 
 // What every control of the calls popup is pressed through (CallButton, CallTile, the keypad's keys):
 // mouse, Tab with Enter or Space, and a focus ring. It gives `activated(callId)` only for a press meant for it:

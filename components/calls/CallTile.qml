@@ -1,6 +1,6 @@
 import QtQuick
 import qs.Commons
-import "../common"
+import "../base"
 
 // One control of a call: a glyph over a short label on a quiet tile. `checked` is what is on now (the keypad),
 // never what was only clicked.

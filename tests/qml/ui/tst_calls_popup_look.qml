@@ -347,9 +347,37 @@ TestCase {
     compare(avatar.shows, false)
     compare(avatar.settled, true)
   }
+  // The next two look at the screen and don't ask the avatar: these tests run on the software renderer, which draws
+  // nothing that needs a shader, and there a photo that "shows" was an empty ring.
+  readonly property var beside: ({ x: 120, y: 120, fades: false })             // off the picture the photo is made from
+  // The colour on the screen at a place in the avatar, both from 0 to 1.
+  function drawn(avatar, x, y) { return grabImage(avatar).pixel(Math.round(x * avatar.width), Math.round(y * avatar.height)) }
+  function near(a, b) { return Math.abs(a.r - b.r) + Math.abs(a.g - b.g) + Math.abs(a.b - b.b) < 0.1 }
+  function test_the_photo_is_drawn_as_a_circle_data() { return [{ tag: "small", size: 40 }, { tag: "large", size: 64 }, { tag: "odd", size: 51 }] }
+  function test_the_photo_is_drawn_as_a_circle(d) {
+    const avatar = createTemporaryObject(avatarComponent, test, Object.assign({ call: call("a", "incoming", { photo: picture() }), form: "ringing", size: d.size }, beside))
+    tryVerify(() => avatar.shows)
+    tryVerify(() => near(drawn(avatar, 0.5, 0.5), Qt.color("#f0c040")), 5000, "its middle is in the middle: " + drawn(avatar, 0.5, 0.5))
+    for (const [x, y] of [[0.5, 0.14], [0.5, 0.86], [0.14, 0.5], [0.86, 0.5]])
+      verify(near(drawn(avatar, x, y), Qt.color("#3060c0")), "all of it, to the ring: " + drawn(avatar, x, y) + " at " + x + ", " + y)
+    for (const [x, y] of [[0.06, 0.06], [0.94, 0.06], [0.06, 0.94], [0.94, 0.94]])
+      verify(near(drawn(avatar, x, y), drawn(avatar, 0, 0)), "nothing in the corners of its square: " + drawn(avatar, x, y) + " at " + x + ", " + y)
+  }
+  function test_a_photo_that_isnt_square_keeps_its_shape() {
+    paint.width = 128                                                          // twice as wide: the yellow square is its middle half, as before
+    paint.children[0].x = 48
+    const avatar = createTemporaryObject(avatarComponent, test, Object.assign({ call: call("a", "incoming", { photo: picture() }), form: "ringing", size: 64 }, beside))
+    paint.width = 64
+    paint.children[0].x = 16
+    tryVerify(() => avatar.shows)
+    tryVerify(() => near(drawn(avatar, 0.5, 0.5), Qt.color("#f0c040")), 5000, "" + drawn(avatar, 0.5, 0.5))
+    verify(near(drawn(avatar, 0.5, 0.14), Qt.color("#3060c0")), "its whole height: " + drawn(avatar, 0.5, 0.14))
+    verify(near(drawn(avatar, 0.3, 0.5), Qt.color("#f0c040")), "and so only the middle of its width: " + drawn(avatar, 0.3, 0.5))
+    verify(near(drawn(avatar, 0.14, 0.5), Qt.color("#3060c0")), "" + drawn(avatar, 0.14, 0.5))
+  }
   function test_a_photo_that_cant_be_shown_leaves_the_icon() {
     const avatar = createTemporaryObject(avatarComponent, test, { call: call("a", "incoming", { photo: "/nonexistent/call-photos/x.png" }), form: "ringing" })
-    ignoreWarning(/Cannot open/)
+    if (test.GraphicsInfo.api !== GraphicsInfo.Software) ignoreWarning(/Cannot open/)   // an Image says so, a Canvas doesn't
     tryVerify(() => avatar.settled)
     compare(avatar.shows, false)
   }

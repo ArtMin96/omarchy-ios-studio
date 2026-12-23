@@ -6,13 +6,18 @@ import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
 import "components/calls"
-import "components/common"
+import "components/base"
 import "core"
 import "services"
 import "lib/Calls.js" as Calls
 
 // The popup for iPhone calls, its own small process: `qs -n -p calls.qml`, started by the calls listener while there
 // is a call (docs/calls-protocol.md) and gone when the call is. It needs neither the app nor its window.
+//
+// A ringing call is seen when this has drawn, and Quickshell first reads every file of every folder that a file here
+// imports. So this file and components/calls/ import small folders only: never components/common (50 files, and
+// Omarchy's Ui kit through them) but components/base, which names the few parts of it the popup shares with the app.
+// tests/qml/test_calls_popup_start.py counts the files that a start reads.
 //
 // The popup lives in `window`, a layer surface not much larger than the card that takes the mouse only on the popup's
 // own shape. While it is dragged, `lifted` draws a second view of the same CallState on a surface over the whole free
