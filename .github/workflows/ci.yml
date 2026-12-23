@@ -120,8 +120,11 @@ jobs:
       run:
         shell: bash
     steps:
-      - name: Install Qt Declarative, Quickshell, pytest and a font
-        run: pacman -Syu --noconfirm --needed qt6-declarative quickshell findutils grep python-pytest ttf-jetbrains-mono-nerd
+      # sway and grim are for the calls popup's real window (tests/qml/test_calls_popup_window.py): a compositor without
+      # a screen, and its screenshots. sway would bring a font of its own (ttf-font, which pacman fills with
+      # gnu-free-fonts): "monospace" would then be another font than here and the tests that measure lines would fail.
+      - name: Install Qt Declarative, Quickshell, pytest, a font, and a compositor without a screen
+        run: pacman -Syu --noconfirm --needed --assume-installed ttf-font qt6-declarative quickshell findutils grep python-pytest ttf-jetbrains-mono-nerd sway grim
       - uses: actions/checkout@v7
       # qs.Commons and qs.Ui are symlinks into Omarchy's shell (made by install.sh), so their imports don't
       # resolve here. qmllint's default levels only fail on syntax errors; unresolved imports, unqualified
@@ -139,7 +142,7 @@ jobs:
             exit "$status"
           fi
       # Real clicks and keys on the real pages, offscreen. tests/support/qml/ stands in for Quickshell and Omarchy's UI kit,
-      # so nothing of Omarchy is needed. Without qmltestrunner they would skip; here that is an error.
+      # so nothing of Omarchy is needed. Without qmltestrunner, sway or grim they would skip; here that is an error.
       - name: QML tests (tests/qml)
         env:
           IOSSTUDIO_TESTS_QML: required
