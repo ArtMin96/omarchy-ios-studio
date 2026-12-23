@@ -11,6 +11,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import test_calls_unit_limits
 
 from iosstudio.calls import gave_up
 from iosstudio.core import appdirs
@@ -197,7 +198,7 @@ class Systemd:
         self.names = f"iosstudio-test-{mark}.service", f"iosstudio-test-{mark}-failed.service"
         self.folder = Path(runtime) / "systemd/user"
         if not shutil.which("systemctl") or self.ctl("show", "-p", "Version").returncode != 0:
-            pytest.skip("no systemd user manager")
+            test_calls_unit_limits.no_user_manager()
 
     def ctl(self, *args: str) -> subprocess.CompletedProcess:
         return subprocess.run(["systemctl", "--user", *args], env=self.env, capture_output=True, text=True, timeout=60)
@@ -224,6 +225,25 @@ def systemd():
     systemd = Systemd()
     yield systemd
     systemd.remove()
+
+
+@pytest.mark.parametrize("manager", [Systemd, test_calls_unit_limits.Systemd], ids=["these tests", "the limits' tests"])
+def test_no_user_manager_is_a_skip_and_where_one_has_to_be_an_error(monkeypatch, manager):
+    """CI has one and says so (IOSSTUDIO_TESTS_SYSTEMD=required): there the tests under the real systemd can't go missing
+    without anybody noticing."""
+    def without() -> str:
+        try:
+            manager()
+        except pytest.skip.Exception as skipped:            # caught here: it would skip this test too
+            return f"skipped: {skipped.msg}"
+        except RuntimeError as error:
+            return f"error: {error}"
+        return "there is one"
+    monkeypatch.setattr(shutil, "which", lambda _name: None)
+    monkeypatch.delenv("IOSSTUDIO_TESTS_SYSTEMD", raising=False)
+    assert without() == "skipped: no systemd user manager"
+    monkeypatch.setenv("IOSSTUDIO_TESTS_SYSTEMD", "required")
+    assert without() == "error: no systemd user manager (IOSSTUDIO_TESTS_SYSTEMD=required)"
 
 
 # The listener's stand-in: it fails at once. A notice that an earlier failure has started is waited for first, so that it
