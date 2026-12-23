@@ -224,7 +224,8 @@ def listener(machine, tmp_path):
     folder = short_dir("calls-")                                        # short: a socket goes there
     env.update(IOSSTUDIO_RUNTIME_DIR=str(folder), IOSSTUDIO_CALLS_STATUS_TIMEOUT="60", IOSSTUDIO_CALLS_COMMAND_TIMEOUT="60")
     asked, stop = [], threading.Event()
-    server = socket.create_server(str(folder / "calls.sock"), family=socket.AF_UNIX)
+    (folder / "ios-studio").mkdir(mode=0o700)                           # the listener's own folder in it
+    server = socket.create_server(str(folder / "ios-studio/calls.sock"), family=socket.AF_UNIX)
     server.settimeout(0.05)
     asked.append({"contacts": "ready"})                               # [0]: what it says
 
@@ -316,13 +317,19 @@ def test_a_listener_that_cant_be_told_is_restarted(machine, listener, tmp_path, 
 
 
 def test_turning_calls_off_removes_what_a_crash_left(machine, tmp_path):
+    """In the listener's own folder. The folder that the variable names can be anybody's: nothing in it is touched."""
     env = {**machine[0], "IOSSTUDIO_RUNTIME_DIR": str(tmp_path / "run")}
-    for left in ("call-photos/1.jpg", "phonebook-12/pb.vcf", "other/1.jpg", "call-times.json"):
+    names = ("call-photos/1.jpg", "phonebook-12/pb.vcf", "other/1.jpg", "call-times.json")
+    for left in (*names, *(f"ios-studio/{name}" for name in names)):
         (tmp_path / "run" / left).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / "run" / left).touch()
+    (tmp_path / "run").chmod(0o755)
     data(helper_json("calls", "enable", env=env))
     data(helper_json("calls", "disable", env=env))
-    assert [p.name for p in (tmp_path / "run").iterdir()] == ["other"]
+    assert [p.name for p in (tmp_path / "run/ios-studio").iterdir()] == ["other"]
+    assert sorted(str(p.relative_to(tmp_path / "run")) for p in (tmp_path / "run").rglob("*") if p.is_file()) == [
+        "call-photos/1.jpg", "call-times.json", "ios-studio/other/1.jpg", "other/1.jpg", "phonebook-12/pb.vcf"]
+    assert (tmp_path / "run").stat().st_mode & 0o777 == 0o755
 
 
 def test_sync_contacts_off_is_a_requirement(machine, listener, tmp_path):

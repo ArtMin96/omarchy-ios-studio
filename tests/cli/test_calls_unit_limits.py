@@ -80,7 +80,7 @@ class UnderSystemd(ListenerProcess):
 
     def start(self) -> None:
         folders = [v for k, v in self.env.items() if k.startswith("XDG_") or k == "HOME"]
-        assert len(folders) == 6 and all(v.startswith((str(self.tmp), str(self.runtime))) for v in folders)
+        assert len(folders) == 6 and all(v.startswith((str(self.tmp), str(self.base))) for v in folders)
         script = self.argv.index("-c") + 1
         plain = "async def channel(_address):                     # never this computer's Bluetooth\n    return 13\n"
         assert plain in self.argv[script]

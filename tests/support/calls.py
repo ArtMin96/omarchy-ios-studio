@@ -60,7 +60,8 @@ if told("stubborn"):
 sock, seq, data = None, -1, b""
 if not told("alone"):
     sock = socket.socket(socket.AF_UNIX)
-    sock.connect(os.environ["IOSSTUDIO_RUNTIME_DIR"] + "/calls.sock")
+    demo = os.environ.get("IOSSTUDIO_DEMO") or os.environ.get("IOSSTUDIO_DEMO_CALLS")       # services/CallSocket.qml's rule
+    sock.connect(os.environ["IOSSTUDIO_RUNTIME_DIR"] + ("/ios-studio-demo" if demo else "/ios-studio") + "/calls.sock")
 while True:
     if told("exit"):
         os._exit(int(open(folder + "/exit").read()))
@@ -323,15 +324,19 @@ class ListenerProcess:
         write_exe(tools / "systemctl", '#!/bin/sh\necho "$*" >> "$FAKE_QS/systemctl"\n')
         self.set_streams(*streams)
         self.log_path = self.tmp / "listener.log"
-        self.runtime = short_dir("calls-")
+        # `runtime` is the listener's own folder, where its socket and files are; `base` is what the variables name
+        self.base = short_dir("calls-")
+        demo = env.get("IOSSTUDIO_DEMO") or env.get("IOSSTUDIO_DEMO_CALLS")
+        self.runtime = self.base / ("ios-studio-demo" if demo else "ios-studio")
+        self.runtime.mkdir(mode=0o700)
         self.socket = self.runtime / "calls.sock"
         address = bus.address if bus else "unix:path=/nonexistent"
         # Every folder by name: the listener may rewrite its unit file, and must never find the user's own.
         self.env = {"PATH": f"{tools}:/usr/bin:/bin", "HOME": str(self.tmp), "LANG": "C.UTF-8",
                     "XDG_CONFIG_HOME": str(self.tmp / "config"), "XDG_DATA_HOME": str(self.tmp / "data"),
-                    "XDG_RUNTIME_DIR": str(self.runtime),
+                    "XDG_RUNTIME_DIR": str(self.base),
                     "XDG_STATE_HOME": str(self.tmp / "state"), "XDG_CACHE_HOME": str(self.tmp / "cache"),
-                    "IOSSTUDIO_RUNTIME_DIR": str(self.runtime), "DBUS_SESSION_BUS_ADDRESS": address,
+                    "IOSSTUDIO_RUNTIME_DIR": str(self.base), "DBUS_SESSION_BUS_ADDRESS": address,
                     "DBUS_SYSTEM_BUS_ADDRESS": address, "FAKE_QS": str(self.qs), "FAKE_PW": str(self.pw), **env}
         self.argv = [SYSTEM_PYTHON, "-I", "-X", f"pycache_prefix={self.tmp.parent / 'pycache'}", "-c", RUN, str(ROOT / "helper"),
                      *(f"{name}={value}" for name, value in {**PATIENT, **(tune or {})}.items())]
@@ -412,7 +417,7 @@ class ListenerProcess:
         for client in self.clients:
             client.close()
         if self.proc is None:                # never started
-            shutil.rmtree(self.runtime, ignore_errors=True)
+            shutil.rmtree(self.base, ignore_errors=True)
             return 0
         if self.proc.poll() is None:
             self.proc.terminate()
@@ -421,7 +426,7 @@ class ListenerProcess:
             except subprocess.TimeoutExpired:
                 self.proc.kill()
                 self.proc.wait()
-        shutil.rmtree(self.runtime, ignore_errors=True)
+        shutil.rmtree(self.base, ignore_errors=True)
         return self.proc.returncode
 
 

@@ -153,14 +153,15 @@ def listener_at(folder: Path) -> int | None:
 @pytest.fixture
 def demo(tmp_path):
     """A demo in folders of its own: (environment, the folder of its socket)."""
-    folder = short_dir("r-")                                            # of this test run, and short: a socket goes there
-    env = isolated_env(tmp_path, IOSSTUDIO_DEMO="ready", IOSSTUDIO_RUNTIME_DIR=str(folder), PATH="/usr/bin:/bin")
+    base = short_dir("r-")                                              # of this test run, and short: a socket goes there
+    folder = base / "ios-studio-demo"                                   # a demo's own folder in it
+    env = isolated_env(tmp_path, IOSSTUDIO_DEMO="ready", IOSSTUDIO_RUNTIME_DIR=str(base), PATH="/usr/bin:/bin")
     env.pop("IOSSTUDIO_DEMO_CALLS", None)
     yield env, folder
     left = listener_at(folder)
     if left and calls_demo.MODULE.encode() in Path(f"/proc/{left}/cmdline").read_bytes().split(b"\0"):
         os.kill(left, signal.SIGKILL)                                    # a test that failed half-way
-    shutil.rmtree(folder, ignore_errors=True)
+    shutil.rmtree(base, ignore_errors=True)
 
 
 def test_the_demo_answers_in_the_same_shape(demo):

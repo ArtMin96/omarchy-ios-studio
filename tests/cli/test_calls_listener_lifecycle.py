@@ -272,15 +272,18 @@ def test_call_times_that_cant_be_saved_cost_nothing_else(bus, prepared):
 
 def test_a_socket_path_that_is_too_long_ends_it_and_removes_nothing(prepared, tmp_path):
     """A Unix socket's path ends at 107 bytes. The listener doesn't listen somewhere else, and it leaves a file alone
-    that it couldn't replace."""
+    that it couldn't replace. It says why in one line, without the folder's name, and ends with the code that the unit
+    doesn't start again (RestartPreventExitStatus): the same folder would be too long the next time too, and the notice
+    that calls stopped working comes once and not after five tries."""
     folder = tmp_path / ("r" * 120)
-    folder.mkdir(mode=0o700)
-    (folder / "calls.sock").write_text("somebody's")
+    (folder / "ios-studio").mkdir(mode=0o755, parents=True)
+    (folder / "ios-studio/calls.sock").write_text("somebody's")
     listener = prepared(IOSSTUDIO_RUNTIME_DIR=str(folder))
     ended = run_to_its_end(listener)
-    assert ended.returncode not in (0, 75, 76), ended      # not as if all were well, busy or renewed
-    assert ended.stdout == "" and "Traceback" not in ended.stderr and "server.py" in ended.stderr, ended.stderr
-    assert (folder / "calls.sock").read_text() == "somebody's"
+    assert (ended.returncode, ended.stdout) == (78, "") and "RestartPreventExitStatus=78\n" in SERVICE, ended
+    assert ended.stderr == "the runtime folder's name is too long for a socket in it\n"
+    assert (folder / "ios-studio/calls.sock").read_text() == "somebody's"
+    assert (folder / "ios-studio").stat().st_mode & 0o777 == 0o755 and len(list((folder / "ios-studio").iterdir())) == 1
     assert list(listener.runtime.iterdir()) == []
 
 

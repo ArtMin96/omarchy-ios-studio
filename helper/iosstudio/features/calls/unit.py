@@ -2,6 +2,12 @@
 ios-studio-calls-failed.service, which systemd starts when the first one has failed for good (calls/gave_up.py)."""
 from __future__ import annotations
 
+import contextlib
+import math
+import os
+import shutil
+import stat
+import time
 from pathlib import Path
 from subprocess import CompletedProcess
 from typing import Callable
@@ -13,10 +19,17 @@ from iosstudio.core.output import HelperError, fix
 UNIT, GAVE_UP = settings.unit_file().name, settings.gave_up_file().name
 # Where the switch is (pages/SettingsPage.qml scrolls to `section`): every error of this group can be tried again there.
 SETTINGS = {**fix("Open Settings", "settings"), "section": "calls"}
+# The switches of demos and tests, in case the session left one in the service manager's environment (a file in
+# ~/.config/uwsm/env.d, a login from a demo's shell): the units run the real thing, whatever is set there. Every variable
+# of ours that the code of the listener, of this folder or of core/ reads, but one. IOSSTUDIO_RUNTIME_DIR stays: it isn't a
+# switch but says where the socket is, to the app and the helper too, and the three have to agree; the listener only ever
+# closes and clears its own folder in it (calls/protocol.py socket_path).
+CLEAN = ("UnsetEnvironment=IOSSTUDIO_DEMO IOSSTUDIO_DEMO_CALLS IOSSTUDIO_DEMO_CONTACTS IOSSTUDIO_DEMO_POPUP "
+         "IOSSTUDIO_DEMO_DELAY IOSSTUDIO_CALLS_STATUS_TIMEOUT IOSSTUDIO_CALLS_COMMAND_TIMEOUT IOSSTUDIO_PORTAL_PYTHON")
 # How the listener runs. No option that needs a mount or user namespace: the popup is a normal Wayland client of the session
 # and the QML engine compiles at run time (so no MemoryDenyWriteExecute either). AF_NETLINK is Qt's udev, AF_BLUETOOTH is
 # for sdp.py. The listener and its popup have no network. Tests run the listener under these with the real systemd.
-SERVICE = """Restart=on-failure
+SERVICE = f"""Restart=on-failure
 RestartSec=2
 # a restart is no failure: OnFailure= is for the end only, the start limit or exit 78. Without this line systemd 254 and
 # later start it at every restart too. 253 and older never did, and ignore the line. With it `systemctl start` waits for
@@ -39,7 +52,9 @@ RestrictRealtime=yes
 RestrictSUIDSGID=yes
 LockPersonality=yes
 SystemCallArchitectures=native
+# the listener sets it itself too (listener.no_core_dumps), for one that is started without this file
 LimitCORE=0
+{CLEAN}
 # the listener (64 MB of it for contacts) and the popup together
 MemoryHigh=576M
 MemoryMax=832M
@@ -48,7 +63,7 @@ TasksMax=256
 OOMPolicy=continue
 """
 # What the unit that says so is allowed: python, and busctl for the one notification.
-GAVE_UP_SERVICE = """Type=oneshot
+GAVE_UP_SERVICE = f"""Type=oneshot
 TimeoutStartSec=20
 UMask=0077
 NoNewPrivileges=yes
@@ -59,10 +74,22 @@ RestrictSUIDSGID=yes
 LockPersonality=yes
 SystemCallArchitectures=native
 LimitCORE=0
+{CLEAN}
 MemoryMax=128M
 TasksMax=16
 """
-SYSTEMCTL_TIMEOUT = 25       # above the unit's TimeoutStartSec and TimeoutStopSec
+# The programs that the two units start by name: the popup and what ties it to the listener, PipeWire's tools for the
+# microphone, the notification, and systemd for a unit that the listener renews itself.
+TOOLS = ("qs", "setpriv", "pw-dump", "pw-cli", "busctl", "systemctl")
+SYSTEM_PATH = ("/usr/local/bin", "/usr/bin", "/bin")     # only root writes there
+SYSTEMCTL_TIMEOUT = 25       # seconds: the unit's TimeoutStartSec and TimeoutStopSec together, for a start after a stop
+SHOW_TIMEOUT = 5             # for a question. systemd answers one in 10 ms; `calls status` must not wait as for a start
+# Seconds that systemd has for all of one command of the app. The app waits 40 s for one and 20 s for `calls status`
+# (services/CallSetupService.qml): past that it ends the helper, and this side's reason, with its way out, is lost.
+# After it only come the listener's own state (1 s) and Bluetooth's (4 s). A start still has its 25 s when the listener
+# was asked first and didn't answer (5 s).
+ACTION_TIME = 30
+_until = math.inf            # when the command that is running has to be through with systemd (patience())
 
 
 def no_systemd() -> HelperError:
@@ -71,15 +98,31 @@ def no_systemd() -> HelperError:
                        "doesn't have it. They can't be turned on here.")
 
 
-def systemctl(*args: str) -> CompletedProcess:
-    """`systemctl --user …`, bounded: a wedged user manager must not hang the helper."""
+@contextlib.contextmanager
+def patience(seconds: float = ACTION_TIME):
+    """All that is asked of systemd in here takes at most this long together: each systemctl has its own limit, and
+    five of them one after the other would outlast the app."""
+    global _until
+    _until = time.monotonic() + seconds
     try:
-        return subproc.run_cmd(["systemctl", "--user", *args], timeout=SYSTEMCTL_TIMEOUT)
+        yield
+    finally:
+        _until = math.inf
+
+
+def systemctl(*args: str, timeout: float | None = None) -> CompletedProcess:
+    """`systemctl --user …`, bounded: a wedged user manager must not hang the helper."""
+    late = HelperError("systemd-timeout", "The system didn't answer in time. It may be busy: wait a moment, then try "
+                       "again in Settings › Phone calls.", SETTINGS)
+    left = min(SYSTEMCTL_TIMEOUT if timeout is None else timeout, _until - time.monotonic())
+    if left <= 0:
+        raise late
+    try:
+        return subproc.run_cmd(["systemctl", "--user", *args], timeout=left)
     except HelperError as exc:
         if exc.code == "missing-tool":
             raise no_systemd() from None
-        raise HelperError("systemd-timeout", "The system didn't answer in time. It may be busy: wait a moment, then try "
-                          "again in Settings › Phone calls.", SETTINGS) from None
+        raise late from None
 
 
 def state() -> dict:
@@ -87,7 +130,7 @@ def state() -> dict:
     if not settings.unit_file().exists():
         return {"enabled": False, "running": False}
     try:
-        shown = systemctl("show", UNIT, "-p", "UnitFileState", "-p", "ActiveState").stdout.splitlines()
+        shown = systemctl("show", UNIT, "-p", "UnitFileState", "-p", "ActiveState", timeout=SHOW_TIMEOUT).stdout.splitlines()
     except HelperError:
         shown = []                # best effort: the file says it is on
     return {"enabled": "UnitFileState=disabled" not in shown, "running": "ActiveState=active" in shown}
@@ -110,6 +153,33 @@ def _run() -> tuple[str, str]:
     return f"/usr/bin/python3 -I -X pycache_prefix=%C/ios-studio/pycache {script}", condition
 
 
+def _own(folder: Path) -> bool:
+    """A folder whose programs only root or the user can replace, and whose name a unit file can hold."""
+    try:
+        st = folder.stat()
+    except OSError:
+        return False
+    name = str(folder)
+    return (folder.is_absolute() and stat.S_ISDIR(st.st_mode) and st.st_uid in (0, os.getuid())
+            and not st.st_mode & (stat.S_IWGRP | stat.S_IWOTH) and not any(c in name for c in '\n\r\0"\\:'))
+
+
+def tools_path() -> str:
+    """`Environment=PATH=…` of both units: where their programs (TOOLS) are looked for. Not the session's PATH, where
+    folders of the home directory come before the system's: a file there named like a tool, a version manager's shim say,
+    would run in the listener instead of it. So the system's folders, first; and after them the folder of a tool that is
+    in none of them, as this process finds it: that is the one the user installed (Quickshell built by hand, say), and a
+    folder behind the system's can't stand in for a tool that the system has. One that others can write to is left out.
+    Decided when the unit is written: the listener writes it again with the same answer, since it looks along this PATH."""
+    folders = list(SYSTEM_PATH)
+    for tool in TOOLS:
+        if not any(os.access(Path(folder) / tool, os.X_OK) for folder in folders):
+            found = shutil.which(tool)
+            if found and _own(Path(found).parent):
+                folders.append(str(Path(found).parent))
+    return 'Environment="PATH={}"'.format(":".join(folders).replace("%", "%%"))
+
+
 def text() -> str:
     """The listener's unit file."""
     run, condition = _run()
@@ -128,6 +198,7 @@ OnFailure={GAVE_UP}
 [Service]
 Type=notify
 ExecStart={run} iosstudio.calls.listener
+{tools_path()}
 {SERVICE}
 [Install]
 WantedBy=graphical-session.target
@@ -144,6 +215,7 @@ ConditionPathExists={condition}
 
 [Service]
 ExecStart={run} iosstudio.calls.gave_up
+{tools_path()}
 {GAVE_UP_SERVICE}"""
 
 

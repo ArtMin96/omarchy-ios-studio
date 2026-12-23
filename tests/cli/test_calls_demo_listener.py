@@ -52,14 +52,15 @@ def started_by_the_helper(pid: int) -> bool:
 @pytest.fixture
 def demo(tmp_path):
     """A demo with nothing set but IOSSTUDIO_DEMO, in folders of its own: (environment, the folder of its socket)."""
-    folder = short_dir("d-")                                            # of this test run, and short: a socket goes there
-    env = isolated_env(tmp_path, IOSSTUDIO_DEMO="ready", IOSSTUDIO_RUNTIME_DIR=str(folder), PATH="/usr/bin:/bin")
+    base = short_dir("d-")                                              # of this test run, and short: a socket goes there
+    folder = base / "ios-studio-demo"                                   # a demo's own folder in it
+    env = isolated_env(tmp_path, IOSSTUDIO_DEMO="ready", IOSSTUDIO_RUNTIME_DIR=str(base), PATH="/usr/bin:/bin")
     env.pop("IOSSTUDIO_DEMO_CALLS", None)
     yield env, folder
     left = listener_at(folder)
     if left and started_by_the_helper(left):                             # a test that failed half-way
         os.kill(left, signal.SIGKILL)
-    shutil.rmtree(folder, ignore_errors=True)
+    shutil.rmtree(base, ignore_errors=True)
 
 
 def data(reply) -> dict:
@@ -176,7 +177,7 @@ def test_a_listener_that_was_started_by_hand_is_used_and_left_alone(demo, tmp_pa
     (tmp_path / "hand").mkdir()
     listener = ListenerProcess(tmp_path / "hand", None, IOSSTUDIO_DEMO="ready")
     try:
-        env = {**env, "IOSSTUDIO_RUNTIME_DIR": str(listener.runtime)}
+        env = {**env, "IOSSTUDIO_RUNTIME_DIR": str(listener.base)}
         assert data(helper_json("calls", "status", env=env))["running"] is False        # it is there, the switch is off
         assert data(helper_json("calls", "enable", env=env))["running"] is True
         assert listener_at(listener.runtime) == listener.proc.pid

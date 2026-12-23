@@ -31,7 +31,8 @@ iPhone ── Bluetooth HFP ── WirePlumber (org.pipewire.Telephony) ── D
     notification service is another program, so no name and no number goes there. It is sent over D-Bus and marked
     `transient`, which keeps it out of the notification history.
   - A popup that hangs counts as a crash too: see [`ping`](#ping-listener--popup).
-  - Its environment has `IOSSTUDIO_RUNTIME_DIR` (the folder of the listener that started it),
+  - Its environment has `IOSSTUDIO_RUNTIME_DIR` (the folder that holds the folder of the listener that started it: the
+    popup finds the socket by the same rule, see [Socket](#socket)),
     `QS_DISABLE_CRASH_HANDLER=1` (Quickshell would otherwise start the config again by itself, unseen by the listener,
     next to a crash report window), `QS_DISABLE_FILE_WATCHER=1` and `QS_NO_RELOAD_POPUP=1`.
   - It ends with the listener, also when the listener crashes (`setpriv --pdeathsig`, and the unit's control group).
@@ -39,17 +40,22 @@ iPhone ── Bluetooth HFP ── WirePlumber (org.pipewire.Telephony) ── D
 
 ## Socket
 
-`calls.sock` in the runtime folder:
+`calls.sock` in a folder of the listener's own, in the runtime folder:
 
 | | Folder |
 |---|---|
-| `IOSSTUDIO_RUNTIME_DIR` is set | that folder itself (unlike the device daemon, which adds `ios-studio/` to it) |
 | a demo (`IOSSTUDIO_DEMO` or `IOSSTUDIO_DEMO_CALLS` is set) | `$XDG_RUNTIME_DIR/ios-studio-demo/`, so it never meets the real listener |
 | else | `$XDG_RUNTIME_DIR/ios-studio/` |
 
+`IOSSTUDIO_RUNTIME_DIR`, when it is set, stands in for `$XDG_RUNTIME_DIR` in both rows, as it does for the device
+daemon: the socket is `<that folder>/ios-studio/calls.sock`. The listener closes its own folder to everybody else
+(0700) and deletes in it what a crash left behind (`call-photos/`, `phonebook-…/`, `call-times.json`). It never does
+either to the folder that a variable names, which can hold other things.
+
 Without `XDG_RUNTIME_DIR` the helper and the listener take `/run/user/<uid>`; the app and the popup
 (`services/CallSocket.qml`) then have no socket at all, which no window can meet: a Wayland client always has that
-variable (`tests/helper/test_calls_socket_path.py` has every case).
+variable (`tests/helper/test_calls_socket_path.py` has every case). A folder whose name is too long for a socket in
+it (107 bytes with `/ios-studio/calls.sock`) ends the listener for good: see [The units](#the-units).
 
 Folder 0700, socket 0600, and the peer's uid (SO_PEERCRED) must be the listener's. One listener per folder
 (`calls.lock`). JSON lines, at most 16 KB each way per line; at most 8 clients, each with at most 16 commands waiting for
@@ -58,7 +64,8 @@ in for one command, sent within a second, and are disconnected after its answer:
 
 ### State (listener → client)
 
-Sent on connect and after every change. Always the whole state: the newest line wins.
+Sent on connect and after every change. Always the whole state: the newest line wins. No line is sent for an event
+that changed nothing in it, so two lines in a row always differ in more than `seq`.
 
 ```json
 {"event": "state", "seq": 12, "service": "ready", "sound": "computer", "muted": false,
@@ -70,7 +77,7 @@ Sent on connect and after every change. Always the whole state: the newest line 
 
 | Field | Values |
 |---|---|
-| `event`, `seq` | `state`, and a number that goes up by one with every change. It starts from the beginning again with a new listener, so it only orders the lines of one connection |
+| `event`, `seq` | `state`, and a number that goes up by one with every state that is sent. It names the same state for every client: one that connects gets the newest number, not one of its own. It starts from the beginning again with a new listener, so it only orders the lines of one connection |
 | `service` | `ready`, `no-telephony` (PipeWire's service isn't there, or hasn't said yet which phones it has: when that question fails it is asked again after 1, 5 and 25 s, then not until the sound service starts again), `no-bluetooth` (no adapter, or it is off) |
 | `sound` | `computer`, or `iphone` (the call's sound stays on the iPhone) |
 | `muted` | the microphone of the call is muted, as PipeWire reports it: by `mute`, or in a volume mixer. WirePlumber puts a mixer's mute on the stream of that iPhone's next call too. Nobody muted that call, so the listener takes it off the first stream of a call that began while it ran: once, and `muted` stays `false` meanwhile (`true` if PipeWire refuses). A mixer's mute that comes later in the call is the user's and stays, also over the new stream at the answer. So does one that the listener finds when it starts in the middle of a call, or when an iPhone connects in one: nobody knows who set it |
@@ -272,12 +279,12 @@ The state has just `"book": 7`, a counter that goes up when either list changed;
 
 | Command | Answer |
 |---|---|
-| `calls status` | `{enabled, running, sound, contacts, requirements: [{id, ok, message, fix}]}` from files, systemd, BlueZ's `Powered` and, while the listener runs, its state line. Quick, changes nothing |
+| `calls status` | `{enabled, running, sound, contacts, requirements: [{id, ok, message, fix}]}` from files, systemd, BlueZ's `Powered` and, while the listener runs, its state line. Quick, changes nothing. When a part hangs it still answers, in 6 s at most, far inside the 20 s that the app waits: systemd has 5 s for this question (then `enabled` is what the files say and `running` is false), the listener 1 s after it, and Bluetooth is asked beside the two, of one adapter after the other until one is on or one doesn't answer (4 s) |
 | `calls enable` | writes both units ([below](#the-units)) and starts the listener, then the same object. A listener that already runs is started again only when its own unit file changed. It returns when the listener takes clients, or when systemd has given up on it: about 10 s for one that fails at its start. Without systemd it answers `no-systemd` and writes nothing |
 | `calls restart` | for the app's "Start it again", when calls are on and the listener doesn't answer: writes the units for this folder when they differ, takes the listener out of a start limit and starts a new process in place of whatever is there (`systemctl restart`), then the same object. The switch stays on: what fails is the start (`systemd`, "The background service for calls didn't start."), and nothing is turned off on the way. Nothing when calls are off |
 | `calls contacts --on` / `--off` | saves the choice, then tells the listener and waits until it has followed; one that can't be told is restarted. Then the same object, or `not-told` when the listener still does otherwise. `--on` while it is on tries again |
 | `calls contacts --install` | installs `bluez-obex` with one `pkexec` (Setup's root tasks) and reads the contacts when they are on. JSON lines: `step`, `progress`, `log`, then `done` with the same object in `data` |
-| `calls disable` | stops the listener, removes both units and deletes what a crashed listener left in the runtime folder (photos, phonebook files, `call-times.json`), then the same object. Nothing when calls are off. The choices stay: `calls.json`, `calls-contacts.json` and the popup's place (`calls-popup.json`) have no number and no name, and are there again when calls are turned on |
+| `calls disable` | stops the listener, removes both units and deletes what a crashed listener left in its folder (photos, phonebook files, `call-times.json`), then the same object. Nothing when calls are off. The choices stay: `calls.json`, `calls-contacts.json` and the popup's place (`calls-popup.json`) have no number and no name, and are there again when calls are turned on |
 | `calls refresh` | for `install.sh`, after an update or a move: when the units are there, writes both for this folder and restarts the listener. During a call the listener isn't touched and renews itself after it. One that had failed is started. Then the same object |
 
 `contacts` is true or false: what the running listener does, else the saved choice (`calls-contacts.json`, which the listener
@@ -305,7 +312,7 @@ Those of this group:
 | `bad-args` | `calls contacts` without exactly one of `--on`, `--off` and `--install` | none |
 | `no-systemd` | this computer has no `systemctl`: `enable`, before anything is written, and any other command that has to ask systemd. Nothing in the app can change that | none |
 | `systemd` | `systemctl` refused: the listener didn't start, restart or stop. `detail` has what it printed | Settings |
-| `systemd-timeout` | `systemctl` didn't answer in 25 s | Settings |
+| `systemd-timeout` | `systemctl` didn't answer in 25 s, or everything that one command asked of systemd took 30 s together. The app waits 40 s for a command (`services/CallSetupService.qml`), so this reason arrives before the app gives up | Settings |
 | `unsafe-path` | iOS Studio's folder name has a quote, a backslash or a line break, which a unit file can't hold. Nothing is written | Settings |
 | `not-told` | `contacts`: the listener still does otherwise after it was told and restarted | Settings |
 | `not-installed` | `contacts --install`: the package is installed, and obexd's service file still isn't there | Try again |
@@ -332,6 +339,25 @@ texts are in `features/calls/unit.py`, with the reason beside each line.
 - `ios-studio-calls-failed.service` runs `helper/run.py iosstudio.calls.gave_up` once. Only the listener's `OnFailure=`
   starts it.
 
+What both run with doesn't depend on what the session left in the service manager's environment:
+
+- **`Environment="PATH=…"`.** The session's PATH has folders of the home directory before `/usr/bin`, and the listener
+  starts `qs`, `setpriv`, `pw-dump`, `pw-cli`, `busctl` and `systemctl` by name: a file there with one of these names
+  (a version manager's shim, a wrapper) would run in its place. The units' PATH is `/usr/local/bin:/usr/bin:/bin`. A
+  tool that is in none of these, a Quickshell that somebody built say, adds the folder where the helper finds it, after
+  the three, so nothing else in that folder stands in for a tool that the system has. A folder that its group or
+  everybody can write to, or that belongs to another user, is left out. It is decided whenever the units are written
+  (`calls enable`, `restart`, `refresh`, and the listener after an update).
+- **`UnsetEnvironment=…`.** Every switch of demos and tests that the listener's code reads (`IOSSTUDIO_DEMO`,
+  `IOSSTUDIO_DEMO_CALLS`, `IOSSTUDIO_DEMO_CONTACTS`, `IOSSTUDIO_DEMO_POPUP`, `IOSSTUDIO_DEMO_DELAY`,
+  `IOSSTUDIO_CALLS_STATUS_TIMEOUT`, `IOSSTUDIO_CALLS_COMMAND_TIMEOUT`, `IOSSTUDIO_PORTAL_PYTHON`): with one of them
+  in the session, the unit would otherwise run the made-up iPhone. A demo's listener is started by the helper, never
+  by a unit. `IOSSTUDIO_RUNTIME_DIR` stays: it says where the socket is, and the app, the helper and the listener
+  have to agree on that. `tests/cli/test_calls_unit_environment.py` keeps the list complete.
+- **No core dump** twice: `LimitCORE=0` here, and the listener sets the same limit itself as its first step, for one
+  that runs without a unit (a demo's, or one started by hand). What it starts inherits it: the popup, `pw-dump`,
+  `pw-cli`.
+
 How the listener can end:
 
 | Exit | Meaning | systemd then |
@@ -340,7 +366,7 @@ How the listener can end:
 | 1 | the session bus is gone, or an error nobody expected | starts it again |
 | 75 | another listener holds `calls.lock` | starts it again |
 | 76 | its unit file changed, and the last call is over | starts it again with the new unit; not a failure |
-| 78 | PyGObject is missing: trying again doesn't help | gives up at once |
+| 78 | PyGObject is missing, or the runtime folder's name is too long for a socket in it: trying again doesn't help. One line in the journal says which | gives up at once |
 
 New code alone is no exit: between calls the listener replaces itself with the new program (`exec`), and systemd sees
 the same process go on.
