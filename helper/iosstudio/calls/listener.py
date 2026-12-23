@@ -20,7 +20,7 @@ from iosstudio.calls import protocol, settings, times
 from iosstudio.calls.commands import Commands
 from iosstudio.calls.lists import Lists
 from iosstudio.calls.mic import Microphone, Mute
-from iosstudio.calls.model import COMPUTER, IPHONE, RINGING, Phone, State
+from iosstudio.calls.model import COMPUTER, IPHONE, NO_TELEPHONY, RINGING, Phone, State
 from iosstudio.calls.phonebook import Phonebook
 from iosstudio.calls.popup import Popup
 from iosstudio.calls.server import MAX_PATH, Client, Server, prepare_dir
@@ -34,6 +34,7 @@ log = logging.getLogger("calls")
 # 78: something that trying again doesn't change. The unit doesn't start the listener again after it, and says so, once.
 EXIT_BUSY, EXIT_RENEW, EXIT_FOR_GOOD = 75, 76, 78
 STOP_TIMEOUT = 3.0      # for the iPhone and PipeWire to take back what we set; systemd gives us 10
+UNASKED = "?"           # State.source until D-Bus has said whether the sound service is there (then its name, or "")
 SWITCH = 0.001          # seconds a thread may keep Python from the calls: the contacts are parsed in one
 
 
@@ -68,7 +69,7 @@ class Listener:
                  phonebook_class: type[Phonebook] = Phonebook):
         self.demo = demo
         self.folder = path.parent
-        self.state = State(sound=settings.sound(demo), times=times.load(self.folder))
+        self.state = State(sound=settings.sound(demo), times=times.load(self.folder), source=UNASKED)
         self.server = Server(path, self.state.public, self._handle)
         self.backend = backend_class(self.state, self.changed, self.audio_changed, self.lost)
         self.mute = Mute(self.state, mic, self.changed, self.server.tasks.start)
@@ -81,7 +82,7 @@ class Listener:
         self.restart = self.failed = False
         self._push: asyncio.Handle | None = None
         self._phones: dict[str, Phone] = {}      # as of the last _changed()
-        self._in_call = False
+        self._in_call = self._calls_known = False
         self._times = {path: since for (_source, path), since in self.state.times.items()}       # what times.py has
         self._files = code_files()               # once: a module that is loaded later isn't an update
         self._code, self._unit = stamp(*self._files), stamp(settings.unit_file())
@@ -108,6 +109,10 @@ class Listener:
         if bool(self.state.calls) is not self._in_call:
             self._in_call = not self._in_call
             (self.first_call_began if self._in_call else self.last_call_ended)()
+        if self.knows_calls() is not self._calls_known:
+            self._calls_known = not self._calls_known
+            if self._calls_known:
+                self.renew_code()                # it may have waited for this
         self.mute.look()
         self._name_callers()
         self.server.push()
@@ -204,11 +209,24 @@ class Listener:
 
     # ---------------------------------------------------------------- run
 
+    def knows_calls(self) -> bool:
+        """Whether the state has the calls there are. A listener that has just started, maybe in the middle of a call, has
+        none until the sound service (PipeWire) has said which iPhones it has, and then which calls each of them has."""
+        state = self.state
+        if self.demo or not state.source:
+            return True                                 # without the sound service there are no calls
+        if state.source == UNASKED:
+            return False
+        # A phone that announces itself before the list of phones came is asked for its calls after that list, and answered
+        # after it. So the calls of all phones are only here when the list is.
+        return all(p.listed for p in state.phones.values()) if state.phones else state.service != NO_TELEPHONY
+
     def renew_code(self) -> None:
-        """An update replaced our code or our unit: start again with it, between calls."""
+        """An update replaced our code or our unit: start again with it, between calls. "No call" has to be known for that
+        (knows_calls): until then it waits, and _changed() comes back to it."""
         file = stamp(settings.unit_file())
         self.new_unit = bool(file) and file != self._unit and "INVOCATION_ID" in os.environ
-        if self.state.calls or self.stopping.is_set() or self._renewing:
+        if self.state.calls or not self.knows_calls() or self.stopping.is_set() or self._renewing:
             return
         if stamp(*self._files) != self._code or self.new_unit:
             log.info("%s, starting again", "the unit is a new one" if self.new_unit else "iOS Studio was updated")
@@ -224,7 +242,7 @@ class Listener:
             log.warning("the unit is old: %s", type(exc).__name__)
         finally:
             self._renewing = False
-        self.renew_code()                               # now, or after the last call
+        self.renew_code()                               # now, when the calls are known, or after the last one
 
     def client_came(self, client: Client) -> None:
         self.renew_code()

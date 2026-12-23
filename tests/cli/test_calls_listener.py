@@ -995,22 +995,26 @@ def test_new_code_under_an_old_unit_renews_the_unit(bus, tmp_path, in_call):
     old = SERVICE.replace(" AF_BLUETOOTH", "")
     assert old != SERVICE
     file.write_text(f"[Service]\n{old}")
+    bus.op("bluez")
     bus.op("service")
     bus.op("connect")
     if in_call:
         bus.op("call", State="active", LineIdentification=ANNA)
-    listener = ListenerProcess(tmp_path, bus, INVOCATION_ID="1")
+    listener = ListenerProcess(tmp_path, bus, autostart=False, INVOCATION_ID="1")
     try:
         if in_call:
+            listener.start()
             c = listener.client()
             c.calls("active")
-        until(lambda: (listener.qs / "systemctl").exists(), "systemd to read the new unit")
-        assert SERVICE in file.read_text()
-        if in_call:
+            until(lambda: (listener.qs / "systemctl").exists(), "systemd to read the new unit")
+            assert SERVICE in file.read_text()
             assert c.command("hide", calls=[])["ok"]       # it is still there, with the new unit written
             bus.op("end", call=1)
             c.calls()                                      # the call first: its end is told before the listener leaves
+        else:
+            listener.spawn()                               # it may be through before anybody could see it listen
         assert listener.proc.wait(15) == 76
+        assert SERVICE in file.read_text()
         assert (listener.qs / "systemctl").read_text() == "--user daemon-reload\n"
         listener.start()                                   # systemd, with the new unit
         again = listener.client()
@@ -1018,6 +1022,35 @@ def test_new_code_under_an_old_unit_renews_the_unit(bus, tmp_path, in_call):
         assert again.command("hide", calls=[])["ok"]
         assert listener.stop() == 0                        # once: this one ran until it was told to stop,
         assert (listener.qs / "systemctl").read_text() == "--user daemon-reload\n"      # and found nothing to renew
+    finally:
+        listener.stop()
+
+
+def test_a_new_unit_waits_until_the_calls_are_known(bus, tmp_path):
+    """A listener that starts in the middle of a call hears of it a moment later. With its new unit written before that,
+    "no call yet" isn't "no call": it must not start again under the call."""
+    file = tmp_path / "config/systemd/user/ios-studio-calls.service"
+    file.parent.mkdir(parents=True)
+    file.write_text("[Service]\n" + SERVICE.replace(" AF_BLUETOOTH", ""))
+    bus.op("bluez")
+    bus.op("service")
+    bus.op("connect")
+    bus.op("call", State="active", LineIdentification=ANNA)
+    bus.op("hang", methods=["GetManagedObjects"])          # PipeWire takes its time to say which phones it has
+    listener = ListenerProcess(tmp_path, bus, {"telephony.RELIST": 0.01}, autostart=False, INVOCATION_ID="1")
+    try:
+        listener.spawn()
+        until(lambda: SERVICE in file.read_text() and bus.op("held") or listener.proc.poll() is not None, "the new unit")
+        until(lambda: listener.listens() or listener.proc.poll() is not None, "the listener's socket")
+        assert listener.proc.poll() is None, listener.log()
+        c = listener.client()                              # one that comes makes it look for an update as well
+        assert c.command("hide", calls=[])["ok"]
+        bus.op("hang", methods=[])
+        bus.op("release", error=["org.freedesktop.DBus.Error.Failed", "busy"])        # it asks again, and is told
+        c.calls("active")
+        bus.op("end", call=1)
+        c.calls()
+        assert listener.proc.wait(15) == 76
     finally:
         listener.stop()
 

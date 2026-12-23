@@ -15,8 +15,9 @@ iPhone ── Bluetooth HFP ── WirePlumber (org.pipewire.Telephony) ── D
   by themselves: the 5 s before it connects an iPhone for calls and that attempt (`connecting`), the list of phones
   asked for again (`service`), a planned or running read of the contacts, and `contacts-watch`. It starts the popup when
   a call appears and keeps no history. No number, name or raw error text is in its log (the journal). After an update it
-  starts again with the new code, or with a new unit file (exit 76), between calls. New code that finds itself under an
-  older unit writes the new one first: the old one can forbid what the code needs.
+  starts again with the new code, or with a new unit file (exit 76), between calls: one that started a moment ago first
+  waits until PipeWire has said which calls there are. New code that finds itself under an older unit writes the new one
+  first: the old one can forbid what the code needs.
 - **What outlives the listener in a call**: the call itself, a mute (see `mute`) and `since`. For the last one there is
   `call-times.json` (0600) in the socket's folder while a call is active: PipeWire's name on the bus, its path and the
   start time of each call, no number or name. It counts only for the same PipeWire, and goes with the last call.
