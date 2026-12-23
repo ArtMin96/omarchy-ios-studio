@@ -43,7 +43,7 @@ Item {
     let i = Model.pageIndex(root.currentPage)
     return i >= 0 ? Model.PAGES[i].label : ""
   }
-  // Model's groups with "Pages" (1–8) after the first one.
+  // Model's groups with "Pages" (1–9) after the first one.
   readonly property var groups: {
     let g = Model.shortcutGroups()
     let pages = { title: "Pages", grid: true, entries: Model.PAGES.map(function(p, i) { return { keys: String(i + 1), text: p.label, glyph: p.glyph } }) }

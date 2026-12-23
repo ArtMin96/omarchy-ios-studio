@@ -16,6 +16,10 @@ import "../../core"
 //   disabled: true dims and ignores clicks but keeps hover, so `tooltip` can say why.
 //             Use it whenever the tooltip explains the disabled state ("Connect your iPhone first").
 //   hasCursor: draws the hover look (keyboard cursor in dialogs)
+//   target: what a click acts on, as text, when that can change while the button stays (a list's row, a call). A press
+//             counts only for the target it began on; with null the button takes none.
+//   strict: the target also changes by itself. Then it has to be the one the pointer came to: a button that became
+//             another one's under a resting pointer waits until the pointer has left it once.
 //
 //   ActionButton { text: "Install everything"; glyph: Model.Glyph.download; kind: "primary"; onClicked: … }
 Rectangle {
@@ -29,8 +33,13 @@ Rectangle {
   property string tooltip: ""
   property bool compact: false
   property bool disabled: false
-  readonly property bool interactive: root.enabled && !root.disabled && !root.busy
-  readonly property bool hot: (mouse.containsMouse && !root.disabled) || root.hasCursor
+  property var target: undefined
+  property bool strict: false
+  property var _came: undefined            // the target when the pointer came
+  property var _pressed: undefined         // and when the button went down
+  readonly property bool _sure: root.target !== null && (!root.strict || !mouse.containsMouse || root._came === root.target)
+  readonly property bool interactive: root.enabled && !root.disabled && !root.busy && root._sure
+  readonly property bool hot: (mouse.containsMouse && !root.disabled && root._sure) || root.hasCursor
 
   signal clicked()
   signal hovered(bool isHovered)
@@ -91,8 +100,9 @@ Rectangle {
     hoverEnabled: true
     acceptedButtons: Qt.LeftButton
     cursorShape: root.interactive ? Qt.PointingHandCursor : Qt.ArrowCursor
-    onClicked: if (root.interactive) root.clicked()
-    onContainsMouseChanged: root.hovered(containsMouse)
+    onPressed: root._pressed = root.interactive ? root.target : null
+    onClicked: if (root.interactive && (root.target === undefined || root._pressed === root.target)) root.clicked()
+    onContainsMouseChanged: { root._came = root.target; root.hovered(containsMouse) }
   }
 
   PanelToolTip {

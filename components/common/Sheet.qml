@@ -126,15 +126,17 @@ Item {
 
         Flickable {
           id: flick
+          readonly property real bleed: Theme.gapXs      // room for focus rings, which are drawn outside their field
           Layout.fillWidth: true
           Layout.fillHeight: true
-          Layout.preferredHeight: body.implicitHeight
-          contentHeight: body.implicitHeight
+          Layout.margins: -bleed
+          Layout.preferredHeight: contentHeight
+          contentHeight: body.implicitHeight + bleed * 2
           contentWidth: width
           clip: true
           boundsBehavior: Flickable.StopAtBounds
           ScrollBar.vertical: ScrollBar { policy: flick.contentHeight > flick.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
-          ColumnLayout { id: body; width: parent.width; spacing: Theme.gapLg }
+          ColumnLayout { id: body; x: flick.bleed; y: flick.bleed; width: flick.width - flick.bleed * 2; spacing: Theme.gapLg }
         }
 
         // Buttons sit at the right content edge, 8 px apart, the primary one last.

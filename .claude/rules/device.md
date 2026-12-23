@@ -31,6 +31,8 @@ Wire format: [docs/deviced-protocol.md](../../docs/deviced-protocol.md).
   leaves it changed.
 - One installed app: `find_app()` in `features/apps/lookup.py` or `INDEX.lookup(...)` (the cached
   `AppIndex`), never a full app list with every attribute. Call `INDEX.invalidate(udid)` after install or uninstall.
+- A command that starts, stops, reads or presses in an app calls `refuse_private()` (`features/apps/private.py`)
+  before it opens anything on the iPhone; `tests/helper/test_dev_ui_private_apps.py` has the table.
 - Errors: `raise err(code, message, fix, detail)` with plain language; other exceptions go through
   `classify()`.
 

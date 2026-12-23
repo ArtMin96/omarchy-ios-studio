@@ -20,6 +20,12 @@ Full explanation: [docs/mcp.md#for-tool-authors](../../docs/mcp.md#for-tool-auth
   `MaxBytes`, …). A parameter a second module needs moves there. Background work is named `job_id`.
 - Description at most 400 characters (what, when, job/dry-run/needs-the-human); parameter descriptions are
   short phrases; details go in `mcp/iosstudio_mcp/guide.md`. `tests/mcp/test_mcp_slim.py` checks the size.
+- Nothing for phone calls, contacts or recent calls: no tool, parameter, resource or `ios_open_app` page, and no
+  code that names the helper group `calls` or the calls listener (SECURITY.md). `tests/mcp/test_mcp_no_calls.py`
+  checks it; don't loosen that test to add one.
+- The iPhone's own apps for calls, contacts and messages are refused by the device daemon (`private-app`,
+  `helper/iosstudio/device/features/apps/private.py`), not by the tools: pass the bundle id on and let the error
+  through. A tool with a parameter that names an app goes in the table of `tests/mcp/test_mcp_private_apps.py`.
 
 ## Time
 
@@ -36,7 +42,7 @@ Full explanation: [docs/mcp.md#for-tool-authors](../../docs/mcp.md#for-tool-auth
 - Fits the budget (12 KB default, `core/budget.py`): lists paged (`page_of`, `fit_page`, `paginate`
   cursors), long text clipped (`take`, `clip`), big results saved with `spill()` to the cache and returned as
   a path. No image bytes unless the caller asks (`include_image=true`).
-- Errors are one line with a next step: phone calls go through `await dcall(state, "cmd", {...},
+- Errors are one line with a next step: requests to the iPhone go through `await dcall(state, "cmd", {...},
   hints={"code": "Next step."})`; add common codes to `core/errors.py`. Don't catch and re-raise to reword.
 - Files the server stores are pruned; jobs finish or get cancelled when the server exits.
 

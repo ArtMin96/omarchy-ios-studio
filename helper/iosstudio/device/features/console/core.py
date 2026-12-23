@@ -36,6 +36,7 @@ import time
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable
 
+from iosstudio.device.features.apps.private import refuse_private
 from iosstudio.device.kit import CursorRing
 
 MAX_LINE = 8192             # bytes kept of one line; the rest is counted in `cut`
@@ -384,6 +385,7 @@ def register_commands(reg, backend) -> dict[str, ConsoleSession]:
         bid = str(a.get("bundleId") or "").strip()
         if not bid:
             raise E("bad-args", "Which app? (bundleId missing)")
+        refuse_private(bid)
         sess = ConsoleSession(f"c{next(ids)}", bid, a.get("name"))
         client = ctx.client() if hasattr(ctx, "client") else None
         sess.owner = getattr(client, "name", "") or ""

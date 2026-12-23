@@ -28,7 +28,7 @@ device daemon:
 ```bash
 t=$(mktemp -d)
 export XDG_STATE_HOME=$t/state XDG_CONFIG_HOME=$t/config XDG_CACHE_HOME=$t/cache XDG_DATA_HOME=$t/data
-export IOSSTUDIO_RUNTIME_DIR=$t/run    # the daemon socket and watch mode (keep XDG_RUNTIME_DIR: Wayland lives there)
+export IOSSTUDIO_RUNTIME_DIR=$t/run    # the sockets (daemon, phone calls) and watch mode (keep XDG_RUNTIME_DIR: Wayland lives there)
 export IOSSTUDIO_DEMO=1
 ```
 
@@ -38,6 +38,7 @@ export IOSSTUDIO_DEMO=1
 | The helper | `bin/iosstudio-helper setup check`, `bin/iosstudio-helper projects list` |
 | The device daemon | `python3 helper/run.py iosstudio.device.client device.info` (starts the demo daemon on demand); `… daemon.features`; `… daemon.shutdown '{"all": true}'` |
 | The MCP server | `bin/iosstudio-mcp` (stdio; builds its venv under `$XDG_DATA_HOME` on first run). To call tools without an agent, see [docs/mcp.md](docs/mcp.md#demo-mode) (MCP Inspector) |
+| Phone calls | Turn on phone calls on the demo's Calls page (or `bin/iosstudio-helper calls enable`): that starts a demo listener with a made-up iPhone, which ends with `calls disable` or with the program that started it. A ringing call, the popup and the guided setup: `IOSSTUDIO_DEMO_CALLS`, see [docs/development.md](docs/development.md#running-from-source) |
 
 ## Tests and checks
 
@@ -46,8 +47,9 @@ export IOSSTUDIO_DEMO=1
 | Helper and daemon modules, in process (stdlib only) | `tests/helper/` | `.venv/bin/pytest tests/helper` |
 | The helper as a subprocess, with fake xtool/swift (`slow`) | `tests/cli/` | `.venv/bin/pytest tests/cli` |
 | MCP tools (`mcp`) | `tests/mcp/` | `.venv/bin/pytest tests/mcp` |
-| QML core (`Resource`, `lib/Model.js`); needs `qmltestrunner` from `qt6-declarative`, skipped without it | `tests/qml/` | `.venv/bin/pytest tests/qml` |
-| Real Swift toolchain and network (`slow`, `network`) | `tests/e2e/` | `.venv/bin/pytest tests/e2e -m ""` |
+| QML core (`Resource`, the services' logic, `lib/*.js`); needs `qmltestrunner` from `qt6-declarative`, skipped without it. And the calls popup's real window on a compositor without a screen (`test_calls_popup_window.py`; needs `sway`, `grim`, `qs`; skipped without them) | `tests/qml/` | `.venv/bin/pytest tests/qml` |
+| QML pages and components with real clicks and keys, offscreen | `tests/qml/ui/` | `.venv/bin/pytest tests/qml/test_qml_ui.py` |
+| Real Swift toolchain and network (`slow`, `network`); the calls popup under the real listener (needs `sway`, `grim`, `qs`) | `tests/e2e/` | `.venv/bin/pytest tests/e2e -m ""` |
 | Everything CI runs | `tests/` | `.venv/bin/pytest` (skips `network`; `-m "not slow"` for a quick run) |
 
 ```bash
@@ -58,6 +60,12 @@ export IOSSTUDIO_DEMO=1
 Tests never need xtool, pymobiledevice3, an iPhone or your home folder: `tests/conftest.py` isolates every
 XDG folder, and `tests/support/` has the fakes (`isolated_env()`, `helper_json()`, fake tools, `FakeMCP`,
 a pymobiledevice3 stub). Add tests in a new file named for your change.
+
+Tests never become root and never reach your home folder or your D-Bus: `tests/support/real_system.py` sets the kernel's
+`no_new_privs` flag (a real `pkexec` or `sudo` then can't gain rights), `IOSSTUDIO_NO_ROOT=1` (Setup refuses its root step), a
+`HOME` of the run and bus addresses that lead nowhere, for every process a test starts. A fake `pkexec` on `PATH` is
+skipped, because Setup puts `/usr/bin` first: use `tests/support/fake_root.py`. A test that has to read something from your
+real home folder (a Swift SDK) says so with `real_system.real_home()`, and never writes there.
 
 Every test has a hard limit (`tests/support/hang_guard.py`, loaded by `tests/conftest.py`): a test still running
 after `IOSSTUDIO_TEST_TIMEOUT` seconds (default 600; `0` turns it off) ends the whole run with exit status 1 and
@@ -108,7 +116,7 @@ Put it in the area's module in `mcp/iosstudio_mcp/tools/` (a new module goes in 
       uses `job_id`, never a `<feature>_id`.
 - [ ] Answers within 25 s: step timeouts go through `deadline.clamp()`; longer work is a job
       (`state.jobs.run(...)`, then `follow_job()` and `still_running()`).
-- [ ] No blocking I/O in the handler (`asyncio.to_thread`, bounded reads); phone calls go through `dcall()`.
+- [ ] No blocking I/O in the handler (`asyncio.to_thread`, bounded reads); requests to the iPhone go through `dcall()`.
 - [ ] Imports only `core/` and `backends/`, never another tool module.
 - [ ] Description at most 400 characters; details go to `mcp/iosstudio_mcp/guide.md` (`iosstudio://guide`).
 - [ ] Works in demo mode; a test in `tests/mcp/`; the tool table in `docs/mcp.md` updated
@@ -158,7 +166,8 @@ the design system in `components/common/` (docs/components.md › Design languag
 show a shortcut. Colours come from `Commons.Color.*` / `Theme`, never hex; category hues only for icon badges and
 charts. Destructive actions go through `app.confirm(...)`. Check the view in demo mode with zoomed screenshots
 (one left edge per page, icon and text alignment, spacing, narrow widths). APIs:
-[docs/components.md](docs/components.md).
+[docs/components.md](docs/components.md). A new component in `components/common/` needs its line in that folder's `qmldir`
+(`Name 1.0 Name.qml`), or no page finds it; `tests/qml/test_calls_popup_start.py` names a missing one.
 
 ### Change what runs as root
 

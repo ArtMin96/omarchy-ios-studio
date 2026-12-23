@@ -30,6 +30,7 @@ MODULES = {
     "hotreload": "hotreload",
     "test": "testing",
     "updates": "updates",
+    "calls": "calls",
 }
 # one-word commands -> group + action
 ALIASES = {"format": ["projects", "format"], "format-lint": ["projects", "format-lint"]}

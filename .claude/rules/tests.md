@@ -13,8 +13,9 @@ Reference: [docs/development.md#tests](../../docs/development.md#tests).
 | `tests/helper/` | helper and daemon modules in process, stdlib + pytest only | none |
 | `tests/cli/` | the helper as a subprocess with fake tools | `slow` |
 | `tests/mcp/` | MCP tools through the real `@tool` wrapper | `mcp` |
-| `tests/qml/` | `tst_*.qml` for `core/Resource.qml`, `lib/Model.js` (qmltestrunner) | none |
-| `tests/e2e/` | real Swift toolchain; add `network` if it needs the internet | `slow` |
+| `tests/qml/ui/` | `tst_*.qml` that click and type at real pages and components, offscreen (stand-ins: `tests/support/qml/`) | none |
+| `tests/qml/` | `tst_*.qml` for `core/Resource.qml`, the services' logic and `lib/*.js` (qmltestrunner); `test_calls_popup_window.py`: the calls popup's real window on a compositor without a screen (`support/headless.py`; needs `sway`, `grim`, `qs`) | none |
+| `tests/e2e/` | real Swift toolchain; add `network` if it needs the internet. `test_calls_popup.py`: the popup under the real listener (same compositor, Omarchy's own UI kit) | `slow` |
 
 - Put new tests in a new file named for your change; fixtures in `tests/fixtures/<area>/`.
 - `tests/helper` and `tests/cli` must not import mcp, pydantic or Pillow at module level (CI runs them with
@@ -29,6 +30,11 @@ Reference: [docs/development.md#tests](../../docs/development.md#tests).
 - `support.pmd3_stub.stub_pmd3()`: import real device features without pymobiledevice3.
 - `support.devtest`: `isolate()`, `Svc`, `FakeClock` for `test_dev_*.py` (they also run under plain unittest).
 - `support.projects`: `app_project`, `package_project`, `project_with_files`.
+- Phone calls: `support.calls` (a private bus with `fake_telephony.py`, the real listener as a process, a client of its
+  socket, stand-ins for `qs`, `pw-dump`, `pw-cli`), `support.fake_obex` (BlueZ's obexd), `support.calls_socket` (a
+  stand-in listener for the popup), `support.headless` (sway without a screen), `support.short_dir` (`short_dir(prefix)`:
+  a folder with a path short enough for a socket, inside the run's own runtime folder). Numbers and names are obvious
+  placeholders, never real-looking ones.
 
 ## Isolation
 

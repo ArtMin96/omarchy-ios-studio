@@ -6,7 +6,7 @@ import qs.Commons as Commons
 //   "Ctrl+Tab"   one combo: caps joined by a faint "+" (also "Ctrl Tab": a modifier joins the next key)
 //   "j k"        keys side by side (a pair: j down, k up)
 //   "n  a"       two spaces, or " / ": alternatives, with a faint "/" between them
-//   "1 – 8"      a range: a faint "–" between the caps
+//   "1 – 9"      a range: a faint "–" between the caps
 // Given a `width` too narrow for everything on one line, the alternatives stack: one per line, each starting
 // at the left edge, without the "/" (widestAlternative is the narrowest width that never cuts one).
 //   KeyCombo { keys: "Ctrl+Shift+Tab"; compact: true }

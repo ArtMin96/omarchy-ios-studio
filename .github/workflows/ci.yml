@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   python:
-    name: Python ${{ matrix.python }}
+    name: Python ${{ matrix.python }} (${{ matrix.tests }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -27,6 +27,10 @@ jobs:
         # 3.11 is the oldest the helper runs on (it imports tomllib). 3.14 is what Omarchy (Arch) ships
         # today, 3.15 the newest release.
         python: ["3.11", "3.14", "3.15"]
+        # Two jobs for each Python, side by side: "helper" is tests/helper and tests/cli with nothing but pytest
+        # installed, "all" is every test in the dev venv. One after the other in one job they took 11 to 13 of
+        # its 15 minutes, and over 15 with the phone call tests: tests/helper and tests/cli are in both.
+        tests: [helper, all]
     env:
       UV_PYTHON_DOWNLOADS: never   # the venv must use this matrix entry's Python, not a download
     steps:
@@ -35,6 +39,7 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - uses: astral-sh/setup-uv@v10.3.3   # setup-uv publishes no floating major tag
+        if: matrix.tests == 'all'
         with:
           enable-cache: true
           cache-dependency-glob: |
@@ -49,24 +54,49 @@ jobs:
           d="$(find /usr/lib -maxdepth 3 -path '/usr/lib/llvm-*/bin/llvm-symbolizer' 2>/dev/null | sort -V | tail -n1 | xargs -r dirname)"
           if [ -n "$d" ]; then echo "$d" >> "$GITHUB_PATH"; echo "using $d/llvm-symbolizer"; else echo "no llvm-symbolizer: those tests skip"; fi
 
+      # The phone call and file chooser tests run a private D-Bus with services written with PyGObject, under the
+      # system's own Python. Without these packages they skip; here that would be an error.
+      - name: Install PyGObject and dbus-daemon for the D-Bus tests
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends python3-gi gir1.2-glib-2.0 dbus-daemon
+          /usr/bin/python3 -I -c 'import gi; gi.require_version("Gio", "2.0"); from gi.repository import Gio; print("PyGObject", gi.__version__)'
+          echo "IOSSTUDIO_TESTS_DBUS=required" >> "$GITHUB_ENV"
+
+      # The tests of the listener's units run them under the runner's own systemd user manager
+      # (tests/cli/test_calls_unit_limits.py, test_calls_gave_up.py). Without one they skip; here that would be an
+      # error. The QML job's container has no systemd, and runs none of these tests: it doesn't set this.
+      - name: A systemd user manager for the tests of the calls units
+        run: |
+          runtime="/run/user/$(id -u)"
+          XDG_RUNTIME_DIR="$runtime" DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/bus" systemctl --user show -p Version
+          echo "IOSSTUDIO_TESTS_SYSTEMD=required" >> "$GITHUB_ENV"
+
       - name: Compile every Python file
+        if: matrix.tests == 'helper'
         run: python -m compileall -q helper mcp tests
 
       # The helper must stay stdlib-only: run its tests with this Python and nothing but pytest.
       - name: Helper tests, stdlib only (tests/helper, tests/cli)
+        if: matrix.tests == 'helper'
         run: |
           python -m pip install --quiet pytest
-          python -m pytest tests/helper tests/cli
+          python -m pytest tests/helper tests/cli --durations=15
 
       # The dev venv from pyproject.toml: pytest, ruff and the MCP server's dependencies.
       - name: Create the dev venv
+        if: matrix.tests == 'all'
         run: uv sync --group dev --python "$(which python)"
 
+      # What `.venv/bin/pytest` runs on a developer's computer. tests/helper and tests/cli are in it again: here
+      # Pillow and the MCP packages are installed, and the tests that need those skip in the helper job.
       - name: All tests (not network)
-        run: uv run --no-sync pytest -m "not network" --durations=10
+        if: matrix.tests == 'all'
+        run: uv run --no-sync pytest -m "not network" --durations=15
 
       # The same script users run: it creates the venv with uv and installs mcp/requirements.lock (hashes required).
       - name: Create the MCP venv with bin/iosstudio-mcp --prepare
+        if: matrix.tests == 'all'
         run: |
           IOSSTUDIO_MCP_VENV="$RUNNER_TEMP/mcp-venv" bin/iosstudio-mcp --prepare
           "$RUNNER_TEMP/mcp-venv/bin/python" -c 'import sys, mcp, pydantic, PIL; v = "%d.%d" % sys.version_info[:2]; print("venv python", v); assert v == "${{ matrix.python }}", v'
@@ -90,7 +120,7 @@ jobs:
             helper/root/*.sh tests/fixtures/crash-symbolication/build.sh .github/scripts/*.sh
 
   qml:
-    name: QML (qmllint)
+    name: QML (qmllint, tests)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # Arch, like Omarchy: Ubuntu's Qt 6 is older than the QML here, and quickshell is in Arch's extra repo.
@@ -99,8 +129,11 @@ jobs:
       run:
         shell: bash
     steps:
-      - name: Install Qt Declarative and Quickshell
-        run: pacman -Syu --noconfirm --needed qt6-declarative quickshell findutils grep
+      # sway and grim are for the calls popup's real window (tests/qml/test_calls_popup_window.py): a compositor without
+      # a screen, and its screenshots. sway would bring a font of its own (ttf-font, which pacman fills with
+      # gnu-free-fonts): "monospace" would then be another font than here and the tests that measure lines would fail.
+      - name: Install Qt Declarative, Quickshell, pytest, a font, and a compositor without a screen
+        run: pacman -Syu --noconfirm --needed --assume-installed ttf-font qt6-declarative quickshell findutils grep python-pytest ttf-jetbrains-mono-nerd sway grim
       - uses: actions/checkout@v7
       # qs.Commons and qs.Ui are symlinks into Omarchy's shell (made by install.sh), so their imports don't
       # resolve here. qmllint's default levels only fail on syntax errors; unresolved imports, unqualified
@@ -117,3 +150,9 @@ jobs:
             grep -A2 -E '\[syntax\]|^Error:|^Critical:' "$RUNNER_TEMP/qmllint.log" || cat "$RUNNER_TEMP/qmllint.log"
             exit "$status"
           fi
+      # Real clicks and keys on the real pages, offscreen. tests/support/qml/ stands in for Quickshell and Omarchy's UI kit,
+      # so nothing of Omarchy is needed. Without qmltestrunner, sway or grim they would skip; here that is an error.
+      - name: QML tests (tests/qml)
+        env:
+          IOSSTUDIO_TESTS_QML: required
+        run: python -m pytest tests/qml

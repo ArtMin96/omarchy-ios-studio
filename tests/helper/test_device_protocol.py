@@ -26,12 +26,12 @@ from unittest import mock
 from iosstudio.core.output import HelperError
 from iosstudio.device import backend, protocol
 from iosstudio.device.client import DeviceClient, DeviceError
-from support import ROOT
+from support import ROOT, real_system
 from support.pmd3_stub import stub_pmd3
 
 HELPER = ROOT / "helper"
 DEVICED = ROOT / "bin" / "iosstudio-deviced"
-PMD3_PY = Path.home() / "pymobile3-venv" / "bin" / "python"
+PMD3_PY = real_system.real_home() / "pymobile3-venv" / "bin" / "python"
 DAEMON_PY = str(PMD3_PY) if PMD3_PY.exists() else sys.executable
 UDID = "00008150-PROTOCOL"
 

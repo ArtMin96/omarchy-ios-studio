@@ -11,6 +11,8 @@ import "../../lib/Model.js" as Model
 // The fix button opens fix.url when present, else calls app.nav(fix.page, fix) — so a fix with step: "swift"
 // lands on Setup with that step opened. `banner: true` renders a slim inline
 // strip for use above content instead of replacing it.
+// The fix button is the view's call to action ("primary"). Where the view has its primary button already (a step's
+// own button above the strip), say `fixKind: "secondary"`: one solid button per view.
 Item {
   id: root
   property var app: null
@@ -26,6 +28,7 @@ Item {
   Layout.rightMargin: banner && bleed ? -Theme.rowPadX : 0
   property bool showRetry: true
   property string retryText: "Try again"
+  property string fixKind: "primary"
   readonly property var fix: error && error.fix ? error.fix : null
   readonly property string detail: error && error.detail ? String(error.detail) : ""
   property bool _showDetail: false
@@ -33,11 +36,14 @@ Item {
   signal retry()
   signal fixed(var fix)
 
+  // The fix as it is now: whoever hears `fixed` may take the error away (a new try starts clean), and the button still
+  // goes where it said.
   function runFix() {
-    if (!root.fix) return
-    root.fixed(root.fix)
-    if (root.fix.url) Qt.openUrlExternally(root.fix.url)
-    else if (root.app && root.fix.page) root.app.nav(root.fix.page, root.fix)
+    const fix = root.fix
+    if (!fix) return
+    root.fixed(fix)
+    if (fix.url) Qt.openUrlExternally(fix.url)
+    else if (root.app && fix.page) root.app.nav(fix.page, fix)
   }
 
   implicitHeight: banner ? bannerBox.implicitHeight : (col.implicitHeight + (compact ? Theme.gapLg : Style.spacing.huge * 2) * 2)
@@ -54,8 +60,10 @@ Item {
     color: Util.alpha(Theme.errorTint, 0.10)
     border.width: Style.normalBorderWidth
     border.color: Util.alpha(Theme.errorTint, 0.4)
-    // Row anatomy as ListRow: the glyph in a Theme.badgeSize column (ink on its left edge) at Theme.rowPadX,
-    // Theme.gapLg, then the message.
+    // A row's parts: the glyph (ink on the left edge) at Theme.rowPadX, Theme.gapLg, then the message.
+    // Among a card's rows (`bleed`) the glyph stands in ListRow's Theme.badgeSize column, so the message is on the
+    // rows' title x. On its own there is no column to share and the glyph takes only its own width: an empty
+    // column there is a hole between the two.
     RowLayout {
       id: bannerRow
       anchors.fill: parent
@@ -67,9 +75,10 @@ Item {
       // the glyph centred on the message's first line, not on the whole block (one line: all centred)
       FontMetrics { id: bannerMetrics; font: bannerText.font }
       Item {
+        readonly property real column: root.bleed ? Theme.badgeSize : Math.ceil(bannerInk.tightBoundingRect.width)
         Layout.alignment: bannerText.lineCount > 1 ? Qt.AlignTop : Qt.AlignVCenter
-        Layout.preferredWidth: Theme.badgeSize
-        Layout.minimumWidth: Theme.badgeSize
+        Layout.preferredWidth: column
+        Layout.minimumWidth: column
         implicitHeight: bannerMetrics.height
         TextMetrics { id: bannerInk; font: bannerIcon.font; text: bannerIcon.glyph }
         Icon {
@@ -91,7 +100,7 @@ Item {
         text: root.message
         wrapMode: Text.Wrap
       }
-      ActionButton { visible: !!root.fix; text: root.fix ? root.fix.label : ""; kind: "primary"; compact: true; onClicked: root.runFix() }
+      ActionButton { visible: !!root.fix; text: root.fix ? root.fix.label : ""; kind: root.fixKind; compact: true; onClicked: root.runFix() }
       ActionButton { visible: root.showRetry && !root.fix; text: root.retryText; glyph: Model.Glyph.refresh; kind: "ghost"; compact: true; onClicked: root.retry() }
     }
   }
@@ -119,7 +128,7 @@ Item {
       Layout.alignment: Qt.AlignHCenter
       Layout.topMargin: Theme.gapSm
       spacing: Theme.buttonGap
-      ActionButton { visible: !!root.fix; text: root.fix ? root.fix.label : ""; glyph: Model.Glyph.wrench; kind: "primary"; onClicked: root.runFix() }
+      ActionButton { visible: !!root.fix; text: root.fix ? root.fix.label : ""; glyph: Model.Glyph.wrench; kind: root.fixKind; onClicked: root.runFix() }
       ActionButton { visible: root.showRetry; text: root.retryText; glyph: Model.Glyph.refresh; kind: root.fix ? "ghost" : "secondary"; onClicked: root.retry() }
     }
     AppText {

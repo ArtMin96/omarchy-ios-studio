@@ -235,6 +235,14 @@ Item {
   property EditorDebugService editorDebug: EditorDebugService { app: root }   // VS Code / Zed debugger bridges (one per project)
   property HotReloadService hotReload: HotReloadService { app: root }         // hot reload on the iPhone (one session per project)
   property TestService tests: TestService { app: root }                       // unit tests on this computer, swift test (one run per project)
+  property CallSetupService callSetup: CallSetupService { app: root }         // phone calls: the switch, what is missing, the fixes
+  property CallService calls: CallService {                                    // the calls listener's socket, only while a page shows calls
+    active: root.callSetup.wanted
+  }
+  property PhoneBook phoneBook: PhoneBook {                                    // the iPhone's contacts and recent calls, while the Calls page shows
+    svc: root.calls
+    active: root.callSetup.pageShown
+  }
 
   // First run / something essential missing → open Setup once, unless the
   // user (or a deep link) already went somewhere. An update alone (Model.isSetupUpdate) leaves setup

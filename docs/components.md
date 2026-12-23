@@ -17,19 +17,25 @@ Rules: sizes come only from `Style.font.*`, spacing from `Style.spacing.*` / `St
 `Theme.radius` / `radiusSmall` / `radiusLarge` (pills: `height / 2`), durations from `Theme.dur*`, and colours
 from `Commons.Color.*` or `Theme.*`. No hard-coded px, ms or hex values, and no `Style.cornerRadius` (it is 0
 when Hyprland rounding is off). See [Design language](#design-language) below.
-Quickshell picks up new files in a `components/` folder automatically (no qmldir). Add new shared pieces as
-**new files** in `components/common/`; parts of one page go in that area's folder:
+Quickshell picks up new files in a `components/` folder automatically, except in `components/common/`: that folder has a
+`qmldir`, and a new file there needs its line in it (`Name 1.0 Name.qml`; `tests/qml/test_calls_popup_start.py` says
+which one is missing). Add new shared pieces as **new files** in `components/common/`; parts of one page go in that
+area's folder:
 
 | Folder | What's in it |
 |---|---|
 | `components/common/` | widgets used by more than one area: everything documented below, plus `LogView`, `BuildDiagnosticRow`, `DiffView`, `StateView`, `PageViewport` |
+| `components/base/` | no files, only a `qmldir` that names the four parts of `components/common/` that the calls popup shares (`Theme`, `AppText`, `Icon`, `IconBadge`), so that Quickshell doesn't read all the others before a ringing call shows |
 | `components/device/` | the iPhone page: `DeviceHero`, the tab views (`Device*View`), app data, `Debug*`, `PerfChart`, `Screenshot*` |
 | `components/projects/` | the Projects page: `ProjectCard`, `ProjectChip`, `ProjectActionsMenu`, `BuildPanel`, `RunSplitButton`, `WatchStateLabel`, `EditorDebugBar`, `HotReloadBar`, `HotReloadStubNote`, `StyleWarningsSection`, its sheets |
 | `components/logs/` | the Logs page: `Log*Tab`, `LogSyslogView`, `Crash*` |
 | `components/account/` | the Apple ID page: `AccountSignInSheet`, `AccountRevokeWarning` |
-| `components/settings/` | Settings parts: `AgentsSection`, `EditorSection`, `EditorSetupRow`, `LauncherShortcutRow` |
+| `components/people/` | people from a phone book, for any page: `PersonCircle`, `PersonRow`, `PeopleList`, `NumberMenu` |
+| `components/callspage/` | the Calls page: `CallGuide`, `RunningCalls`, `Keypad` |
+| `components/calls/` | the calls popup (`calls.qml`, its own process): `CallState`, `CallPopup` and its parts, `CallPress`, `CallButton`, `CallPulse`, `CallPlace`, `Px`. See “The calls popup” under [More components](#more-components-and-app-wide-features) |
+| `components/settings/` | Settings parts: `AgentsSection`, `CallsSection`, `EditorSection`, `EditorSetupRow`, `LauncherShortcutRow` |
 | `components/toolchain/` | the Toolchain page: `UpdatesSection` (the current channel with a Change link to Settings, Check now, one row per tool with an update, notices, progress) |
-| `core/` (repo root) | non-visual: `Cli`, `Stream`, `Resource`, `ThemeWatcher`, `Host`, `CommandCheck` |
+| `core/` (repo root) | non-visual: `Cli`, `Stream`, `Resource`, `ThemeWatcher`, `Host`, `CommandCheck`, `Clock` |
 
 An area folder imports `"../common"` (and `"../../core"` when it uses `Stream`, `Resource`, `Host` or
 `CommandCheck`). A widget that a second area starts using moves to `common/`.
@@ -68,7 +74,7 @@ PageFrame {
   `{action: "renew"}`. Each nav() is a new request, so the same action from a second click runs again. Keep what a page builds up
   front small: load tabs and sheets on first use (DevicePage's `TabLoader`), and start a view's work when it's
   shown, not in `Component.onCompleted`.
-- Global keys that the shell handles first: `1`–`8` pages, `?` shortcut sheet, `r` refresh, `/` search,
+- Global keys that the shell handles first: `1`–`9` pages, `?` shortcut sheet, `r` refresh, `/` search,
   `Ctrl+Tab` next page, and `Esc` (closes the top overlay, else leaves a text field, else calls `page.goBack()`).
   The shell calls `handleKey(event)` **before** the global keys, so return `true` only for keys you use
   (typically `j`/`k`/arrows, `Enter`, `x`, `c`). Use `Model.keyAction(event)` to map an event to
@@ -88,7 +94,7 @@ PageFrame {
 | `app.notify(title, body, glyph)` | Desktop notification, only when the window isn't focused and notifications are on. |
 | `app.cli` | Shared `Cli` instance (see below). |
 | `app.settings`, `app.setting(key, fallback)`, `app.setSetting(key, value)` | `~/.config/ios-studio/settings.json`. Keys: `projectRoots` (array; empty = the detected defaults, see `common.default_project_roots()`), `editorCommand` ("" = Omarchy editor), `editorSetup` (vscode|zed|neovim: your editor for Swift, set by Settings › Code editor and by `editor setup`), `defaultDevice` (UDID), `notifications`, `autoRenew`, `autoRenewDays`, `firstRunDone`, `toolchainChannel` (`tested` | `latest`, Settings › General › Toolchain versions; the helper's `updates channel` writes it too), plus `opaqueWindow`, `agentsDemo`, the Logs page's `logsLevel`, `logsProcess`, `logsKeepStreaming` and Screen › Compare's `compareProject`. Pages may add keys. |
-| `app.setup`, `app.toolchain`, `app.account`, `app.device`, `app.projects`, `app.logs`, `app.watch`, `app.editorDebug`, `app.hotReload`, `app.tests` | Services (`app.watch`: watch mode, see WatchService below; `app.editorDebug`: debug in editor, see EditorDebugService; `app.hotReload`: hot reload, see HotReloadService; `app.tests`: unit tests, see TestService) |
+| `app.setup`, `app.toolchain`, `app.account`, `app.device`, `app.projects`, `app.logs`, `app.watch`, `app.editorDebug`, `app.hotReload`, `app.tests`, `app.callSetup`, `app.calls`, `app.phoneBook` | Services (`app.watch`: watch mode, see WatchService below; `app.editorDebug`: debug in editor, see EditorDebugService; `app.hotReload`: hot reload, see HotReloadService; `app.tests`: unit tests, see TestService; `app.callSetup`, `app.calls` and `app.phoneBook`: phone calls, see CallSetupService and PhoneBook) |
 | `app.navLink(link, tab?)`, `app.cyclePage(delta)` | Deep link (see below); next/previous page (`Ctrl+Tab`). |
 | `app.page`, `app.pageParams`, `app.windowFocused`, `app.shortcutsOpen`, `app.demo` (the demo variant, "" when off) | State |
 | `app.home`, `app.helperPath`, `app.devicedPath`, `app.repoPath`, `app.configDir`, `app.stateDir`, `app.cacheDir`, `app.demoDir` | Paths. `configDir`/`stateDir`/`cacheDir` follow `$XDG_CONFIG_HOME`/`$XDG_STATE_HOME`/`$XDG_CACHE_HOME` like the helper (`core/appdirs.py`; unset or empty = the default), so the app reads the daemon's `device.json` and the helper's `builds.json` where they were written; `app.xdgConfigHome`/`xdgStateHome`/`xdgCacheHome` are the base folders |
@@ -207,6 +213,7 @@ error ? "error" : "ready"` (DeviceInspectView `treeStatus`/`auditStatus`). Tests
 | `Model.clock(sec)`, `Model.elapsedSeconds(t, nowMs?)` | `"4:59"`, `"1:02:03"` for timers and countdowns · seconds since a time (Date, s/ms epoch, ISO). |
 | `Util.fileUrl(path)` (qs.Commons) | `file://` URL with each segment encoded, for `Image.source`; use it instead of `"file://" + path`. |
 | `Util.clamp` (qs.Commons), `CommandCheck` (core/) | Clamp in QML · is a program on PATH (`CommandCheck.check(name)`, `CommandCheck.found[name]`). |
+| `Clock.now()` (core/) | Milliseconds that only go forward, for ages, limits and durations. `Date.now()` jumps when the clock is set: only for dates. |
 
 ## Model.js (`lib/Model.js`)
 
@@ -355,6 +362,11 @@ main call to action.
 dims it and blocks clicks but keeps hover and the tooltip: use it whenever the tooltip explains why the button
 can't be used yet.
 
+`target`: what a click acts on, as text, for a button that stays while that changes (a list's row, a call). A press
+counts only for the target it began on, whatever changed until the release; with `null` the button takes none.
+`strict: true` is for a target that changes by itself: a button that became another one's under a resting pointer takes no
+click until the pointer has left it once. Never use a delay for this.
+
 Every button of a size has the same height, glyph or not, so a text-only Cancel beside an icon button in a Row
 (a Sheet footer) lines up on the same text baseline.
 ```qml
@@ -392,8 +404,19 @@ slot), `clickable` + `clicked()`, `hasCursor`, `contentSpacing`, `padding`, and:
 | `accentEdge`, `edgeColor` | Older name for the prominent look (in `edgeColor`); `edgeColor` is also the hover border of a clickable card |
 
 A trailing ghost button (or `IconButton`) in the header actions moves out by its padding (`Theme.ghostBleed`), so
-its text or glyph ends on the content edge and its hover wash reaches into the card padding. A badge after the
-title keeps the full title (the free room goes after the badge).
+its text or glyph ends on the content edge and its hover wash reaches into the card padding; any other button's box
+ends on the content edge. A badge after the title keeps the full title (the free room goes after the badge), and
+short of room the title elides: the actions keep their width.
+
+Where the actions stand: in a card with only a header they are centred on the title and subtitle together, and the
+subtitle wraps before them. With a body (or `collapsible`) they sit on the title's line, centred on it. A button
+with a fill or an outline that is taller than that line (28 px on a 19 px title) reaches onto the subtitle's first
+line, so the subtitle keeps clear of the actions: it wraps `Theme.gapLg` before their left edge, or, where that
+would leave it less than half of the header, starts below them at full width. A subtitle never runs under a
+button's box. Ghost and icon buttons are bare until hovered and their text or glyph stays on the title's line, so
+the subtitle keeps its full width under them (an icon button that is `checked` is drawn on and counts as a box). A
+subtitle that ends before the actions, and the card's height with it, stay as without them
+(`tests/qml/ui/tst_card_header_actions.qml`).
 
 Hover on a clickable card lifts the fill and lights the border in `edgeColor`; press scales it to 0.985.
 Children go into a ColumnLayout, so use `Layout.fillWidth: true` on them. Without `glyphBadge` the glyph is
@@ -453,7 +476,8 @@ Sparkline { Layout.fillWidth: true; Layout.preferredHeight: Style.space(36); ser
 
 Standard page: margins, `PageHeader`, and a scrolling, width-capped ColumnLayout. Props: `title`,
 `subtitle`, `glyph`, `actions`, `status`, `scrollable` (false = content fills the remaining height, for
-LogView or big ListViews), `maxContentWidth`, `spacing`; `scrollToItem(item)`; `flickable`.
+LogView or big ListViews), `maxContentWidth`, `spacing`; `scrollToItem(item)`; `pinToTop(item)` (a section stays at the
+top while what is above it loads and grows, until the user scrolls or leaves; for deep links); `flickable`.
 ```qml
 PageFrame {
   required property var app
@@ -506,7 +530,12 @@ Badge { level: "warn"; text: "3" }
 
 `InfoRow`: `label`, `value`, `glyph`, `level` (tints the value and adds a glyph), `copyable` (a copy button right
 after the value, shown while the row is hovered; copies with wl-copy, emits `copied(value)`), `labelWidth`,
-`trailing` (at the far right).
+`trailing` (at the far right). The value takes its own width; one longer than the row's room elides in the middle
+(a path keeps its start and its file name), stays inside the row, and shows whole in a tooltip while it is pointed
+at. Its copy button stays with it: short of room, and last in the row, the button's glyph ends on the row's edge
+(its hover wash reaches `Theme.ghostBleed` past it, like a card header's icon button), so the button costs a value
+only its glyph's room. The label column is `labelWidth` wide, and half of a row narrower than twice that (it elides
+there, so the value keeps the other half) (`tests/qml/ui/tst_info_row_elide.qml`).
 `KeyValueList`: `rows: [{label, value, level?, glyph?, copy?}]`, `labelWidth`, `separators`; `copied(value)`.
 ```qml
 KeyValueList {
@@ -585,6 +614,8 @@ ring) and disabled states, and keeps the kit control's API, so switching is a re
 
 - **AppSwitch**: `checked`, `busy` (swallows clicks), `interactive`, `hasCursor`, `compact`; `toggled()`,
   `hovered(bool)`. A pill track (accent when on) with a round knob that slides. Space/Enter toggles when focused.
+  With `interactive: false` (the row owns the click, or works) it is out of Tab's way and takes no click and no
+  key. One that has the focus when that begins keeps it and its ring, so Space works again when the row is done.
   `rounded`, `cursorRing` (false) and `cursorPad` (0) remain for old call sites: drop the
   `Layout.leftMargin: cursorRing ? -cursorPad : 0` workaround when you switch.
 - **AppTextField**: everything `qs.Ui TextField` has (`text`, `placeholderText`, `password`, `revealed`,
@@ -626,14 +657,18 @@ EmptyState { Layout.fillWidth: true; glyph: Model.Glyph.phone; title: "No iPhone
 Plain-language error with a one-click fix. `app` (needed for the fix button), `error` (the helper error
 object `{code, message, fix?: {label, page, step?, action?, url?}, detail?}`), or `message`; `title`,
 `compact`, `banner` (slim inline strip), `bleed` (banner only: reaches `Theme.rowPadX` past the content edges like
-`ListRow { bleed: true }`), `showRetry`, `retryText`; signals `retry()`, `fixed(fix)`.
-The fix button opens `fix.url` externally when present, else calls `app.nav(fix.page, fix)`.
+`ListRow { bleed: true }`), `showRetry`, `retryText`, `fixKind` (the fix button's kind, "primary"; "secondary" where
+the view has its primary button already, such as a step's own button above the strip); signals `retry()`,
+`fixed(fix)`. The fix button says `fixed(fix)` first, then opens `fix.url` externally when present, else calls
+`app.nav(fix.page, fix)`; a fix with neither goes nowhere and is for whoever hears `fixed`. A handler may take the
+error away: the button still goes where it said.
 "Show details" reveals `detail`, selectable. Fills and borders use `Theme.errorTint`. In a banner the error glyph
 sits on the message's first line when the message wraps (everything is centred when it's one line); the message
-takes the width the buttons leave and wraps anywhere, so a long unbroken error never runs under the button. The
-banner has ListRow's anatomy: the glyph's ink on the left edge of a `Theme.badgeSize` column at `Theme.rowPadX`,
-`Theme.gapLg`, then the message; with `bleed: true` next to bleeding rows the glyph sits on the content edge and the
-message on the rows' title x.
+takes the width the buttons leave and wraps anywhere, so a long unbroken error never runs under the button. In a
+banner the glyph's ink starts at `Theme.rowPadX` and the message follows after `Theme.gapLg`. With `bleed: true`,
+among a card's bleeding rows, the glyph stands in ListRow's `Theme.badgeSize` column, so it sits on the content edge
+and the message on the rows' title x; on its own the glyph takes only its own width. A strip above plain rows that
+don't bleed (RunPresetsSheet) stays without `bleed`: it would reach past the sheet's content edge.
 ```qml
 ErrorState { Layout.fillWidth: true; app: page.app; error: svc.error; visible: svc.status === "error"; onRetry: svc.refresh() }
 ErrorState { Layout.fillWidth: true; app: page.app; error: svc.error; banner: true }
@@ -733,12 +768,15 @@ the keyboard. `Host.covers(item, Host.top)` is true while an overlay is open and
 (the pointer hasn't moved, so their hover would otherwise keep the tooltip up over the dim layer). Do the same for a
 hand-made `PanelToolTip`.
 
+- **PageSlot** (`components/common/PageSlot.qml`): the Loader around each page in `shell.qml`. Only with `keys` (the page
+  is on screen and no overlay is open) can anything in the page have the keyboard focus, and never something that isn't
+  visible. The field that had it gets it back after a dialog or sheet, not after another page. A page needs nothing for this, and must not rely on `visible` alone.
 - **ConfirmHost** is the Sheet's panel and `SheetHeader` without the close button, with the buttons at the right
   edge (Cancel, then the answer). `destructive` makes the badge, the border and the confirm button urgent.
 - **ToastHost**: a stack at the bottom right. Each toast is a card (`Theme.radius`, hairline; urgent border for
   errors): a level `IconBadge` centred on the text, the text (bold over a dim `body` when there is one) and an
   optional action. Toasts slide in from the right and fade and slide out. See `app.toast` above.
-- **ShortcutSheet** lists `Model.SHORTCUTS` by `group`, with a "Pages" grid (1–8) after the first group, every key
+- **ShortcutSheet** lists `Model.SHORTCUTS` by `group`, with a "Pages" grid (1–9) after the first group, every key
   as a `KeyCombo`. The keys sit in one shared column, as wide as the widest single alternative, so every
   description starts at the same x; the first keycap row and the first text line share a centre line. Two
   balanced columns when there is room, one otherwise; it scrolls (scrollbar, fade at the bottom) on a small window.
@@ -753,7 +791,7 @@ hand-made `PanelToolTip`.
   caption). Props: `text`, `compact` (18 px instead of 20), `hot` (brighter, for hover or the cursor). Every key the
   UI shows uses it.
 - **KeyCombo**: a shortcut string as keycaps. `"Ctrl+Tab"` (or `"Ctrl Tab"`) joins caps with a faint `+`; `"j k"`
-  sets them side by side; two spaces (or `" / "`) separate alternatives with a faint `/`; `"1 – 8"` is a range.
+  sets them side by side; two spaces (or `" / "`) separate alternatives with a faint `/`; `"1 – 9"` is a range.
   Props: `keys`, `compact`, `hot`; read-only `stacked`, `widestAlternative`. Given a `width` too narrow for one
   line, the alternatives stack one per line on the left edge, without the `/`.
   ```qml
@@ -1472,6 +1510,101 @@ live mirror when no frame can be seen). Frames are double-buffered: the next one
   with `app keybinding --enabled true --key …`, Remove with `--enabled false`, Esc cancels. Add takes the helper's
   suggestion (Super + Alt + I). While capturing, a Wayland shortcuts inhibitor (Quickshell 0.2+, when the
   compositor offers it) lets combos Hyprland already binds reach the box, so a taken one is named instead of run.
+- **CallsSection**: the Settings › Phone calls card. Props: `app`. The switch (`app.callSetup.setEnabled(on)`), the
+  switch Contacts and recent calls (`app.callSetup.setContacts(on)`), under each a row for the step that is next
+  (`app.callSetup.current`, with its second button before the first, or under it in a narrow window), and where a
+  call's sound goes. A switch moves only when what it says is true, which can take about 10 s (a listener that fails at
+  its start, a package with a password): meanwhile a spinner turns beside it, in room that is always there, so nothing
+  in the row moves. What a switch, or the button of the step under it, failed with stands under them as an ErrorState
+  strip (`app.callSetup.failureAt("calls")` and `failureAt("contacts")`), until something is tried again or it has come
+  true another way. Its button never leads to this section: the switch above the message is the way to try again.
+  Deep link: `app.nav("settings", { section: "calls" })`, `ios-studio settings:calls`, or the `fix`
+  of an error of the `calls` group (`{page: "settings", section: "calls"}`; an `action` that begins with `calls` counts
+  too). It shows the section and switches nothing.
+- **CallSetupService** (`app.callSetup`, `services/CallSetupService.qml`): whether phone calls are on and the guided setup.
+  `info` (helper `calls status`, loaded when a page that shows calls opens), `enabled_`, `ready`,
+  `connectedText`, `connecting`, `busy` (which switch or fix works), `acting` (the step's button is busy). `guide` is the step to
+  show, `{step, id, title, text, label, action, otherLabel, other, wait, hint}` from `CallSetup.guide` and
+  `CallSetup.shown` in `lib/CallSetup.js` (null: nothing to show; step 4: the lists just came, until `finish()`);
+  `current` is the same also after Not now, for Settings. It follows the state by itself, and `hint` appears after 30 s.
+  `notNow()` and `resume()` leave out the contacts and bring them back (setting `callsContactsLater`), `aside` says so.
+  `failure` is what a switch or a step's button asked for and the helper refused, `{what, error}`;
+  `failureAt(where)` is that error as it is shown under the calls switch (`"calls"`), the contacts switch
+  (`"contacts"`) or the step of the Calls page (`"page"`), null when that isn't its place (`CallSetup.failureAt`,
+  `errorAt` and `over`). Only somebody who is on neither page when it fails gets a toast. `fixed(fix)` runs the
+  button of such an error when it is one of `run()`'s actions (`CallSetup.ACTIONS`).
+  `setEnabled(on)`, `run(step)` does what the step's button says, `runOther(step)` what its second button says:
+  connect, turn calls or contacts on, install the package, start the calls service again (one command, `calls restart`:
+  the switch stays on and what fails is the start), ask the iPhone again
+  (`contacts-watch`), read `calls status` again, open the troubleshooting page, or one of Omarchy's own (its Bluetooth
+  panel, its Bluetooth switch, its update menu, its sound restart). In demo mode Omarchy's own change nothing (a toast
+  says so), except that the Bluetooth panel's button pairs the demo's iPhone; everything else runs against the demo's
+  helper and listener. `load(force)`. For contacts: `contactsOn` and `setContacts(on)`, which also installs the
+  package. While the step about Sync Contacts is on screen it has the listener ask the iPhone (`watchContacts`), for as
+  long as the listener says; then `watchOver` is true and the step's button asks again. The Calls page sets `pageShown`, Settings `sectionShown`. `wanted` is the switch
+  on *and* Settings or the Calls page on screen: `app.calls` (**CallService**, the client of the listener's socket, see
+  [calls-protocol.md](calls-protocol.md)) is `active` only then, so otherwise there is no socket and no timer. One exception:
+  the Calls page tries the socket as soon as it is shown, before `calls status` has answered (`early`), and shows its lists
+  when the listener says that an iPhone and its lists are there (`proven`).
+- **PhoneBook** (`app.phoneBook`, `services/PhoneBook.qml`): contacts, recent calls and pictures from that socket, only while
+  the Calls page is on screen; leaving it forgets them. `contacts`, `recents` and `results` (of `query`, asked for 120 ms
+  after the last key) are **PagedList**s; `searched` says that `results` match what is typed. `photo(id)` with
+  `wantPhoto(id)` and `forgetPhoto(id)`: a row says the first when it shows a person and the second when it doesn't any
+  more, once each. Pictures are asked for one at a time, the newest first, and `maxPhotos` (64, as many files as the
+  listener keeps) are here; one that a row still shows is asked for again when it had to go.
+- **PagedList** (`services/PagedList.qml`): a list of any length of which only 12 pages of 50 rows are here.
+  `fetch(offset, limit, done)` gets one, `read(item)` checks a row, `show(first, last)` says what is on screen, `row(i)` is
+  null until it is there (read `revision` first in a binding), `total` is -1 until the first answer. One request at a
+  time: a changed question is asked after the running one, and the answer to the old one is dropped. While `hold` is true a
+  changed list waits (`late`), so rows don't change under the pointer.
+- **PeopleList** (`components/people/`): a `ListView` over a PagedList with one selected row (`picked`, `selected`,
+  `step(by)`, `select(i)`, `act()`). Props: `source`, `photos` (PhoneBook), `describe(person)` → `{title, detail, number, level}`
+  (`number` is the one the button acts on; `action`, `actionGlyph` and `tip` when this person's button does something else
+  than the list's),
+  `action` and `actionGlyph` of the row's one button, `disabled` with its `tooltip`, `selectFirst`, `busyWith` (its menu is
+  open), `still` (the list came up under a pointer that hasn't moved since: no row takes a click). Signal `acted(person, row, key)`. A click only selects. The selection follows its person, and a click counts only
+  for the person the pointer came to; a new list waits while the pointer is on it, at most 5 s. The list grows and shrinks
+  at its end, so a new length keeps the rows and the place. **PersonRow** is a row; its `number` stands at the end of the
+  second line, and the words before it (`detail`) are cut first.
+  **PersonCircle** the picture, else the initials, else an icon. **NumberMenu** picks one of several numbers:
+  `openAt(row, person, first, key)`, signal `picked(number)`; `note(number)` is said after a number's label when picking it
+  does something else, `pickedAt` is where the pointer was (null for a key). The Enter that opened it (`key`) has to be released before
+  Enter picks; it opens upwards near the bottom of the window. None of them knows about calls.
+- **CallGuide** (`components/callspage/`): the step that is next, large, under the marks of the three. Props: `guide`,
+  `busy`, `computer`, `arrived`, and `app` with `error` (`setup.failureAt("page")`): what the step's button failed with
+  stands under it as an ErrorState strip, whose button is secondary while the step has its own; signals `action()`,
+  `other()` (the step's second, quieter button), `later()` and `fixed(fix)`. **SyncContactsPicture** (`components/common/`): where Sync
+  Contacts is on the iPhone, drawn from shapes. Prop: `computer`, the name the iPhone shows.
+- **RunningCalls** (`components/callspage/`): a slim row per call beside the page's title: who, how long, End, or Answer and
+  Decline. Each call keeps its row, and nothing on the page moves for it: three rows are always there, and more calls
+  are counted ("1 more"). Props: `app`, `shown` (its clock runs and its buttons work only then), `room` (the page's
+  width). In a narrow window (the strip under 360 px) the buttons are round with their glyph only; the word is the
+  tooltip and the accessible name. That follows the width alone, never the caller, so no button moves under the pointer.
+  **Keypad**: a popover under its button. Props: `number` (what Call calls), `disabled` with its `tooltip`, `busy`;
+  signals `key(k)`, `erased()`, `called(number)`; hold 0 for +.
+- **The calls popup** (`components/calls/`, drawn by `calls.qml` in its own
+  process; what it shows is in [features/calls.md](features/calls.md)). Nothing in the app's window uses these, and
+  they use `components/base/`, `core/`, `lib/` and `CallService`, no page and no other service. They never import
+  `components/common/`: see [QML wiring](development.md#qml-wiring).
+  - **CallState** is the popup without its looks: which call has the buttons (`main`, `other`, `more`, `form` from
+    `Calls.view`), the two sizes (`small`, `open`, `keypad`), the clock, the commands (`answer(id)`, `hangup(id)`,
+    `swap(id)`, `toggleMute()`, `fetchSound()`, `type(key)`, `hide()`) and which of them is busy. Props: `service` (a
+    CallService), `framed` and `moving` (set by the window); signals `finished()` (quit) and `keysWanted(bool)`.
+  - **CallPress** is what every control is pressed through (mouse, Tab with Enter or Space, a focus ring); **CallButton**
+    and **CallTile** are its two looks. Props: `guard` (the CallState), `callId`, `usable`, `busy`, `label`, `tip`; signal
+    `activated(callId)`. The rule that makes a click safe: a release counts only for the state at the press. The
+    popup's layout, the call and what the control does must be the same at both, and the guard must accept both
+    (`CallState.accepts()`: on screen, connected, not dragged, and nothing appeared or moved in the last 400 ms). So a
+    click that was on its way when a call changed does nothing, and never reaches another call.
+  - **CallPopup** draws a CallState: the card while it rings or dials, the slim pill during the call, the card again
+    when the pill is opened. Props: `popup`, `atLeft`, `atBottom` (the corner it grows away from); `shape` is the part
+    that takes the mouse. Its parts: `CallHeader`, `CallAvatar` (`CallPhoto`; without a graphics card `CallPaintedPhoto`), `CallRinging`, `CallPill`, `CallActions`,
+    `CallTiles`, `CallKeypad`, `CallRow` (the other call), `CallSurface`, `CallTip`, `CallTime`, `CallGlyph`, `RingPulse`.
+  - **CallPulse** answers the listener's ping (`CallService.pinged`) from the event loop, once the state before the
+    question is drawn. Props: `service`, `popup`.
+  - **CallPlace** keeps where the popup was dragged to, per monitor, in `calls-popup.json` (`current`, `keep(place)`).
+    **Px** (singleton) snaps lengths to whole screen pixels, so edges stay sharp at 125 % and 150 %: `Px.snap(v)`,
+    `Px.line`; `calls.qml` sets its `ratio`.
 - **AgentsSection**: the Settings › AI agents card (helper `agents` group). Props: `app`. Public
   `refresh()` and `prepare(repair)`; SettingsPage deep-links to it with `nav("settings", {section: "agents"})`.
 - **DeviceNetworkView / DeviceCaptureView**: the iPhone page's Network tab. Props: `app`, `active` (loads the

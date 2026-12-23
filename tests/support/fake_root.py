@@ -151,6 +151,7 @@ class FakeRoot:
         write_exe(self.system / "bin/systemd-run", self._fill(_SYSTEMD_RUN))
         write_exe(self.pkexec, self._fill(_PKEXEC).replace("@SUMS@", repr(self._recipe_sums())))
         monkeypatch.setattr(rt, "DRY", False)
+        monkeypatch.delenv("IOSSTUDIO_NO_ROOT", raising=False)       # run_root() may go on: pkexec is ours below
         monkeypatch.setattr(rt, "REPO", self.app, raising=False)    # what the check before 18b5fc9's fix used
         monkeypatch.setattr(rt, "ROOT_SCRIPT", self.app / "helper/root/root-tasks.sh")
         monkeypatch.setattr(rt.shutil, "which", lambda name, *a, **k: str(self.pkexec) if name == "pkexec" else None)

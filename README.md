@@ -16,10 +16,11 @@ iOS Studio is a desktop app for [Omarchy](https://omarchy.org/). It installs the
 | Setup | Install Swift, xtool, the iOS SDK and the iPhone tools with one button. It also makes your apps record the real iOS SDK version, so iOS shows them in its current design. |
 | Apple ID | Sign in and see your team, certificates, profiles and the free-account limits. |
 | iPhone | Pair your phone and work with it: see the list below. |
+| Calls | Call people through your iPhone over Bluetooth: your recent calls, your contacts with a search, or a number you type. Off until you turn it on; contacts and recent calls have their own switch. |
 | Projects | Create an app from a template, build it, run it on your iPhone and re-sign it. New apps come with `AGENTS.md` and `CLAUDE.md`, so coding agents build through iOS Studio instead of looking for Xcode. A failed build lists each problem with its file and line, or with a hint when the problem is outside your code. Watch mode (in the Run button's menu) compiles on every save, so errors show up in Problems a few seconds after you stop typing (optionally running the app after each clean build); the card and the sidebar show how the last compile went. Hot reload (a switch on the project card) puts the Swift code you save into the app already running on your iPhone a couple of seconds later, without a new build and install, which is the closest thing to SwiftUI previews on Linux; a change it can't swap in, such as a new type or stored property, is refused with the reason and a Run again button. Each project card warns about settings mistakes before you build: misspelled `xtool.yml` keys, a missing camera or location permission text in `Info.plist`, a bad icon, entitlements a free Apple ID can't use, an asset catalog that `Package.swift` doesn't list as resources (xtool would leave it out of the app). Format project (in the card's ⋮ menu) shows swift-format's changes as a diff before writing them, using the project's `.swift-format`, and Lint project puts style warnings from swift-format (and SwiftLint, if installed) in Problems with their file and line, apart from the build's own problems and hideable. Debug in editor attaches VS Code's or Zed's debugger to the app on your iPhone: press F5 in the editor, and breakpoints stop the app with its stack and variables, and `p` and `po` print Swift values in the editor's debug console. Set icon… makes the app icon from any picture: it shows how it looks on the Home Screen, then saves a 1024×1024 PNG without transparency and sets `iconPath` in `xtool.yml`. Run tests (in the card's ⋮ menu, next to Check build) runs the project's unit tests on the computer with `swift test`, no iPhone needed: XCTest and Swift Testing tests of logic in a library target that only uses Foundation, each failure with its file and line, also in Problems; the App with unit tests template comes with one. Packages… lists a project's Swift packages and adds one by its Git URL (fetched and linked to the app, then a compile-only Check build), updates them or removes one after showing the change to `Package.swift`. Run presets save launch arguments, environment variables and an app language per project, so Run can open the app in German or with a debug flag; the Run button's menu picks one. Projects that build through their own scripts get build settings: a prebuild command, environment variables, an open-file limit and permission to build a generated `xtool.yml`. |
 | Logs | Read your iPhone's live log, see what your app prints (`print()`), open crash reports with the file and line your app crashed on, and look back at build logs. |
 | Toolchain | Check versions and disk usage, free space, repair or remove everything. The app checks for toolchain updates once a day: stay on Tested (the versions this release was tested with) or switch to Latest, and an update that fails its check is undone. |
-| Settings | Project folders (Browse… uses your desktop's file chooser), your editor (Omarchy's default, which is Plain on a new Omarchy 4.6 install) and Swift completion for it (Zed, Neovim with LazyVim, VS Code: set up in one click), notifications, automatic re-signing, which toolchain versions to use (tested or latest), AI agents (and whether new apps get agent instructions), a launcher shortcut you pick by pressing it, tiled or floating (without Omarchy 4.6's extra titlebar), a solid window when Omarchy makes windows see-through. |
+| Settings | Project folders (Browse… uses your desktop's file chooser), your editor (Omarchy's default, which is Plain on a new Omarchy 4.6 install) and Swift completion for it (Zed, Neovim with LazyVim, VS Code: set up in one click), phone calls (answer your iPhone's calls in a popup on this computer, with your contacts' names if you like; off by default), notifications, automatic re-signing, which toolchain versions to use (tested or latest), AI agents (and whether new apps get agent instructions), a launcher shortcut you pick by pressing it, tiled or floating (without Omarchy 4.6's extra titlebar), a solid window when Omarchy makes windows see-through. |
 
 On the iPhone page you can:
 
@@ -37,6 +38,14 @@ On the iPhone page you can:
 - capture a backtrace or stop at breakpoints in your own apps with LLDB, and print Swift values with `p` and `po` while the app is paused
 
 ![iPhone › Performance](docs/screenshots/performance.png)
+
+On the Calls page you call people through your iPhone, and its calls ring in a popup here, also while the window is closed.
+
+**Known problem: the other side may not hear this computer's microphone.** We saw it with one iPhone 17 Pro and one laptop that has a common Intel Bluetooth adapter, and we are working on the cause. Until it is fixed, move the call's sound to the iPhone with the Audio button on the iPhone's call screen. You still answer, end and start calls here. See [Phone calls](docs/features/calls.md#if-the-other-side-doesnt-hear-you).
+
+![Calls › Recents](docs/screenshots/calls.png)
+
+![The popup for a ringing iPhone: photo, name and number, Decline and Answer](docs/screenshots/calls-popup-ringing.png)
 
 Press `?` in the app to see the keyboard shortcuts. Most actions have a single-key shortcut, shown as a keycap next to the action in menus and tooltips.
 
@@ -65,7 +74,7 @@ omarchy plugin add https://github.com/ArtMin96/omarchy-ios-studio --enable
 
 After that the button opens iOS Studio, or brings its window to the front, and offers an update when the plugin has a newer version (see Updating). You can also open it from the app launcher or with `ios-studio`.
 
-`ios-studio <page>` opens the app on a page, or brings it to the front if it's already open. The pages are `home`, `setup`, `account`, `device`, `projects`, `logs`, `toolchain` and `settings`. Run `ios-studio --help` for the other options.
+`ios-studio <page>` opens the app on a page, or brings it to the front if it's already open. The pages are `home`, `setup`, `account`, `device`, `calls`, `projects`, `logs`, `toolchain` and `settings`. Run `ios-studio --help` for the other options.
 
 ### What the install changes
 
@@ -79,7 +88,7 @@ The install (the plugin's `install.sh`, run by the panel) only changes files in 
 - `~/.config/ios-studio`, `~/.local/state/ios-studio` and `~/.cache/ios-studio`: folders for settings, history and caches
 - the `Commons` and `Ui` links inside the app folder, to Omarchy's UI kit
 
-It adds no timers or services and installs no packages. The iOS tools come from the Setup page, which asks for your password once for the system packages. Automatic re-signing (a systemd user timer) and the launcher shortcut are only added when you turn them on in Settings.
+It adds no timers or services and installs no packages. The iOS tools come from the Setup page, which asks for your password once for the system packages. Three things are off by default and only added when you turn them on: automatic re-signing in Settings (a systemd user timer), phone calls in Settings or on the Calls page, and the launcher shortcut in Settings. Phone calls add two systemd user units: `ios-studio-calls.service` waits for your iPhone's calls over Bluetooth, and `ios-studio-calls-failed.service` only runs to tell you when the first one keeps failing. Showing contacts needs the package `bluez-obex`, which a button installs; you're asked for your password once. Turning phone calls off removes both units.
 
 ### Updating
 
@@ -122,7 +131,7 @@ iOS Studio comes with an MCP server, so coding agents can build, run and debug y
 ## Uninstall
 
 1. If you want the iOS tools gone too (Swift, xtool, the iOS SDK and caches), open Toolchain › Remove everything first. Your projects and iPhone pairing stay. Toolchain › Remove everything also deletes the firewall rules screen mirroring opened, and turns avahi off again if Setup turned it on.
-2. Open Settings › Uninstall iOS Studio (or run `ios-studio --uninstall`). It removes the launcher entry, the icon, the `ios-studio` command, the theme hook and iOS Studio's Hyprland rules and shortcut. It also turns off automatic re-signing and disconnects any AI agents you connected, then quits.
+2. Open Settings › Uninstall iOS Studio (or run `ios-studio --uninstall`). It removes the launcher entry, the icon, the `ios-studio` command, the theme hook and iOS Studio's Hyprland rules and shortcut. It also turns off automatic re-signing and phone calls, which removes their background service, and disconnects any AI agents you connected, then quits. Phone calls come first: if they can't be turned off, nothing is removed, iOS Studio stays, and the Uninstall card (or the last line of `ios-studio --uninstall`) says why. Uninstall again once that is fixed.
 3. Remove the bar button: `omarchy plugin remove io.github.artmin96.ios-studio`. Removing only the button leaves iOS Studio installed; steps 1 and 2 remove the app.
 4. Delete the app folder. Settings › About shows where it is; it's `~/.local/share/omarchy-ios-studio` unless you run iOS Studio from a git checkout. Your settings, history and caches stay in `~/.config/ios-studio`, `~/.local/state/ios-studio`, `~/.local/share/ios-studio` and `~/.cache/ios-studio` until you delete them.
 
@@ -145,6 +154,7 @@ together. To work on iOS Studio itself, see [CONTRIBUTING.md](CONTRIBUTING.md).
 - [docs/features/editor-setup.md](docs/features/editor-setup.md) explains Swift completion in Zed, Neovim and VS Code: what's set up once, what each project gets by itself, and what each file contains.
 - [docs/features/editor-debugging.md](docs/features/editor-debugging.md) explains debugging from VS Code and Zed: the configuration each project gets, what iOS Studio holds open while you debug, Neovim, and the limits.
 - [docs/features/appearance.md](docs/features/appearance.md) explains testing with other display settings: what can be changed, how your own settings are remembered and restored.
+- [docs/features/calls.md](docs/features/calls.md) explains phone calls: the three setup steps, the popup, the Calls page, what is sent where, and the limits. Known problem: the other side may not hear this computer's microphone; until that is fixed, the call's sound can go to the iPhone.
 - [docs/features/screenshot-compare.md](docs/features/screenshot-compare.md) explains screenshot baselines and diffs: what counts as a change, what's ignored, where the files go and the agent tools.
 - [docs/features/ui-inspect.md](docs/features/ui-inspect.md) explains reading the screen's elements, pressing them and the accessibility audit: how it works, its limits and the agent tools.
 - [docs/features/packages.md](docs/features/packages.md) explains Swift package dependencies: listing, adding by URL, updating and removing, what is checked, and the agent tools.

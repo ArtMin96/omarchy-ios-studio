@@ -215,6 +215,8 @@ Rules:
 | `ddi-outdated` | The mounted developer image lacks a service a newer one has. fix → `{page:"device", action:"ddi-update"}` |
 | `service-missing` | The iPhone lacks a service, and no developer image update would add it. |
 | `not-found` | App / crash report / process not found. |
+| `private-app` | The app is one of the iPhone's own for calls, contacts or messages: no command starts, stops, reads or presses in it (see [Apps that are refused](#apps-that-are-refused)). No fix. |
+| `system-app` | `app.launch` / `console.launch` with `args` or `env` for one of the iPhone's own apps. |
 | `bad-args` | Missing or invalid argument. |
 | `busy` | Another exclusive operation (pairing) is running, or something uses what this would replace (`ddi.update`). |
 | `pmd3-api` | The installed pymobiledevice3 lacks an API. fix → `{page:"setup", step:"pymobiledevice3"}` |
@@ -348,8 +350,8 @@ when the iPhone doesn't report one).
 | cmd | args | reply data |
 |---|---|---|
 | `apps.list` | `{udid?, system?: false, icons?: true, sizes?: false, force?: false}` | `{apps: [App…] sorted by name, stale: bool, fetchedAt: epoch s}`; instant from the cache (see below) |
-| `app.launch` | `{bundleId, args?: [str], env?: {}, udid?, console?: false}` | `{bundleId, pid}` (mounts DDI first); `console: true` also captures stdout/stderr and adds `console` (see [App console](#app-console-console-used-by-logs--console-and-ios_app_console_read)) |
-| `app.kill` | `{bundleId, udid?}` | `{bundleId, killed: [pid…]}` |
+| `app.launch` | `{bundleId, args?: [str], env?: {}, udid?, console?: false}` | `{bundleId, pid}` (mounts DDI first); `console: true` also captures stdout/stderr and adds `console` (see [App console](#app-console-console-used-by-logs--console-and-ios_app_console_read)). Errors: `private-app`, `system-app` (`args` or `env` for an app with `system: true`) |
+| `app.kill` | `{bundleId, udid?}` | `{bundleId, killed: [pid…]}`. Error: `private-app` |
 | `app.uninstall` | `{bundleId, udid?}` | `{bundleId}` (UI must confirm first) |
 | `app.install` | `{path, udid?}` (signed `.ipa` or `.app` folder) | `{path, bundleId, packageBundleId, seconds}`; `bundleId` is the id as installed (free teams: `XTL-<TEAM>.<id>`) |
 | `processes.list` | `{udid?, appsOnly?: false}` | `[{pid, name, path, isApp, bundleId?}]` |
@@ -369,6 +371,35 @@ App:
 can be opened).
 
 `developer` = signed with a development profile (e.g. built with xtool).
+
+#### Apps that are refused
+
+The iPhone's own apps for calls, contacts and messages are off limits (SECURITY.md, "Phone calls"): an agent must
+not place or take a call or read who you know, and the daemon can't tell an agent's request from a click in the
+window, so it refuses both. One list, `PRIVATE_APPS` in `helper/iosstudio/device/features/apps/private.py`, used by
+the real and the demo side with the same error (`private-app`, a plain `message`, no `fix`):
+
+| | bundle ids |
+|---|---|
+| Calls | `com.apple.mobilephone`, `com.apple.InCallService` (a call's screen and banner), `com.apple.facetime`, `com.apple.FaceTimeLinkTrampoline`, `com.apple.SOSBuddy` |
+| Contacts | `com.apple.MobileAddressBook`, `com.apple.PeopleViewService` (the contact list other apps show), `com.apple.ContactsUI.Carousel`, `com.apple.ContactsUI.LimitedAccessPromptView` |
+| Messages | `com.apple.MobileSMS`, `com.apple.mobilesms.compose`, `com.apple.messages.RemoteAlerts` |
+| System | `com.apple.springboard`, `com.apple.Spotlight`, `com.apple.siri`, `com.apple.SiriApp`, `com.apple.campo` |
+
+Bundle ids are compared without case, and in the `XTL-<TEAM>.` form too. These commands refuse, before anything is
+opened on the iPhone: `app.launch`, `console.launch`, `app.kill`, `ui.tree`, `ui.press`, `ui.audit`,
+`metrics.launchProfile` and `metrics.leaks`. `ui.*` without `bundleId` also refuse when the app they find in front
+is on the list (the message then starts with its name and "is in front on the iPhone"); they don't go on to the app
+behind it. `debug.start`, `cameratest.run`, `appdata.*` and `hotreload.*` only take development builds, and
+`container.*` those and apps that share their files, so they never reach these apps. Not refused: `screenshot`,
+`record.*` and the mirror show the screen as it is, and `syslog.*`, `crash.*`, `pcap.*` and `metrics.start` only
+filter by app.
+
+`app.launch` and `console.launch` also refuse `args` or `env` for any app with `system: true` (`system-app`):
+Safari takes a web address as an argument, and an address can ask iOS to start a call.
+
+`tests/helper/test_dev_ui_private_apps.py` runs all of this against a fake iPhone at the service boundary and in
+demo mode, and fails when a feature folder starts taking a `bundleId` without a decision.
 
 **The app list cache** (helper/iosstudio/device/features/apps/index.py). The list is kept per device and kind
 (user apps / with `system`) in memory and in `~/.cache/ios-studio/apps-<udid>.json`, so the Phone page
@@ -591,6 +622,8 @@ matched by its reference, else by frame overlap) and `identifier`.
 Errors: `no-element` (`detail`: close labels), `ambiguous-label` (`detail`: `[{id, label, role}…]`),
 `stale-element`, `press-failed`, `wrong-app` (the `bundleId` app isn't installed, isn't running or
 isn't in front), `no-app-in-front` (no `bundleId`, and none of the 5 newest apps answered),
+`private-app` (the `bundleId` app, or the app found in front, is one for calls, contacts or messages:
+[Apps that are refused](#apps-that-are-refused)),
 `ax-unavailable` (the service couldn't be opened: locked phone or Developer Mode off), `bad-args`.
 
 Demo: WeatherGlance is in front until HabitTracker has been launched. Pressing Units, a habit or Add
@@ -990,7 +1023,7 @@ attach to. Code: `helper/iosstudio/device/features/console/core.py` (buffers, co
 
 | cmd | args | reply data |
 |---|---|---|
-| `console.launch` | `{bundleId, args?, env?, udid?, splitStderr?: false}` | `{bundleId, pid, console: ConsoleSession}`; if the socket can't be opened the app is launched without it: `{bundleId, pid, console: {error: {code: "console-unavailable", message}}}` |
+| `console.launch` | `{bundleId, args?, env?, udid?, splitStderr?: false}` | `{bundleId, pid, console: ConsoleSession}`; if the socket can't be opened the app is launched without it: `{bundleId, pid, console: {error: {code: "console-unavailable", message}}}`. Errors as `app.launch`: `private-app`, `system-app` |
 | `console.read` | `{sessionId?` or `bundleId?, cursor?, limit?: 500 (≤5000), wait?: s ≤ 20}` | `{entries: [ConsoleLine…], cursor, nextCursor, hasMore, missed, bufferStart, total, session}`; `bundleId` picks that app's newest session (plain or `XTL-` form) |
 | `console.list` | `{bundleId?}` | `{sessions: [ConsoleSession…]}` newest first |
 | `console.stop` | `{sessionId?` or `bundleId?}` | ConsoleSession; stops capturing (closes the socket, see the note below) |
@@ -1100,8 +1133,8 @@ Stopped sessions stay readable (the newest 6). At most 4 run at once.
 | `metrics.series` | `{sessionId, metric, points?: 60 (≤600)}` | `{sessionId, metric, label, unit, buckets: [{t0, t1, min, avg, max, n}], stats}` |
 | `metrics.export` | `{sessionId}` | `{sessionId, path, eventsPath, rows, events, bytes, columns}`: CSV files under `~/.cache/ios-studio/metrics/` |
 | `metrics.hitches` | `{sessionId, seconds?: 60 (5 to 60), stop?: bool}` | MetricsSession; frame hitch tracking for at most 60 s |
-| `metrics.launchProfile` | `{bundleId, udid?}` | LaunchProfile. Quits and relaunches the app: confirm with the user first |
-| `metrics.leaks` | `{bundleId, udid?}` | LeakReport. Pauses the app while its heap is scanned: confirm first |
+| `metrics.launchProfile` | `{bundleId, udid?}` | LaunchProfile. Quits and relaunches the app: confirm with the user first. Error: `private-app` |
+| `metrics.leaks` | `{bundleId, udid?}` | LeakReport. Pauses the app while its heap is scanned: confirm first. Error: `private-app` |
 
 `sets` (default: all but `hitches`):
 

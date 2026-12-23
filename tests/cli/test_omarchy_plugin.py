@@ -46,12 +46,23 @@ def home(tmp_path: Path) -> dict:
             "launcher": h / ".local/bin/ios-studio"}
 
 
+needs_git = pytest.mark.skipif(not (ROOT / ".git").exists(), reason="this copy has no .git to ask")
+
+
+def checkout_files() -> list[str]:
+    """Tracked and new files. An exported copy (`git archive`, a source tarball) has no .git: all but what tools made."""
+    if (ROOT / ".git").exists():
+        out = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-co", "--exclude-standard", "-z"],
+                             capture_output=True, text=True, check=True, timeout=60).stdout
+        return [rel for rel in out.split("\0") if rel]
+    made = {"__pycache__", ".venv", ".pytest_cache", ".ruff_cache", ".build", "Commons", "Ui"}
+    return [str(p.relative_to(ROOT)) for p in ROOT.rglob("*") if p.is_file() and made.isdisjoint(p.relative_to(ROOT).parts)]
+
+
 def plugin_folder(h: dict, *, git: bool = True) -> Path:
     """This checkout (tracked and new files, as committed) where `omarchy plugin add` would clone it."""
     folder = h["home"] / ".config/omarchy/plugins" / PLUGIN_ID
-    files = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-co", "--exclude-standard", "-z"],
-                           capture_output=True, text=True, check=True, timeout=60).stdout.split("\0")
-    for rel in filter(None, files):
+    for rel in checkout_files():
         src = ROOT / rel
         if src.is_symlink() or not src.is_file():
             continue
@@ -98,8 +109,9 @@ def test_preview_is_a_root_png_the_marketplace_takes() -> None:
     assert data[:8] == b"\x89PNG\r\n\x1a\n" and data[12:16] == b"IHDR"
     width, height = int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
     assert (width, height) == (1920, 1080) and len(data) <= 50 * 1024 * 1024
-    tracked = subprocess.run(["git", "-C", str(ROOT), "check-ignore", "-q", "preview.png"], timeout=60)
-    assert tracked.returncode == 1   # not ignored
+    if (ROOT / ".git").exists():
+        tracked = subprocess.run(["git", "-C", str(ROOT), "check-ignore", "-q", "preview.png"], timeout=60)
+        assert tracked.returncode == 1   # not ignored
 
 
 def test_manifest_version_is_the_app_version() -> None:
@@ -108,6 +120,7 @@ def test_manifest_version_is_the_app_version() -> None:
     assert "manifest.json" in (ROOT / ".github/scripts/check-version.sh").read_text()
 
 
+@needs_git
 def test_no_symlinks_are_committed() -> None:
     staged = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-s"], capture_output=True, text=True, check=True,
                             timeout=60).stdout

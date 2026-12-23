@@ -1,0 +1,5 @@
+module qs.Ui
+PanelToolTip 1.0 PanelToolTip.qml
+TextField 1.0 TextField.qml
+PointerMoveGate 1.0 PointerMoveGate.qml
+WheelScroll 1.0 WheelScroll.qml

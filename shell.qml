@@ -140,11 +140,12 @@ ShellRoot {
           Repeater {
             id: pageLoaders
             model: Model.PAGES
-            delegate: Loader {
+            delegate: PageSlot {
               id: loader
               required property var modelData
               readonly property bool wanted: !!app.visited[modelData.key]
-              readonly property bool current: app.page === modelData.key
+              current: app.page === modelData.key
+              keys: current && shown && Host.depth === 0
               readonly property bool shown: pageArea.shownPage === modelData.key
               property bool hurry: false
               anchors.fill: parent

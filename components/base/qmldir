@@ -1,0 +1,5 @@
+module qs.components.base
+singleton Theme 1.0 ../common/Theme.qml
+AppText 1.0 ../common/AppText.qml
+Icon 1.0 ../common/Icon.qml
+IconBadge 1.0 ../common/IconBadge.qml
