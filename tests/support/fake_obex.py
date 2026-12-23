@@ -9,6 +9,7 @@ session,transfer,pbap}.c, gdbus/object.c). Written from their behavior; no code 
         "shares": false                                                      Sync Contacts is off: every list has 0 entries
     {"op": "log"}         what happened so far: ["session", args], ["pull", list, filters, mode of the file], ["closed", …]
     {"op": "sessions"}    how many are open
+    {"op": "held"}        how many calls wait for an answer that never comes ("hang" of connect or select), so far
     {"op": "go"}          a "wait" transfer goes on and completes
     {"op": "leave"} / {"op": "come"}      obexd ends, or starts
 
@@ -261,6 +262,8 @@ def command(bus, msg):
         return log
     elif op == "sessions":
         return len(sessions)
+    elif op == "held":
+        return len(held)
     elif op == "go":
         next(s.transfer for s in sessions.values() if s.transfer).go()
     elif op == "come":

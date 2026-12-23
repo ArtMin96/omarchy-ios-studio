@@ -1145,11 +1145,10 @@ def test_a_stuck_obexd_never_delays_a_call(bus, start, phonebook, stuck):
         return False
 
     def hangs(read: int) -> None:
-        """The read is where `stuck` holds it. fake_obex.py has no word for a Select that waits: there the session it
-        gave is the last that can be seen, and Select is what the listener asks for next."""
+        """The read is where `stuck` holds it: every read asks once for what hangs, and fake_obex.py keeps count."""
         until(lambda: len(obex.log("session")) == read, "the next read")
-        if "select" in stuck:
-            until(lambda: obex.op("sessions") == 1, "the session")
+        if "select" in stuck or "connect" in stuck:
+            until(lambda: obex.op("held") == read, "the question that waits")
         if "transfer" in stuck:
             until(lambda: obex.pulls() == read, "the transfer")
         if stuck.get("transfer") == "stall":
