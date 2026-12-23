@@ -63,6 +63,7 @@ from typing import Any, BinaryIO, Callable, Iterable, Mapping, Protocol, TypeVar
 
 from iosstudio.calls import contacts, sdp
 from iosstudio.calls.contacts import MAX_BYTES, MAX_CONTACTS, Book, CallPhotos, Recents
+from iosstudio.calls.leftovers import TRANSFERS, clear
 from iosstudio.calls.protocol import Refused
 from iosstudio.calls.tasks import Tasks
 
@@ -78,7 +79,7 @@ NO_SERVICE = "no-service"        # the phone has no phonebook to read, at least 
 # Seconds. obexd itself waits 10 for most answers of the phone and 60 for the first part of a transfer.
 CONNECT_TIMEOUT, STEP_TIMEOUT = 45.0, 15.0
 FIRST_TIMEOUT, STALL_TIMEOUT, READ_TIMEOUT = 65.0, 30.0, 300.0
-PARSE_TIMEOUT = 30.0             # the largest phonebook takes 1.5: something is wrong with this one
+PARSE_TIMEOUT = 30.0             # the largest phonebook takes 2: something is wrong with this one, and it isn't tried again
 TICK = 1.0                       # how often the size of the growing file is looked at, only during a transfer
 SETTLE = 3.0                     # after the iPhone connected: what it sets up itself goes first, and a call that is there shows
 AFTER_CALL = 5.0                 # and after a call: the iPhone needs a moment to list it
@@ -91,8 +92,6 @@ MAX_AGE = 12 * 3600.0
 MAX_BOOKS = 4                    # also: of so many iPhones that aren't here anything is remembered at all
 MAX_PICTURES = 64                # of the Calls page
 MAX_LIST_BYTES = 2 << 20         # of a list of calls
-
-_PREFIX = "phonebook-"
 
 
 class ReadFailed(Exception):
@@ -114,6 +113,14 @@ class Link(Protocol):
     def close(self) -> None: ...                               # at any time, more than once
 
 
+class _GaveUp:
+    """What a parser's thread answers instead of a result: FAILED when the file was no phonebook, TIMEOUT when it was
+    told to stop (after a cancel nobody reads that; else its time was over)."""
+
+    def __init__(self, kind: str):
+        self.kind = kind
+
+
 def boottime() -> float:
     """Goes on while the computer sleeps."""
     return time.clock_gettime(time.CLOCK_BOOTTIME)
@@ -125,7 +132,7 @@ class Target:
     """The file obexd writes to."""
 
     def __init__(self, folder: Path):
-        self.folder = folder / f"{_PREFIX}{secrets.token_hex(8)}"
+        self.folder = folder / f"{TRANSFERS}{secrets.token_hex(8)}"
         self.path = self.folder / "pb.vcf"
         self.whole = False
         self.folder.mkdir(mode=0o700)
@@ -184,13 +191,6 @@ async def transfer(link: Link, target: Target, offset: int, count: int, most: in
     if not done:
         raise ReadFailed(FAILED, "transfer")
     return True
-
-
-def clear(folder: Path) -> None:
-    """Everything about people that a crash can leave in the runtime folder."""
-    CallPhotos(folder).clear()
-    for left in folder.glob(f"{_PREFIX}*"):
-        shutil.rmtree(left, ignore_errors=True)
 
 
 def newer(old: Book | None, new: Book) -> Book:
@@ -579,20 +579,35 @@ class Phonebook:
 
     async def _in_thread(self, work: Callable[[Callable[[], bool]], T]) -> T:
         """`work` in a thread that ends with it: 4,000 contacts take a few tenths of a second. It gets a function that says
-        when to stop, and runs on after a cancel until it asks."""
+        when to stop, and runs on after a cancel until it asks.
+
+        Nothing of a read that ended early outlives it. The thread says that it gave up with a value: an exception has
+        the frames it came through, and with them the half-read phonebook, and would stay in the future for as long as
+        that lives. And the wait is shield(), not wait(): from Python 3.14 on, wait() keeps the task it runs in, so a
+        cancelled read and its frames (the parser's work, the book from before) could only be freed by a collection,
+        which an idle listener doesn't get to for hours."""
         deadline, cancelled = time.monotonic() + PARSE_TIMEOUT, False
+
+        def guarded(stop: Callable[[], bool]) -> T | _GaveUp:
+            try:
+                return work(stop)
+            except contacts.Stopped:
+                return _GaveUp(TIMEOUT)
+            except (contacts.Broken, OSError):
+                return _GaveUp(FAILED)
+
         pool = ThreadPoolExecutor(1, "phonebook")
-        thread = asyncio.get_running_loop().run_in_executor(pool, work, lambda: cancelled or time.monotonic() > deadline)
+        thread = asyncio.get_running_loop().run_in_executor(pool, guarded, lambda: cancelled or time.monotonic() > deadline)
         pool.shutdown(wait=False)
         self._threads.add(thread)
         thread.add_done_callback(self._thread_over)
         try:
-            await asyncio.wait([thread])             # unlike `await thread`, a cancel leaves the future to the thread
-            return thread.result()
-        except (contacts.Broken, contacts.Stopped, OSError):
-            raise ReadFailed(FAILED, "contacts") from None
+            result = await asyncio.shield(thread)    # unlike `await thread`, a cancel leaves the future to the thread
         finally:
             cancelled = True
+        if isinstance(result, _GaveUp):
+            raise ReadFailed(result.kind, "contacts")
+        return result
 
     def _thread_over(self, thread: asyncio.Future) -> None:
         self._threads.discard(thread)
@@ -634,6 +649,8 @@ class Phonebook:
             return
         if address not in self._books:
             self._status[address] = UNAVAILABLE
+        if (exc.kind, exc.step) == (TIMEOUT, "contacts"):
+            return                                  # the same phonebook takes as long again: not by a timer
         if exc.kind not in (MISSING, NO_SERVICE) and failed < len(RETRIES):
             self._want(address, RETRIES[failed], failed + 1, book)
 

@@ -12,11 +12,11 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from iosstudio.calls.protocol import MAX_CALLS, MAX_PHONES, clean_text
+from iosstudio.calls.sound import COMPUTER, IPHONE  # noqa: F401  (IPHONE: the listener and its commands take both from here)
 
 STATES = ("incoming", "waiting", "dialing", "alerting", "active", "held")
 RINGING = ("incoming", "waiting")
 READY, NO_TELEPHONY, NO_BLUETOOTH = "ready", "no-telephony", "no-bluetooth"
-COMPUTER, IPHONE = "computer", "iphone"
 
 
 @dataclass

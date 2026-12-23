@@ -160,10 +160,10 @@ def test_a_parser_that_takes_too_long_is_stopped(run, monkeypatch):
         monkeypatch.setattr(phonebook, "PARSE_TIMEOUT", -1.0)
         await rig.connect(UNAVAILABLE)
         assert not rig.book._books and rig.phone.open == 0
-        when, failed, book = rig.book._due[rules.IPHONE]
-        assert (when - rig.clock(), failed, book) == (phonebook.RETRIES[0], 1, True)       # tried again like any failure
+        assert not rig.book._due                # not tried again by a timer: it would take as long (test_calls_png_budget.py)
         await rig.until(lambda: not rig.book._threads, "the thread")
         monkeypatch.setattr(phonebook, "PARSE_TIMEOUT", 30.0)
-        await rig.after(phonebook.RETRIES[0])
+        rig.book.turn(True)                     # the user tries again
+        await rig.after(0)
         await rig.state(READY)
     run(test)

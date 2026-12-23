@@ -6,7 +6,7 @@ from pathlib import Path
 from subprocess import CompletedProcess
 from typing import Callable
 
-from iosstudio.calls import phonebook, protocol, settings, times
+from iosstudio.calls import leftovers, protocol, settings, times
 from iosstudio.core import appdirs, fileio, subproc
 from iosstudio.core.output import HelperError, fix
 
@@ -217,7 +217,7 @@ def disable() -> None:
         return
     _must(systemctl("disable", "--now", UNIT), "Couldn't turn off phone calls.")
     folder = protocol.socket_path().parent               # what a listener that crashed couldn't delete
-    phonebook.clear(folder)
+    leftovers.clear(folder)
     times.clear(folder)
     settings.unit_file().unlink(missing_ok=True)
     settings.gave_up_file().unlink(missing_ok=True)

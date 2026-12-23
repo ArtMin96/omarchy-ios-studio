@@ -6,7 +6,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from iosstudio.calls.model import COMPUTER, IPHONE
+from iosstudio.calls.sound import COMPUTER, IPHONE
 from iosstudio.core import appdirs, fileio
 
 

@@ -187,7 +187,9 @@ Contacts in its Bluetooth settings.
 - Read 3 s after the iPhone connects, unless that was done in the last 10 minutes, and again after a call when the last
   read is over 12 h old. Never while a call is there: a call ends a read at once, and nothing of it waits for `obexd`.
   One read at a time. `Offset=1` leaves out the owner's card. Only names, numbers and photos are kept.
-- A read that failed is tried again after 30 s, 2 minutes and 10 minutes, then with the next connection or call. An iPhone
+- A read that failed is tried again after 30 s, 2 minutes and 10 minutes, then with the next connection or call. A
+  phonebook that took over 30 s to go through isn't (it would take as long again): only with the next connection or
+  call, or when the switch is turned on again. An iPhone
   that says no is asked again with the next connection, 5 s after a call, with `book-refresh` and `book-switch`, and every
   5 s under `contacts-watch`. `contacts` stays `not-allowed` until there are entries. Shortly
   after another session its no is taken for "too soon" first.
@@ -209,11 +211,16 @@ Contacts in its Bluetooth settings.
   4 that left.
 - A photo is a JPEG (baseline or progressive, 8 bit, grey or colour) or a PNG of at most 1024 pixels a side. A file of a few KB can cost a decoder
   seconds, so what the work depends on is limited too: 20 scans, 1000 segments or chunks, and a PNG that unpacks to no
-  more than its pixels need. Only what draws the picture is kept; Exif, colour profiles, texts and thumbnails are cut out.
+  more than its pixels need. That is checked by unpacking, as far as the PNG's header says and no further, and it is the
+  one check that costs the listener more than the size of the file (2 ms for each MB of rows; 8 KB can stand for 8 MB). So
+  the PNGs of one phonebook have 256 MB of rows together, half a second: one that doesn't fit any more is left out by what
+  its header says, and its contact keeps name and numbers. An iPhone sends JPEGs, which this doesn't touch.
+  Only what draws the picture is kept; Exif, colour profiles, texts and thumbnails are cut out.
   Among 1,200 pictures made to be slow, the slowest that is accepted took Qt 72 ms to decode (developer's desktop, Qt 6.12).
 - The photo of a running call is written to `call-photos/` (0700) under a random name, and deleted with the call.
 - A number matches a contact when both are the same number, with or without the country code. When two different
-  contacts match, neither is shown.
+  contacts match, neither is shown. A lookup goes to the numbers with the same last seven digits (a dictionary, built
+  when the phonebook is read), so it costs the same with 100 contacts and with 10,000.
 - The full-screen call background (Contact Poster) isn't available to other devices.
 
 Where this comes from: BlueZ 5.88's source for what `obexd` does, and two projects that recorded what iPhones do (nothing
