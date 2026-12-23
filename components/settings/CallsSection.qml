@@ -41,6 +41,15 @@ Card {
     description: "The iPhone connects over Bluetooth, as it would to a headset. It has to be in range, and while it's connected it may play its other sound here too. Nothing about your calls is stored."
     note: root.setup.ready ? root.setup.connectedText : ""
     noteLevel: "ok"
+    // A switch moves only when what it says is true, and that can take a while: about 10 s here when the listener
+    // fails at its start (systemd tries it again before it answers). Meanwhile this turns beside it. Its room is
+    // always there, so the row's text and the switch stay where they are.
+    Item {
+      anchors.verticalCenter: parent.verticalCenter
+      implicitWidth: switching.size
+      implicitHeight: switching.size
+      Spinner { id: switching; size: Style.font.body; running: root.setup.busy === "switch" }
+    }
     AppSwitch {
       checked: root.setup.enabled_
       busy: root.setup.busy === "switch" || !root.setup.info
@@ -96,6 +105,12 @@ Card {
     title: "Contacts and recent calls"
     description: "Reads names, numbers, pictures and recent calls from your iPhone, for the popup and the Calls page. They stay in this computer's memory only, and are erased when you switch this off."
                  + (!root.setup.contactsOn && CallSetup.asksPassword(root.setup.info) ? CallSetup.PASSWORD : "")
+    Item {                                        // as beside the switch above: a package and a password can take long
+      anchors.verticalCenter: parent.verticalCenter
+      implicitWidth: installing.size
+      implicitHeight: installing.size
+      Spinner { id: installing; size: Style.font.body; running: root.setup.busy === "contacts" || root.setup.busy === "contacts-install" }
+    }
     AppSwitch {
       checked: root.setup.contactsOn
       busy: root.setup.busy === "contacts" || root.setup.busy === "contacts-install"

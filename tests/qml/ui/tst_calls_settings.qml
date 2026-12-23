@@ -34,7 +34,13 @@ TestCase {
       function toast(text) { toasts = toasts.concat([text]) }
       function toastError(e) { toast(e.message) }
       function openPath(path) { opened = opened.concat([path]) }
-      function nav(page, params) { went = went.concat([page + " " + (params && params.action || "")]) }
+      // To Settings as shell.qml does it: the page that is there gets the params.
+      function nav(page, params) {
+        went = went.concat([page + " " + (params && params.action || "")])
+        if (page !== "settings" || !test.view || typeof test.view.activated !== "function") return
+        app.page = page
+        test.view.activated(params || {})
+      }
       function confirm(o) {}
       function copyText(t) {}
       property var settings: ({})
@@ -96,22 +102,31 @@ TestCase {
         property string sound: "computer"
         property var sounds: []                                   // what was asked for
         property var soundError: null
+        property int book: 0
+        property string folder: ""
+        function request(cmd, cb) {}
         function connectPhone(cb) {}
         function watchContacts(on) {}
         function setSound(where, cb) { sounds = sounds.concat([where]); if (soundError) cb(false, soundError); else { sound = where; cb(true, null) } }
       }
       property var callSetup: CallSetupService { app: app }
+      property var phoneBook: PhoneBook { svc: app.calls; active: false }
     }
   }
   Component { id: sectionComponent; CallsSection {} }
+  Component { id: callsPageComponent; CallsPage { width: 900; height: 700 } }
   Component { id: pageComponent; SettingsPage { width: 900; height: 700 } }
 
   property var app
   property var view
+  property var other                                              // a second page, over the first
   readonly property Item win: Window.window ? Window.window.contentItem : null
 
-  function init() { Quickshell.started = []; app = createTemporaryObject(appComponent, test); view = null }
-  function cleanup() { if (view) view.destroy(); view = null; wait(0) }
+  function init() {
+    failOnWarning(/activeFocusOnTab/)                             // Qt's, when a focused item is taken out of Tab's way
+    Quickshell.started = []; app = createTemporaryObject(appComponent, test); view = null
+  }
+  function cleanup() { if (other) other.destroy(); if (view) view.destroy(); other = view = null; wait(0) }
   // Settings is opened, with the world as the test has made it.
   function section(width) {
     app.page = "settings"
@@ -188,6 +203,32 @@ TestCase {
     click(toggle(calls))                                          // and it can be tried again
     compare(toggle(calls).checked, true)
   }
+  // `calls enable` takes about 10 s when the listener fails at its start (systemd tries again first), and the switch
+  // only moves when it is true. Meanwhile something turns beside it, in room that is always there: nothing else moves.
+  function test_a_switch_that_takes_long_shows_that_it_works_data() {
+    return [{ tag: "calls", title: calls, on: false }, { tag: "contacts", title: contacts, on: true }]
+  }
+  function test_a_switch_that_takes_long_shows_that_it_works(d) {
+    if (d.on) { on(); phone() }
+    section()
+    const turning = () => find(i => i.lineWidth !== undefined && i.running === true, row(d.title))
+    const place = () => { const t = toggle(d.title), p = t.mapToItem(view, 0, 0), r = row(d.title); return [p.x, p.y, r.height].join() }
+    compare(turning(), null)
+    const before = place()
+    app.slow = true
+    click(toggle(d.title))
+    compare(toggle(d.title).busy, true)
+    const spinner = turning()
+    verify(spinner, "something turns in the row")
+    compare(place(), before)
+    const s = spinner.mapToItem(view, 0, 0), t = toggle(d.title).mapToItem(view, 0, 0)
+    verify(s.x + spinner.width <= t.x, "beside the switch, not on it")
+    fuzzyCompare(s.y + spinner.height / 2, t.y + toggle(d.title).height / 2, 0.51)
+    app.waiting()
+    frame()
+    compare(turning(), null)
+    compare(place().split(",").slice(0, 2), before.split(",").slice(0, 2))        // the row itself may have got rows below it
+  }
   // Space and Enter do what a click does.
   function test_the_switch_by_keyboard() {
     section()
@@ -195,6 +236,57 @@ TestCase {
     keyClick(Qt.Key_Space)
     compare(app.ran.join(), "calls enable")
     compare(toggle(calls).checked, true)
+  }
+  // The user is still at the switch while the helper works: it keeps the focus and its ring, its keys do nothing
+  // meanwhile, and Space works again when it is done.
+  function test_the_switch_keeps_the_focus_while_it_works() {
+    section()
+    app.slow = true
+    const s = toggle(calls)
+    s.forceActiveFocus()
+    keyClick(Qt.Key_Space)
+    compare(app.ran.join(), "calls enable")
+    compare(s.interactive, false)
+    compare(s.activeFocus, true)
+    keyClick(Qt.Key_Space)
+    keyClick(Qt.Key_Return)
+    compare(app.ran.length, 1)
+    app.waiting()
+    frame()
+    compare(s.checked, true)
+    compare(s.activeFocus, true)
+    app.slow = false
+    keyClick(Qt.Key_Space)
+    compare(app.ran.join(), "calls enable,calls disable")
+    compare(s.checked, false)
+  }
+  // A switch that can't be used right now isn't in Tab's way and takes no key, also when it had the focus before.
+  // One that is left while it can't be used is out of Tab's way until it can be used again.
+  function test_a_switch_that_cant_be_used_is_out_of_tabs_way() {
+    on(); phone()
+    section()
+    app.slow = true
+    const s = toggle(calls), c = toggle(contacts)
+    let toggled = 0
+    s.toggled.connect(() => toggled++)
+    s.forceActiveFocus()
+    click(c)                                                      // the other switch works now: one thing at a time
+    compare(app.ran.join(), "calls contacts --on")
+    compare(s.interactive, false)
+    compare(s.activeFocus, true)
+    keyClick(Qt.Key_Space)
+    compare(toggled, 0)
+    keyClick(Qt.Key_Tab)                                          // on to what can be used: not to the busy switch
+    compare(s.activeFocus, false)
+    compare(c.activeFocus, false)
+    compare(s.activeFocusOnTab, false)
+    compare(c.activeFocusOnTab, false)
+    app.waiting()
+    frame()
+    compare(s.activeFocusOnTab, true)
+    compare(c.activeFocusOnTab, true)
+    keyClick(Qt.Key_Backtab)
+    compare(c.activeFocus, true)
   }
 
   // ------------------------------------------------------------ contacts
@@ -348,5 +440,23 @@ TestCase {
     else { wait(0); compare(view.wantsCalls(d.params), false) }
     compare(app.ran.length, 0)                                    // a link shows the section: it switches nothing
     compare(toggle(calls).checked, false)
+  }
+  // From the helper's error to the switch: `calls status` fails with an error that leads back to Settings › Phone calls
+  // (the fix of helper/iosstudio/features/calls/unit.py, SETTINGS). The Calls page shows it with that button, and the
+  // button opens Settings at the section. It switches nothing.
+  function test_the_fix_of_a_calls_error_opens_the_section() {
+    app.broken = { code: "systemd-timeout", message: "The system didn't answer in time. It may be busy: wait a moment, then try again.",
+                   fix: { label: "Open Settings", page: "settings", section: "calls" } }
+    settings()
+    verify(below() > view.flickable.height / 2, "the section starts far down: " + below())
+    app.page = "calls"
+    other = callsPageComponent.createObject(test, { app: app })
+    frame()
+    verify(sees("Couldn't check phone calls") && sees("The system didn't answer in time."))
+    click(button("Open Settings"))
+    compare(app.went.join(), "settings ")
+    compare(app.page, "settings")
+    tryVerify(() => Math.abs(below() - view.spacing) < 1, 5000, "the section is " + below() + " below the top")
+    compare(app.ran.length, 0)
   }
 }
