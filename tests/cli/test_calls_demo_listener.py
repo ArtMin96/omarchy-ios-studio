@@ -1,0 +1,141 @@
+"""Plain demo mode (`ios-studio --demo`, IOSSTUDIO_DEMO alone) has calls that work: turning them on starts the demo's
+listener, turning them off ends it, and it never outlives the program that turned it on. The helper and the listener are the
+real programs, in folders of the test."""
+from __future__ import annotations
+
+import os
+import shutil
+import signal
+import socket
+import struct
+import subprocess
+import tempfile
+from pathlib import Path
+
+import pytest
+
+from iosstudio.demo import calls_demo
+from support import HELPER, helper_json, isolated_env
+from support.calls import Client, ListenerProcess, alive, until
+
+BACK = {"label": "Open Settings", "page": "settings", "section": "calls"}
+
+
+def listener_at(folder: Path) -> int | None:
+    """The pid of whoever listens at the folder's calls.sock."""
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+        try:
+            sock.connect(str(folder / "calls.sock"))
+        except OSError:
+            return None
+        return struct.unpack("3i", sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))[0]
+
+
+def started_by_the_helper(pid: int) -> bool:
+    return calls_demo.MODULE.encode() in Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")
+
+
+@pytest.fixture
+def demo(tmp_path):
+    """A demo with nothing set but IOSSTUDIO_DEMO, in folders of its own: (environment, the folder of its socket)."""
+    runtime = Path(os.environ["IOSSTUDIO_RUNTIME_DIR"])                  # of this test run, and short: a socket goes there
+    runtime.mkdir(mode=0o700, exist_ok=True)
+    folder = Path(tempfile.mkdtemp(prefix="d-", dir=runtime))
+    env = isolated_env(tmp_path, IOSSTUDIO_DEMO="ready", IOSSTUDIO_RUNTIME_DIR=str(folder), PATH="/usr/bin:/bin")
+    env.pop("IOSSTUDIO_DEMO_CALLS", None)
+    yield env, folder
+    left = listener_at(folder)
+    if left and started_by_the_helper(left):                             # a test that failed half-way
+        os.kill(left, signal.SIGKILL)
+    shutil.rmtree(folder, ignore_errors=True)
+
+
+def data(reply) -> dict:
+    assert reply["ok"], reply
+    return reply["data"]
+
+
+def test_turning_calls_on_starts_the_demos_listener_and_off_ends_it(demo):
+    env, folder = demo
+    off = data(helper_json("calls", "status", env=env))
+    assert (off["enabled"], off["running"]) == (False, False) and listener_at(folder) is None
+    on = data(helper_json("calls", "enable", env=env))                  # it returns: the listener keeps nothing of it open
+    assert (on["enabled"], on["running"]) == (True, True) and set(on) == set(off)
+    pid = listener_at(folder)
+    assert pid and started_by_the_helper(pid) and os.getsid(pid) == pid  # a process of its own
+    client = Client(folder / "calls.sock")
+    try:
+        first = client.until(lambda s: s["phones"])                     # the made-up iPhone, as with a listener started by hand
+        assert (first["service"], first["iphone"], first["calls"], first["contacts"]) == ("ready", "ready", [], "off")
+        assert data(helper_json("calls", "contacts", "--on", env=env))["contacts"] is True
+        client.until(lambda s: s["contacts"] == "ready")
+        listed = client.command("contacts", query="", offset=0, limit=5)
+        assert listed["ok"] and len(listed["items"]) == 5
+    finally:
+        client.close()
+    assert data(helper_json("calls", "enable", env=env))["running"] and listener_at(folder) == pid       # the same one
+    gone = data(helper_json("calls", "disable", env=env))
+    assert (gone["enabled"], gone["running"]) == (False, False)
+    assert not alive(pid) and not (folder / "calls.sock").exists()       # it had ended when `disable` answered
+    assert data(helper_json("calls", "status", env=env))["running"] is False and listener_at(folder) is None
+
+
+def test_it_ends_with_the_program_that_turned_calls_on(demo):
+    """The app, when its window closes: here a shell that waits for a line."""
+    env, folder = demo
+    owner = subprocess.Popen(["/bin/sh", "-c", f'"{HELPER}" calls enable >/dev/null; read line'], env=env,
+                             stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        pid = until(lambda: listener_at(folder), "the listener")
+        assert alive(pid) and alive(owner.pid)
+        owner.stdin.close()                                              # the shell ends
+        owner.wait(15)
+        until(lambda: not alive(pid), "the listener to end with its owner")
+        assert not (folder / "calls.sock").exists()                      # in its own time: it cleaned up
+    finally:
+        owner.kill()
+        owner.wait()
+
+
+def test_a_switch_that_is_on_means_a_listener_that_runs(demo):
+    """As after a login: `calls status` is the first thing the app asks. Before the switch was ever turned on nothing starts,
+    whatever the demo's scenario says."""
+    env, folder = demo
+    scenario = {**env, "IOSSTUDIO_DEMO_CALLS": "none"}                   # calls count as on, nobody turned them on
+    asked = data(helper_json("calls", "status", env=scenario))
+    assert (asked["enabled"], asked["running"]) == (True, False) and listener_at(folder) is None
+    data(helper_json("calls", "enable", env=env))
+    first = listener_at(folder)
+    os.kill(first, signal.SIGKILL)                                       # the demo of an earlier session is long gone
+    until(lambda: not alive(first), "the listener to be gone")
+    assert data(helper_json("calls", "status", env=env))["running"] is True
+    again = listener_at(folder)
+    assert again and again != first and started_by_the_helper(again)
+    data(helper_json("calls", "disable", env=env))
+    assert data(helper_json("calls", "status", env=env))["running"] is False and listener_at(folder) is None
+
+
+def test_a_listener_that_was_started_by_hand_is_used_and_left_alone(demo, tmp_path):
+    env, _folder = demo
+    (tmp_path / "hand").mkdir()
+    listener = ListenerProcess(tmp_path / "hand", None, IOSSTUDIO_DEMO="ready")
+    try:
+        env = {**env, "IOSSTUDIO_RUNTIME_DIR": str(listener.runtime)}
+        assert data(helper_json("calls", "status", env=env))["running"] is False        # it is there, the switch is off
+        assert data(helper_json("calls", "enable", env=env))["running"] is True
+        assert listener_at(listener.runtime) == listener.proc.pid
+        assert data(helper_json("calls", "disable", env=env))["enabled"] is False
+        assert listener.proc.poll() is None and listener_at(listener.runtime) == listener.proc.pid
+    finally:
+        assert listener.stop() == 0
+
+
+def test_a_demo_listener_that_cant_start_says_what_the_real_one_says(demo, tmp_path):
+    env, _folder = demo
+    env = {**env, "IOSSTUDIO_RUNTIME_DIR": str(tmp_path / ("far" * 40))}  # no socket's name can be that long
+    reply = helper_json("calls", "enable", env=env)
+    assert not reply["ok"] and reply["error"] == {"code": "systemd", "message": "The background service for calls didn't start.",
+                                                  "fix": BACK}
+    after = data(helper_json("calls", "status", env=env))                # on, and not running: the page offers to start it
+    assert (after["enabled"], after["running"]) == (True, False)
+    assert data(helper_json("calls", "disable", env=env))["enabled"] is False

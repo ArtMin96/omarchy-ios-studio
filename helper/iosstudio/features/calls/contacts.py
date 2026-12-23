@@ -1,6 +1,8 @@
 """Contact names and photos in calls: telling the listener, and installing BlueZ's obexd (package bluez-obex)."""
 from __future__ import annotations
 
+import math
+import os
 import socket
 import time
 from pathlib import Path
@@ -12,22 +14,40 @@ from iosstudio.features.calls import unit
 
 PACKAGE = "bluez-obex"
 SERVICE = Path("/usr/share/dbus-1/services/org.bluez.obex.service")
+# Seconds for the listener's state line, and for its answer to a command. IOSSTUDIO_CALLS_STATUS_TIMEOUT and
+# IOSSTUDIO_CALLS_COMMAND_TIMEOUT set others: a test of a listener that never answers doesn't have to wait these out.
 STATUS_TIMEOUT, COMMAND_TIMEOUT = 1.0, 5.0
+SHORTEST, LONGEST = 0.05, 60.0
+SOCKET_PATH = 107           # bytes a Unix socket's path can have (calls/server.py MAX_PATH)
 STEP = (PACKAGE, "Contact names and photos")
+
+
+def limit(variable: str, default: float) -> float:
+    """`default`, or what the environment says instead, when that is a time: between SHORTEST and LONGEST."""
+    try:
+        seconds = float(os.environ.get(variable, default))
+    except ValueError:
+        return default
+    return min(LONGEST, max(SHORTEST, seconds)) if math.isfinite(seconds) else default
 
 
 def installed() -> bool:
     return SERVICE.exists()
 
 
-def ask(command: dict | None = None, timeout: float = STATUS_TIMEOUT) -> dict | None:
+def ask(command: dict | None = None) -> dict | None:
     """The listener's state line, or its answer to `command`. None only when no listener is there; OSError when there is
     one that hangs up or doesn't answer."""
+    timeout = (limit("IOSSTUDIO_CALLS_COMMAND_TIMEOUT", COMMAND_TIMEOUT) if command else
+               limit("IOSSTUDIO_CALLS_STATUS_TIMEOUT", STATUS_TIMEOUT))
     end = time.monotonic() + timeout
+    path = str(protocol.socket_path())
+    if len(os.fsencode(path)) > SOCKET_PATH:
+        return None                             # no listener can be at a name that no socket can have
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
         sock.settimeout(timeout)
         try:
-            sock.connect(str(protocol.socket_path()))
+            sock.connect(path)
         except (FileNotFoundError, ConnectionRefusedError):
             return None
         if command:
@@ -63,7 +83,7 @@ def turn(on: bool, demo: bool = False) -> None:
     follows it, and one that is there is told. One that can't be told is started again."""
     settings.save(demo, contacts=on)
     try:
-        reply = ask({"cmd": "book-switch", "on": on}, COMMAND_TIMEOUT)
+        reply = ask({"cmd": "book-switch", "on": on})
         if reply is None or reply.get("ok"):
             return
     except OSError:
@@ -76,7 +96,7 @@ def turn(on: bool, demo: bool = False) -> None:
         state = {}
     if state is not None and ("contacts" not in state or (state["contacts"] != "off") is not on):
         raise HelperError("not-told", "The background service for calls didn't take the change. Turn phone calls off and on "
-                          "again.")
+                          "again.", unit.SETTINGS)
 
 
 def install() -> None:
