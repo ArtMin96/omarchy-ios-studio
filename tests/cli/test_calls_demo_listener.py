@@ -3,22 +3,36 @@ listener, turning them off ends it, and it never outlives the program that turne
 real programs, in folders of the test."""
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import signal
 import socket
 import struct
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
 import pytest
 
 from iosstudio.demo import calls_demo
-from support import HELPER, helper_json, isolated_env
+from support import HELPER, ROOT, helper_json, isolated_env
 from support.calls import Client, ListenerProcess, alive, until
 
 BACK = {"label": "Open Settings", "page": "settings", "section": "calls"}
+NOT_STARTED = {"code": "systemd", "message": "The background service for calls didn't start.", "fix": BACK}
+
+# A program that starts the helper as the app does, as its own child, and has ended before the helper looks for it. Its
+# child waits for exactly that end, and only then becomes the helper: nothing here depends on who is faster.
+GONE = """
+import os, select, sys
+app = os.pidfd_open(os.getpid())                 # the child's copy can be read once this process has ended
+if os.fork():
+    os._exit(0)
+select.select([app], [], [])
+os.execv(sys.argv[1], sys.argv[1:])
+"""
 
 
 def listener_at(folder: Path) -> int | None:
@@ -53,6 +67,19 @@ def demo(tmp_path):
 def data(reply) -> dict:
     assert reply["ok"], reply
     return reply["data"]
+
+
+def left_alone(env: dict, *args: str) -> dict:
+    """What the helper answers when the program that started it has ended already."""
+    app = subprocess.Popen([sys.executable, "-c", GONE, str(HELPER), *args], env=env, text=True, start_new_session=True,
+                           stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    try:
+        out, _ = app.communicate(timeout=60)                             # to the end of the output: the helper has ended
+    except subprocess.TimeoutExpired:
+        os.killpg(app.pid, signal.SIGKILL)                               # the helper: it is still of the app's group
+        app.communicate()
+        raise
+    return json.loads(out.splitlines()[-1])
 
 
 def test_turning_calls_on_starts_the_demos_listener_and_off_ends_it(demo):
@@ -97,6 +124,37 @@ def test_it_ends_with_the_program_that_turned_calls_on(demo):
         owner.wait()
 
 
+@pytest.mark.parametrize("asked", ["enable", "status"])
+def test_nothing_is_started_for_a_program_that_has_ended(demo, asked):
+    """The app closes while its helper still runs. That helper's parent is then the process that adopts what programs leave
+    behind, and that one lives as long as the login: a listener that ended with it would stay."""
+    env, folder = demo
+    if asked == "status":                                                # the switch is on, from an earlier session
+        data(helper_json("calls", "enable", env=env))
+        earlier = listener_at(folder)
+        os.kill(earlier, signal.SIGKILL)
+        until(lambda: not alive(earlier), "the listener to be gone")
+    reply = left_alone(env, "calls", asked)
+    assert listener_at(folder) is None
+    if asked == "enable":
+        assert not reply["ok"] and reply["error"] == NOT_STARTED
+    else:
+        assert (data(reply)["enabled"], data(reply)["running"]) == (True, False)
+
+
+def test_its_owner_is_one_process_and_no_later_one_with_that_pid(demo):
+    """A pid alone is given to another process once its own has ended. The owner is named by when it started too."""
+    env, folder = demo
+    argv = [sys.executable, "-I", str(ROOT / "helper/run.py"), calls_demo.MODULE, str(os.getpid())]
+    quiet = {"env": env, "timeout": 60, "stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+    assert subprocess.run([*argv, "1"], **quiet).returncode == 1 and listener_at(folder) is None
+    assert subprocess.run([*argv, calls_demo.started(os.getpid())], **quiet).returncode == 0
+    pid = listener_at(folder)
+    assert pid and started_by_the_helper(pid)
+    data(helper_json("calls", "disable", env=env))
+    assert not alive(pid) and listener_at(folder) is None
+
+
 def test_a_switch_that_is_on_means_a_listener_that_runs(demo):
     """As after a login: `calls status` is the first thing the app asks. Before the switch was ever turned on nothing starts,
     whatever the demo's scenario says."""
@@ -134,8 +192,7 @@ def test_a_demo_listener_that_cant_start_says_what_the_real_one_says(demo, tmp_p
     env, _folder = demo
     env = {**env, "IOSSTUDIO_RUNTIME_DIR": str(tmp_path / ("far" * 40))}  # no socket's name can be that long
     reply = helper_json("calls", "enable", env=env)
-    assert not reply["ok"] and reply["error"] == {"code": "systemd", "message": "The background service for calls didn't start.",
-                                                  "fix": BACK}
+    assert not reply["ok"] and reply["error"] == NOT_STARTED
     after = data(helper_json("calls", "status", env=env))                # on, and not running: the page offers to start it
     assert (after["enabled"], after["running"]) == (True, False)
     assert data(helper_json("calls", "disable", env=env))["enabled"] is False
