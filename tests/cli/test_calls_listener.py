@@ -22,6 +22,9 @@ from support.fake_desktop_bus import has_pygobject
 from support.pictures import png
 
 ANNA, BEN = "+37499000000", "+14155550123"
+# What ends the popup when its listener dies without a chance to do it (popup_argv in listener.py). On a computer without
+# it the popup of a listener that crashed in a call stays, and these tests would wait for it to go.
+tied = pytest.mark.skipif(not shutil.which("setpriv", path="/usr/bin:/bin"), reason="needs setpriv (util-linux)")
 
 
 @pytest.fixture
@@ -669,7 +672,7 @@ def soft_muted(listener) -> bool:
     return listener.pipewire()["streams"][0]["info"]["params"]["Props"][0]["softMute"]
 
 
-@pytest.mark.parametrize("end", ["crash", "stop"])
+@pytest.mark.parametrize("end", [pytest.param("crash", marks=tied), "stop"])
 def test_a_muted_call_stays_muted_and_keeps_its_time_without_the_listener(bus, start, end):
     listener, c = start(streams=[stream(50)])
     talking(bus, c)
@@ -698,6 +701,7 @@ def test_a_muted_call_stays_muted_and_keeps_its_time_without_the_listener(bus, s
     assert not (listener.runtime / "call-times.json").exists()
 
 
+@tied
 def test_a_mute_left_without_a_call_is_cleared(bus, start):
     listener, c = start(streams=[stream(50)])
     talking(bus, c)
@@ -773,6 +777,7 @@ def test_segfaulting_popup(bus, start):
     assert "ended with -11" in listener.log()
 
 
+@tied
 def test_popup_ends_with_a_listener_that_crashes(bus, start):
     listener, _ = start()
     bus.op("call", State="incoming", LineIdentification=ANNA)

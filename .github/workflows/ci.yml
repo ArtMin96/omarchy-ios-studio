@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   python:
-    name: Python ${{ matrix.python }}
+    name: Python ${{ matrix.python }} (${{ matrix.tests }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -27,6 +27,10 @@ jobs:
         # 3.11 is the oldest the helper runs on (it imports tomllib). 3.14 is what Omarchy (Arch) ships
         # today, 3.15 the newest release.
         python: ["3.11", "3.14", "3.15"]
+        # Two jobs for each Python, side by side: "helper" is tests/helper and tests/cli with nothing but pytest
+        # installed, "all" is every test in the dev venv. One after the other in one job they took 11 to 13 of
+        # its 15 minutes, and over 15 with the phone call tests: tests/helper and tests/cli are in both.
+        tests: [helper, all]
     env:
       UV_PYTHON_DOWNLOADS: never   # the venv must use this matrix entry's Python, not a download
     steps:
@@ -35,6 +39,7 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - uses: astral-sh/setup-uv@v10.3.3   # setup-uv publishes no floating major tag
+        if: matrix.tests == 'all'
         with:
           enable-cache: true
           cache-dependency-glob: |
@@ -59,25 +64,30 @@ jobs:
           echo "IOSSTUDIO_TESTS_DBUS=required" >> "$GITHUB_ENV"
 
       - name: Compile every Python file
+        if: matrix.tests == 'helper'
         run: python -m compileall -q helper mcp tests
 
       # The helper must stay stdlib-only: run its tests with this Python and nothing but pytest.
       - name: Helper tests, stdlib only (tests/helper, tests/cli)
+        if: matrix.tests == 'helper'
         run: |
           python -m pip install --quiet pytest
-          python -m pytest tests/helper tests/cli
+          python -m pytest tests/helper tests/cli --durations=15
 
       # The dev venv from pyproject.toml: pytest, ruff and the MCP server's dependencies.
       - name: Create the dev venv
+        if: matrix.tests == 'all'
         run: uv sync --group dev --python "$(which python)"
 
-      # Without the phone call tests: they need nothing of this venv, and the step above has just run them with this
-      # Python (their listener runs under the system's Python in both).
+      # What `.venv/bin/pytest` runs on a developer's computer. tests/helper and tests/cli are in it again: here
+      # Pillow and the MCP packages are installed, and the tests that need those skip in the helper job.
       - name: All tests (not network)
-        run: uv run --no-sync pytest -m "not network" --ignore-glob="*/test_calls_*.py" --durations=10
+        if: matrix.tests == 'all'
+        run: uv run --no-sync pytest -m "not network" --durations=15
 
       # The same script users run: it creates the venv with uv and installs mcp/requirements.lock (hashes required).
       - name: Create the MCP venv with bin/iosstudio-mcp --prepare
+        if: matrix.tests == 'all'
         run: |
           IOSSTUDIO_MCP_VENV="$RUNNER_TEMP/mcp-venv" bin/iosstudio-mcp --prepare
           "$RUNNER_TEMP/mcp-venv/bin/python" -c 'import sys, mcp, pydantic, PIL; v = "%d.%d" % sys.version_info[:2]; print("venv python", v); assert v == "${{ matrix.python }}", v'

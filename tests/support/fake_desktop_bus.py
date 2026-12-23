@@ -12,6 +12,7 @@ OpenFile answers with FAKE_PICK (a path) as a file:// URI, or cancels (response 
 """
 from __future__ import annotations
 
+import functools
 import json
 import os
 import shutil
@@ -95,10 +96,16 @@ CONFIG = """<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configurat
 """
 
 
+# What the fake services import. `import gi` alone also works with a folder that is left of the package.
+_NEEDS = 'import gi; gi.require_version("Gio", "2.0"); from gi.repository import Gio, GLib'
+
+
+@functools.cache
 def has_pygobject() -> bool:
+    """Asked once in a run: every test with a private bus asks, and the answer is a Python that starts (0.1 s)."""
     if not os.access(SYSTEM_PYTHON, os.X_OK):
         return False
-    return subprocess.run([SYSTEM_PYTHON, "-I", "-c", "import gi"], capture_output=True).returncode == 0
+    return subprocess.run([SYSTEM_PYTHON, "-I", "-c", _NEEDS], capture_output=True, timeout=60).returncode == 0
 
 
 class DesktopBus:

@@ -822,10 +822,12 @@ class ObexBus:
         self.dbus = subprocess.Popen(["dbus-daemon", f"--config-file={conf}", "--nofork", "--nopidfile"],
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.until(sock.exists, "the private bus")
-        self.fake = Process([SYSTEM_PYTHON, "-I", str(ROOT / "tests/support/fake_obex.py")], self.address)
-        assert self.fake.proc.stdout.readline().strip() == "ready"
-        self.set(file=str(self.vcf), **plan)
         self.book: Process | None = None
+        self.fake = Process([SYSTEM_PYTHON, "-I", str(ROOT / "tests/support/fake_obex.py")], self.address)
+        if self.fake.proc.stdout.readline().strip() != "ready":
+            self.close()                    # the dbus-daemon runs by now
+            raise RuntimeError("the fake obexd didn't start")
+        self.set(file=str(self.vcf), **plan)
 
     def start(self, *tune: str) -> None:
         with open(self.log_path, "ab") as err:
