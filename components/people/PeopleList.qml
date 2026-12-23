@@ -56,7 +56,7 @@ ListView {
   }
   onContentYChanged: { look(); _aim(moving) }
   onHeightChanged: look()
-  onShownChanged: look()
+  onShownChanged: { _fit(); look() }
   onCountChanged: look()
 
   // Who a row is, by what its button uses. Not the id: that one changes when the contacts are read again.
@@ -121,8 +121,10 @@ ListView {
   // carry nothing: a row reads its person with source.row(index).
   ListModel { id: rows }
   property bool _cutting: false
+  property bool _seen: false                 // rows are built from when the list is first shown: a tab nobody opened has none
   function _fit() {
-    var want = source ? Math.max(0, source.total) : 0, have = rows.count
+    if (shown) _seen = true
+    var want = source && _seen ? Math.max(0, source.total) : 0, have = rows.count
     if (want === have) return
     if (want > have) {
       var more = []

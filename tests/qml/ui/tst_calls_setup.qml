@@ -690,6 +690,40 @@ TestCase {
     compare(app.calls.told.join(), "true,false,true,false")
   }
 
+  // The listener asks the iPhone only while somebody can see the step that waits for it: every way of looking away
+  // tells it to stop, at once, and stops the page's own clock for it. Looking again asks again.
+  function test_the_watch_ends_with_who_looked_data() {
+    const hide = v => () => { view.visible = v }
+    const window = to => () => { win.Window.window.visibility = to }
+    return [{ tag: "page: another page", show: open, away: () => { app.page = "home" }, back: () => { app.page = "calls" } },
+            { tag: "page: the window is minimized", show: open, away: window(Window.Minimized), back: window(Window.Windowed) },
+            { tag: "page: the window is hidden", show: open, away: window(Window.Hidden), back: window(Window.Windowed) },
+            { tag: "settings: another section", show: settings, away: hide(false), back: hide(true) },
+            { tag: "settings: the window is minimized", show: settings, away: window(Window.Minimized), back: window(Window.Windowed) },
+            { tag: "settings: the window is hidden", show: settings, away: window(Window.Hidden), back: window(Window.Windowed) }]
+  }
+  function test_the_watch_ends_with_who_looked(d) {
+    app.status = Object.assign({}, app.status, { enabled: true, running: true, contacts: true })
+    app.calls.connected = true
+    app.calls.contacts = "not-allowed"
+    app.calls.phones = [{ id: "ag0", name: "P", audio: false, switching: false }]
+    d.show()
+    const limit = timer("watchLimit")
+    compare(app.calls.told.join(), "true")
+    verify(limit.running)
+    try {
+      d.away()
+      tryCompare(app.callSetup, "watchable", false)
+      compare(app.calls.told.join(), "true,false")
+      verify(!limit.running)
+      verify(!app.callSetup.wanted)                               // and nothing else of it runs: no socket, no clock
+      verify(!timer("silent").running)
+    } finally { d.back() }
+    tryCompare(app.callSetup, "watchable", true)
+    compare(app.calls.told.join(), "true,false,true")
+    verify(limit.running)
+  }
+
   // Over is over for who looked: coming back to the step asks again.
   function test_coming_back_starts_the_watch_again() {
     reach3()

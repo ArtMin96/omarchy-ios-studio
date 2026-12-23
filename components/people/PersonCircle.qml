@@ -32,14 +32,16 @@ Rectangle {
     tone: "inherit"
     color: Theme.dim
   }
-  IconBadge {
+  Loader {                                 // nearly every circle has initials: the icon is made for the ones without
     anchors.fill: parent
-    visible: !root.shows && root.letters === ""
-    size: root.size
-    glyph: root.glyph !== "" ? root.glyph : Model.Glyph.account
-    glyphSize: Style.font.iconLarge
-    fillAlpha: 0
-    glyphColor: Qt.colorEqual(root.tint, Commons.Color.foreground) ? Theme.dim : root.tint
+    active: !root.shows && root.letters === ""
+    sourceComponent: IconBadge {
+      size: root.size
+      glyph: root.glyph !== "" ? root.glyph : Model.Glyph.account
+      glyphSize: Style.font.iconLarge
+      fillAlpha: 0
+      glyphColor: Qt.colorEqual(root.tint, Commons.Color.foreground) ? Theme.dim : root.tint
+    }
   }
   Loader {
     id: photo
