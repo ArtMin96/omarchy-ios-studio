@@ -36,6 +36,12 @@ Item {
   property string otherTime: ""
   property bool leaving: false           // it fades out; it can come back for a new call until it has `finished`
 
+  // The limits, in ms. Properties, so that a test needn't wait for them.
+  property int endedFor: 1500            // "Call ended" stays this long after the last call
+  property int lostFor: 1500             // without the listener: time for one reconnect
+  property int busyFor: 3000             // a command's button, when the state it should bring never comes
+  property int errorFor: 6000            // a failed command's message
+
   // The user closes it: `hidden` calls aren't shown any more, and the listener is told which ones they are before the
   // process ends. The exit alone can't say that a call which came meanwhile wasn't one of them.
   property var hidden: []
@@ -89,7 +95,7 @@ Item {
   function unfold(on) { open = on; if (!on) keypad = false }
 
   property string error: ""
-  Timer { running: root.error !== ""; interval: 6000; onTriggered: root.error = "" }
+  Timer { running: root.error !== ""; interval: root.errorFor; onTriggered: root.error = "" }
 
   // `due`: a state is here that isn't drawn yet.
   property bool due: false
@@ -130,8 +136,8 @@ Item {
     function onCallsChanged() { root.due = true; Qt.callLater(root.update) }
     function onConnectedChanged() { if (!root.service.connected && !root.ended) lost.restart(); else lost.stop() }
   }
-  Timer { id: bye; interval: 1500; onTriggered: root.leaving = true }
-  Timer { id: lost; interval: 1500; onTriggered: root.leaving = true }      // the listener is gone: time for one reconnect
+  Timer { id: bye; interval: root.endedFor; onTriggered: root.leaving = true }
+  Timer { id: lost; interval: root.lostFor; onTriggered: root.leaving = true }
 
   // ---------------------------------------------------------- the clock: once a second, on the second
   function tick() {
@@ -191,7 +197,7 @@ Item {
     })
   }
   // The limit for a state that never comes: the iPhone took the command and did nothing.
-  Timer { id: settle; interval: 3000; onTriggered: root.busy = ({}) }
+  Timer { id: settle; interval: root.busyFor; onTriggered: root.busy = ({}) }
 
   function answer(id) { _run("answer:" + id, cb => service.answer(id, cb)) }
   function hangup(id) { _run("hangup:" + id, cb => service.hangup(id, cb)) }
