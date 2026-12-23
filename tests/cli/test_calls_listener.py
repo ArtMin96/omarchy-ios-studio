@@ -17,7 +17,7 @@ import pytest
 
 from iosstudio.features.calls.unit import SERVICE
 from support import ROOT, helper_json
-from support.calls import IPHONE, CallsBus, Client, FakeObex, ListenerProcess, alive, stream, until
+from support.calls import IPHONE, CallsBus, Client, FakeObex, ListenerProcess, alive, reported, stream, until
 from support.fake_desktop_bus import has_pygobject
 from support.pictures import png
 
@@ -69,7 +69,7 @@ def test_incoming_call_answered_here(bus, start):
     _, c = start()
     bus.op("call", State="incoming", LineIdentification=ANNA)
     [call] = c.calls("incoming")
-    assert (call["number"], call["withheld"], call["name"], call["since"], call["multiparty"]) == (ANNA, False, "", None, False)
+    assert (call["number"], call["withheld"], call["name"], call["since"]) == (ANNA, False, "", None)
     assert call["phone"] == c.state["phones"][0]["id"]
     assert c.command("answer", call=call["id"])["ok"]
     [active] = c.calls("active")
@@ -593,11 +593,13 @@ def talking(bus, c):
 
 
 def test_mute_only_the_calls_microphone(bus, start):
-    """The stream was muted in a volume mixer, in this call or the one before: that shows, and Unmute ends that too."""
+    """The stream was muted in a volume mixer, in this call: that shows, and Unmute ends that too."""
     others = [stream(40, media_class="Audio/Source"), stream(41, address="11:22:33:44:55:66"),
               stream(42, media_class="Stream/Output/Audio"), stream(43, profile="a2dp-source")]
-    listener, c = start(streams=[*others, stream(50, user_mute=True)])
+    listener, c = start(streams=[*others, stream(50)])
     talking(bus, c)
+    reported(listener, {40: False, 41: False, 42: False, 43: False, 50: False})
+    listener.set_streams(*others, stream(50, user_mute=True))
     c.until(lambda s: s["muted"])
     assert "sets" not in listener.pipewire()
     assert c.command("mute", on=True)["ok"]
@@ -611,6 +613,7 @@ def test_mute_only_the_calls_microphone(bus, start):
 def test_a_mixer_that_mutes_the_call_shows_at_once(bus, start):
     listener, c = start(streams=[stream(50)])
     talking(bus, c)
+    reported(listener, {50: False})
     for muted in (True, False, True):
         listener.set_streams(stream(50, user_mute=muted))
         c.until(lambda s: s["muted"] is muted)
@@ -749,7 +752,7 @@ def test_crashing_popup_then_one_notification(bus, start):
     listener.popup_exit(139)
     bus.op("call", State="incoming", LineIdentification="<b>" + ANNA)
     [notified] = until(lambda: bus.op("log"), "the notification")
-    assert notified == ["notify", "iOS Studio", "Incoming call", f"&lt;b&gt;{ANNA}. Answer it on your iPhone.", True]
+    assert notified == ["notify", "iOS Studio", "Incoming call", "Answer it on your iPhone.", True]     # it names nobody
     assert len(listener.popups()) == 3
     bus.op("call", State="waiting", LineIdentification=BEN)
     c.calls("incoming", "waiting")
@@ -833,7 +836,11 @@ def test_missing_popup_program(bus, start):
     assert until(lambda: bus.op("log"), "the notification")[0][2] == "Incoming call"
 
 
-HANG = {"popup.RESTART_PAUSE": 0.02, "popup.PING_EVERY": 0.05, "popup.ANSWER_TIME": 0.4}
+# The watchdog's rules run on a made-up clock in tests/helper/test_calls_popup_watchdog.py. Here are the real processes,
+# with times far from what a busy computer takes: a popup that answers has 2 s for it, and a test waits that long only
+# for one that is stopped. NEVER is for popups that never give a right answer: nothing there has to be in time.
+HANG = {"popup.RESTART_PAUSE": 0.02, "popup.PING_EVERY": 0.05, "popup.ANSWER_TIME": 2.0}
+NEVER = {**HANG, "popup.ANSWER_TIME": 0.4, "popup.START_TIME": 0.4}
 
 
 def test_a_popup_that_hangs_is_replaced_during_the_call(bus, start):
@@ -862,11 +869,12 @@ def test_a_popup_that_hung_with_the_last_call_doesnt_hide_the_next_one(bus, star
 @pytest.mark.parametrize("fault", ["stale", "alone"])
 def test_a_popup_that_never_follows_is_given_up(bus, start, fault):
     """It answers with an old state, or doesn't connect: replaced twice, then the notification. The app still works."""
-    listener, c = start(tune={**HANG, "popup.START_TIME": 0.4})
+    listener, c = start(tune=NEVER)
     (listener.qs / fault).touch()
     bus.op("call", State="incoming", LineIdentification=ANNA)
     assert [e[2] for e in until(lambda: bus.op("log"), "the notification")] == ["Incoming call"]
-    assert len(listener.popups()) == 3
+    # Counted by the listener: a popup that is ended before it got to write its own line was started all the same.
+    assert listener.log().count("popup: doesn't answer, ending it") == listener.log().count("popup: ended with") == 3
     until(lambda: not listener.processes(), "the last popup to end")
     assert c.command("hangup", call=c.calls("incoming")[0]["id"])["ok"]
     c.calls()
@@ -875,12 +883,12 @@ def test_a_popup_that_never_follows_is_given_up(bus, start, fault):
 def test_answers_in_between_make_up_for_an_earlier_hang(bus, start):
     listener, c = start(tune={**HANG, "popup.HEALTHY": 0.1})
     bus.op("call", State="incoming", LineIdentification=ANNA)
-    for count in range(1, 6):
+    for count in range(1, 4):                   # one hang more than there may be without answers in between
         until(lambda: len(listener.popups()) == count, "the next popup")
         asked = listener.pings()
         until(lambda: listener.pings() > asked + 6, "answers")
         os.kill(listener.popups()[-1], signal.SIGSTOP)
-    until(lambda: len(listener.popups()) == 6, "still a popup")
+    until(lambda: len(listener.popups()) == 4, "still a popup")
     assert bus.op("log") == []
 
 
@@ -890,9 +898,9 @@ def test_no_pings_without_a_call(bus, start):
     until(lambda: listener.pings() > 1, "pings")
     bus.op("end", call=1)
     c.calls()
-    time.sleep(0.1)
-    asked = listener.pings()
-    time.sleep(0.4)
+    until(lambda: (listener.qs / "calls").read_text() == "0", "the popup to know that the call is over")
+    asked = listener.pings()                    # every ping from before is counted: the popup reads them in order
+    time.sleep(0.4)                             # eight times PING_EVERY
     assert listener.pings() == asked and len(listener.popups()) == 1
 
 
@@ -1111,8 +1119,10 @@ def test_the_helper_switches_contacts_off_whoever_else_is_there(bus, start, phon
     assert helper("contacts", "--on")["ok"]
     c.until(lambda s: s["contacts"] == "loading")                # it waits for the call to end
     os.kill(listener.proc.pid, signal.SIGSTOP)
-    try:
-        assert error(helper("contacts", "--off")) == "not-told"
+    try:                                                         # it never answers: the helper needn't wait 1 s and 5 s twice
+        impatient = {**listener.env, "IOSSTUDIO_CALLS_STATUS_TIMEOUT": "0.1", "IOSSTUDIO_CALLS_COMMAND_TIMEOUT": "0.1"}
+        refused = helper_json("calls", "contacts", "--off", env=impatient)
+        assert error(refused) == "not-told" and refused["error"]["fix"]["section"] == "calls"
     finally:
         os.kill(listener.proc.pid, signal.SIGCONT)
     assert helper("contacts", "--off")["ok"]

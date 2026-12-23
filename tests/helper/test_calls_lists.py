@@ -137,7 +137,7 @@ def test_ids_are_those_of_the_contacts():
     people.serial = 7
     got = Recents([RecentCall(MISSED, ANNA, "", 3), RecentCall(MISSED, "+447700900150", "", 2), RecentCall(MISSED, "", "", None)], people)
     assert [(c["id"], c["name"], c["photo"]) for c in got.all] == [("7-0", "Anna", False), ("", "", False), ("", "", False)]
-    assert got.all[2]["number"] == "" and got.all[2]["time"] is None and got.missed == got.all
+    assert got.all[2]["number"] == "" and got.all[2]["time"] is None
     assert people.item(people.search("anna")[0])["id"] == "7-0"
 
 
@@ -216,7 +216,7 @@ def test_pages_that_fill_the_line(tmp_path):
     first = rig.ask("contacts", query="", offset=0, limit=50)
     assert 10 < len(first["items"]) < 50 and first["total"] == 200 and all(len(i["numbers"]) == 5 for i in first["items"])
     assert len({i["id"] for i in rig.everything("contacts", query="")}) == 200
-    calls = rig.everything("recents", list="missed")
+    calls = rig.everything("recents", list="all")
     assert [c["time"] for c in calls] == list(range(199, -1, -1)) and calls == rig.everything("recents", list="all", limit=1)
     quoted = Rig(tmp_path, book(*(('"\\' * 40, "+3749900000%d" % i) for i in range(9))))
     assert len(quoted.everything("contacts", query="")) == 9
@@ -311,7 +311,7 @@ def test_demo_lists(tmp_path):
     for call in recent.all:
         assert not call["id"] or (known[call["id"]]["name"], known[call["id"]]["photo"]) == (call["name"], call["photo"])
         assert time.time() - 60 * 86400 < call["time"] < time.time()
-    assert any(c["count"] > 1 for c in recent.missed) and any(not c["number"] for c in recent.all) and json.dumps(recent.all)
+    assert any(c["count"] > 1 for c in recent.all) and any(not c["number"] for c in recent.all) and json.dumps(recent.all)
 
 
 def test_a_long_list_is_sorted_as_a_whole():

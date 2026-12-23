@@ -20,6 +20,7 @@ from iosstudio.features.setup import runtime
 from support import HELPER, ROOT, helper_json, isolated_env, write_exe
 
 home = plug.home
+SWITCH = {"label": "Open Settings", "page": "settings", "section": "calls"}     # where the switch for phone calls is
 
 SYSTEMCTL = """#!/bin/sh
 shift                                  # --user
@@ -82,6 +83,7 @@ def test_a_service_that_doesnt_start(machine):
     (systemd / "broken").touch()
     reply = helper_json("calls", "enable", env=env)
     assert reply["error"]["code"] == "systemd" and "didn't start" in reply["error"]["message"]
+    assert reply["error"]["fix"] == SWITCH
     status = data(helper_json("calls", "status", env=env))
     assert status["enabled"] and not status["running"]
 
@@ -308,7 +310,7 @@ def test_a_listener_that_cant_be_told_is_restarted(machine, listener, tmp_path, 
     if answer == "restart helps":
         assert data(reply)["contacts"] is False
     else:
-        assert reply["error"]["code"] == "not-told"
+        assert reply["error"]["code"] == "not-told" and reply["error"]["fix"] == SWITCH
         assert data(helper_json("calls", "status", env=env))["contacts"] is True       # what the listener says counts
 
 

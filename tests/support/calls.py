@@ -68,6 +68,10 @@ while True:
         sock = None
     *lines, data = (data + chunk).split(b"\\n")
     for msg in map(json.loads, lines):
+        if msg.get("event") == "state":
+            with open(folder + "/calls.new", "w") as f:         # how many calls the popup knows of
+                f.write(str(len(msg["calls"])))
+            os.replace(folder + "/calls.new", folder + "/calls")
         if msg.get("event") == "state" and not told("stale"):
             seq = msg["seq"]
         elif msg.get("event") == "ping":
@@ -82,7 +86,8 @@ echo "$$ $*" >> "$FAKE_QS/started"
 exec /usr/bin/qs "$@"
 """
 
-# pw-dump and pw-cli over one JSON file: {"streams": [pw-dump objects], "deaf": bool}
+# pw-dump and pw-cli over one JSON file: {"streams": [pw-dump objects], "deaf": bool}. After every print pw-dump writes
+# {node: mute} of what it has printed to $FAKE_PW.dumped, for reported().
 PW = f"""#!{SYSTEM_PYTHON} -I
 import json, os, sys
 path = os.environ["FAKE_PW"]
@@ -99,6 +104,9 @@ if os.path.basename(sys.argv[0]) == "pw-dump":
             for some in ([*changed],) if known is None else [[o] for o in gone + changed]:
                 print(json.dumps(some, indent=2).replace("[]", "[\\n]"), flush=True)
             known = now
+            with open(path + ".dumped.new", "w") as f:
+                json.dump({{i: o["info"]["params"]["Props"][0]["mute"] for i, o in now.items()}}, f)
+            os.replace(path + ".dumped.new", path + ".dumped")
         time.sleep(0.01)
     sys.exit()
 _set, node, _props, value = sys.argv[1:]
@@ -136,6 +144,15 @@ def until(check, what: str, timeout: float = WAIT):
             raise AssertionError(f"timed out waiting for {what}")
         time.sleep(0.01)
     return value
+
+
+def reported(listener: ListenerProcess, streams: dict[int, bool]) -> None:
+    """Wait until pw-dump has printed exactly these streams: {node: mute}. The listener takes a `mute` that the first
+    stream of a new call comes with for one of an earlier call, and takes it off. So a test that mutes "in a mixer" has to
+    do it after pw-dump printed the stream unmuted, as a person would: wait for this first."""
+    path = listener.pw.with_name(listener.pw.name + ".dumped")
+    want = {str(node): muted for node, muted in streams.items()}
+    until(lambda: path.exists() and json.loads(path.read_text()) == want, f"pw-dump to report {want}")
 
 
 class Client:

@@ -86,7 +86,7 @@ class DemoPhone:
 
     def _new(self, props: dict) -> Call:
         self.count += 1
-        call = self.state.add_call(f"{PATH}/call{self.count}", {"Name": "", "Multiparty": False, **props})
+        call = self.state.add_call(f"{PATH}/call{self.count}", {"Name": "", **props})
         if call.state == "dialing":
             self.tasks.start(self._ring(call))
         return call

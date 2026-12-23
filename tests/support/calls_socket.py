@@ -36,7 +36,7 @@ MAX_LINE = 16 * 1024
 
 def call(cid: str, state: str, **fields) -> dict:
     out = {"id": cid, "phone": "ag0", "state": state, "number": "", "withheld": False, "name": "",
-           "photo": "", "since": time.time() if state in ("active", "held") else None, "multiparty": False}
+           "photo": "", "since": time.time() if state in ("active", "held") else None}
     return {**out, **fields}
 
 

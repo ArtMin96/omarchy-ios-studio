@@ -10,8 +10,7 @@ import re
 
 import pytest
 
-from support.calls import CallsBus, ListenerProcess, stream, until
-from support.calls_mic import follow_reports, reported
+from support.calls import CallsBus, ListenerProcess, reported, stream, until
 
 CALLER = "+37499000000"
 MUTE = '{ softMute: true, params: [ "channelmix.lock-volumes" true ] }'
@@ -30,15 +29,12 @@ def bus():
 
 @pytest.fixture
 def listen(bus, tmp_path):
-    """listen(*streams): the listener, started now, and a client that has its first state. `in_call`: the call's sound
-    is there already, so its pw-dump starts with it and can't be changed for one that says what it printed."""
+    """listen(*streams): the listener, started now, and a client that has its first state."""
     started = []
 
-    def run(*streams: dict, in_call: bool = False):
+    def run(*streams: dict):
         listener = ListenerProcess(tmp_path, bus, streams=streams)
         started.append(listener)
-        if not in_call:
-            follow_reports(listener)
         client = listener.client()
         client.until(lambda s: s["service"] == "ready" and s["phones"])
         return listener, client
@@ -125,7 +121,7 @@ def test_a_listener_that_starts_in_the_middle_of_a_call_keeps_the_mute_it_finds(
     bus.op("call", State="active", LineIdentification=CALLER)
     bus.op("sound", state="pending")
     bus.op("sound", state="active")
-    listener, c = listen(stream(50, user_mute=True), in_call=True)
+    listener, c = listen(stream(50, user_mute=True))
     c.until(lambda s: s["calls"] and s["muted"])
     assert c.command("mute", on=True)["ok"]
     assert sets(listener) == [[50, MUTE]]

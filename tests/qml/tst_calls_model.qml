@@ -7,7 +7,7 @@ TestCase {
   name: "CallsModel"
 
   function call(id, state, extra) {
-    return Object.assign({ id: id, phone: "ag0", state: state, number: "", withheld: false, name: "", photo: "", since: null, multiparty: false }, extra || {})
+    return Object.assign({ id: id, phone: "ag0", state: state, number: "", withheld: false, name: "", photo: "", since: null }, extra || {})
   }
   function state(extra) { return Object.assign({ event: "state", seq: 1, service: "ready", sound: "computer", muted: false, phones: [], calls: [] }, extra || {}) }
 

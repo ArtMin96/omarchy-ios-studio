@@ -25,7 +25,7 @@ TestCase {
   property var popup: null
   property var pulse: null
 
-  function call(state) { return { id: "a", phone: "ag0", state: state, number: "", name: "", photo: "", multiparty: false, since: null } }
+  function call(state) { return { id: "a", phone: "ag0", state: state, number: "", name: "", photo: "", since: null } }
   function init() {
     service = createTemporaryObject(serviceComp, tc, { calls: [call("incoming")] })
     popup = createTemporaryObject(stateComp, tc, { service: service })
