@@ -219,6 +219,7 @@ TestCase {
     m.svc.book = 40
     book.wantPhoto("p2")
     book.active = false
+    book.forgetPhoto("p2")                                         // its row went with the list
     book.active = true
     verify(m.svc.waiting.length <= 5)                              // four old ones and the new "read them again"
     book.wantPhoto("p3")
@@ -280,11 +281,14 @@ TestCase {
     book.wantPhoto("p7")
     m.svc.flush()
     compare(book.photo("p7"), "")                                  // outside the listener's folder
-    for (let i = 100; i < 300; i++) { book.wantPhoto("p" + i); m.svc.flush() }
-    verify(Object.keys(book._photos).length <= book.maxPhotos)
+    for (let i = 100; i < 300; i++) { book.wantPhoto("p" + i); m.svc.flush(); book.forgetPhoto("p" + i) }      // rows that go by
+    compare(Object.keys(book._photos).length, book.maxPhotos)
     const n = m.svc.asked.length
-    for (let i = 300; i < 400; i++) book.wantPhoto("p" + i)        // rows that go by: one asked for, few waiting
+    for (let i = 300; i < 400; i++) book.wantPhoto("p" + i)        // rows that come before any answer: one asked for
     compare(m.svc.asked.length, n + 1)
-    verify(book._wanted.length <= 24)
+    verify(book._wanted.length <= book.maxPhotos)
+    for (let i = 300; i < 400; i++) book.forgetPhoto("p" + i)      // and go: nobody waits
+    compare(book._wanted.length, 0)
+    compare(Object.keys(book._shown), ["p7"])
   }
 }

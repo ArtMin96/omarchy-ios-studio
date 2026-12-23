@@ -181,9 +181,23 @@ ListView {
     onClicked: root.picked = index
     onActed: { root.picked = index; root.acted(person, row, false) }
 
-    onPhotoIdChanged: if (photoId !== "") root.photos.wantPhoto(photoId)
-    ListView.onPooled: if (photoId !== "") root.photos.forgetPhoto(photoId)
-    ListView.onReused: if (photoId !== "") root.photos.wantPhoto(photoId)
+    // Whose picture this row shows, said once when it starts and once when it ends: the pictures of rows on screen stay
+    // (PhoneBook). A row that is put aside, or in a list nobody sees, shows none.
+    property bool aside: false
+    readonly property string showing: aside || !root.shown ? "" : photoId
+    property string _told: ""
+    function _tell() {
+      if (showing === _told) return
+      var was = _told
+      _told = showing
+      if (was !== "" && root.photos) root.photos.forgetPhoto(was)
+      if (_told !== "") root.photos.wantPhoto(_told)
+    }
+    onShowingChanged: _tell()
+    Component.onCompleted: _tell()
+    Component.onDestruction: if (_told !== "" && root.photos) root.photos.forgetPhoto(_told)
+    ListView.onPooled: aside = true
+    ListView.onReused: aside = false
 
     Rectangle {
       visible: row.person === null
