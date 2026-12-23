@@ -63,6 +63,15 @@ jobs:
           /usr/bin/python3 -I -c 'import gi; gi.require_version("Gio", "2.0"); from gi.repository import Gio; print("PyGObject", gi.__version__)'
           echo "IOSSTUDIO_TESTS_DBUS=required" >> "$GITHUB_ENV"
 
+      # The tests of the listener's units run them under the runner's own systemd user manager
+      # (tests/cli/test_calls_unit_limits.py, test_calls_gave_up.py). Without one they skip; here that would be an
+      # error. The QML job's container has no systemd, and runs none of these tests: it doesn't set this.
+      - name: A systemd user manager for the tests of the calls units
+        run: |
+          runtime="/run/user/$(id -u)"
+          XDG_RUNTIME_DIR="$runtime" DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/bus" systemctl --user show -p Version
+          echo "IOSSTUDIO_TESTS_SYSTEMD=required" >> "$GITHUB_ENV"
+
       - name: Compile every Python file
         if: matrix.tests == 'helper'
         run: python -m compileall -q helper mcp tests
