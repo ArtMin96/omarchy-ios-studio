@@ -180,7 +180,9 @@ def stubborn(machine):
     """Something at calls.sock that says contacts are on, and refuses to turn them off."""
     folder = short_dir("c-")                                            # of this test run, and short: a socket goes there
     machine.env["IOSSTUDIO_RUNTIME_DIR"] = str(folder)
-    server = socket.create_server(str(folder / "calls.sock"), family=socket.AF_UNIX)
+    (folder / "ios-studio").mkdir(mode=0o700)                           # the listener's own folder in it,
+    (folder / "ios-studio-demo").symlink_to("ios-studio")               # and a demo's: both meet this one
+    server = socket.create_server(str(folder / "ios-studio/calls.sock"), family=socket.AF_UNIX)
 
     def serve():
         while True:
@@ -224,7 +226,9 @@ def silent(machine):
     """Something at calls.sock that takes every connection and never says a word."""
     folder = short_dir("c-")                                            # of this test run, and short: a socket goes there
     machine.env["IOSSTUDIO_RUNTIME_DIR"] = str(folder)
-    server = socket.create_server(str(folder / "calls.sock"), family=socket.AF_UNIX, backlog=16)
+    (folder / "ios-studio").mkdir(mode=0o700)                           # the listener's own folder in it,
+    (folder / "ios-studio-demo").symlink_to("ios-studio")               # and a demo's: both meet this one
+    server = socket.create_server(str(folder / "ios-studio/calls.sock"), family=socket.AF_UNIX, backlog=16)
     yield machine
     server.close()
     shutil.rmtree(folder)

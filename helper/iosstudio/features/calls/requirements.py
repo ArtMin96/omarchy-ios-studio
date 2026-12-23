@@ -23,10 +23,8 @@ UPDATE = {"label": "Update Omarchy", "action": "update"}
 
 def check() -> list[dict]:
     adapters = _adapters()
-    powered = [_powered(a) for a in adapters]
     return answers(any(_has_telephony(Path(d) / "bluez5/libspa-bluez5.so") for d in SPA_DIRS), bool(adapters),
-                   True if True in powered else None if None in powered else False,
-                   importlib.util.find_spec("gi") is not None)
+                   _any_powered(adapters), importlib.util.find_spec("gi") is not None)
 
 
 def answers(telephony: bool, adapter: bool, powered: bool | None, pygobject: bool) -> list[dict]:
@@ -76,6 +74,17 @@ def _adapters() -> list[str]:
         return sorted(p.name for p in BLUETOOTH.iterdir() if re.fullmatch(r"hci\d+", p.name))
     except OSError:
         return []
+
+
+def _any_powered(adapters: list[str]) -> bool | None:
+    """True when one is on, False when BlueZ says that none is, None when it couldn't be asked. One that is on ends the
+    asking, and so does a question without an answer: the next adapter would be asked of the same BlueZ, with the same
+    wait, and a second adapter must not double the time that `calls status` takes when Bluetooth hangs."""
+    for adapter in adapters:
+        powered = _powered(adapter)
+        if powered is not False:
+            return powered
+    return False
 
 
 def _powered(adapter: str) -> bool | None:

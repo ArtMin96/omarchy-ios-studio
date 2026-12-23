@@ -7,10 +7,12 @@ import Quickshell.Io
 Item {
   id: root
   visible: false
+  // The helper's rule (helper/iosstudio/calls/protocol.py socket_path): the listener's own folder, in the runtime folder or
+  // in the one that IOSSTUDIO_RUNTIME_DIR names instead. tests/helper/test_calls_socket_path.py has every case.
   property string path: {
     const demo = Quickshell.env("IOSSTUDIO_DEMO") || Quickshell.env("IOSSTUDIO_DEMO_CALLS")
-    return (Quickshell.env("IOSSTUDIO_RUNTIME_DIR")
-            || (Quickshell.env("XDG_RUNTIME_DIR") || "/nonexistent") + (demo ? "/ios-studio-demo" : "/ios-studio")) + "/calls.sock"
+    const base = Quickshell.env("IOSSTUDIO_RUNTIME_DIR") || Quickshell.env("XDG_RUNTIME_DIR") || "/nonexistent"
+    return base + (demo ? "/ios-studio-demo" : "/ios-studio") + "/calls.sock"
   }
   property bool wanted: false          // connect while true; set it false and true again to retry
   signal line(string text)

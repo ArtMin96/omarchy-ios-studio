@@ -435,6 +435,7 @@ def test_folder_and_socket_are_private(served, tmp_path):
         assert stat.S_IMODE(os.stat(srv.path).st_mode) == 0o600
         reader, writer = await connect()
         assert json.loads(await reader.readline()) == {"event": "state", "seq": 0, "calls": []}
+        srv.state = lambda: {"calls": [], "muted": True}       # a line goes out when the state changed (test_calls_state_lines.py)
         srv.push()
         assert json.loads(await reader.readline())["seq"] == 1
         writer.write(b'{"id":1}\n{"id":"b"}\n')
@@ -524,8 +525,8 @@ def test_a_client_that_doesnt_read_is_disconnected(served):
         await asyncio.get_running_loop().sock_connect(sock, str(srv.path))
         while not srv.clients:
             await asyncio.sleep(0)
-        srv.state = lambda: {"calls": ["x" * 8000]}
-        for _ in range(1000):
+        for n in range(1000):
+            srv.state = lambda: {"calls": ["x" * 8000, n]}      # a new one each time: a state that didn't change isn't sent
             srv.push()
             if not srv.clients:
                 break

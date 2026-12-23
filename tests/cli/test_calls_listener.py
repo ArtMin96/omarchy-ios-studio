@@ -824,7 +824,7 @@ def test_segfaulting_popup(bus, start):
     assert len(listener.popups()) == 3
     until(lambda: not listener.processes(), "nothing to be left")
     assert (listener.qs / "env").read_text().split() == [
-        f"IOSSTUDIO_RUNTIME_DIR={listener.runtime}", "QS_DISABLE_CRASH_HANDLER=1", "QS_DISABLE_FILE_WATCHER=1",
+        f"IOSSTUDIO_RUNTIME_DIR={listener.base}", "QS_DISABLE_CRASH_HANDLER=1", "QS_DISABLE_FILE_WATCHER=1",
         "QS_NO_RELOAD_POPUP=1"]
     assert "ended with -11" in listener.log()
 
@@ -1038,7 +1038,7 @@ def test_restarts_itself_after_an_update(bus, start, tmp_path):
     shutil.copytree(ROOT / "helper", copy, ignore=shutil.ignore_patterns("__pycache__"))
     listener, c = start()
     listener.stop()
-    listener.runtime.mkdir()
+    listener.runtime.mkdir(parents=True)
     listener.argv[listener.argv.index(str(ROOT / "helper"))] = str(copy)
     listener.start()
     c = listener.client()

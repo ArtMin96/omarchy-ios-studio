@@ -276,7 +276,7 @@ def test_with_two_screens_and_nobody_to_say_which_has_the_focus_it_is_shown_anyw
     {},                                                              # $XDG_RUNTIME_DIR/ios-studio
     {"IOSSTUDIO_DEMO_CALLS": "1"},                                   # a demo keeps out of the real listener's folder
     {"IOSSTUDIO_DEMO": "ready"},
-    {"IOSSTUDIO_RUNTIME_DIR": "{folder}", "IOSSTUDIO_DEMO_CALLS": "1"},      # a named folder is the folder itself
+    {"IOSSTUDIO_RUNTIME_DIR": "{folder}", "IOSSTUDIO_DEMO_CALLS": "1"},      # also in a named folder
 ], ids=["named folder", "runtime folder", "calls demo", "app demo", "named folder in a demo"])
 def test_the_popup_looks_for_the_socket_where_the_helper_puts_it(desk, env):
     """services/CallSocket.qml and helper/iosstudio/calls/protocol.py each have the rule: the listener binds where the
@@ -284,7 +284,8 @@ def test_the_popup_looks_for_the_socket_where_the_helper_puts_it(desk, env):
     env = {name: value.format(folder=desk.folder) for name, value in env.items()}
     env.setdefault("XDG_RUNTIME_DIR", desk.screen.env["XDG_RUNTIME_DIR"])    # desk.env(): as given, nothing added
     calls, popup, box = ringing(desk, **env)
-    assert Path(calls.path).parent != desk.folder or "IOSSTUDIO_RUNTIME_DIR" in env
+    assert Path(calls.path).parent.name in ("ios-studio", "ios-studio-demo")         # a folder of its own, everywhere
+    assert (Path(calls.path).parent.parent == desk.folder) == ("IOSSTUDIO_RUNTIME_DIR" in env)
     assert box[:2] == HOME
 
     def answered():

@@ -34,11 +34,10 @@ class Refused(Exception):
 
 
 def socket_path() -> Path:
-    """IOSSTUDIO_RUNTIME_DIR is the folder itself. Without it, a demo keeps out of the real listener's folder."""
-    folder = os.environ.get("IOSSTUDIO_RUNTIME_DIR")
-    if folder:
-        return Path(folder) / "calls.sock"
-    base = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    """`calls.sock` in a folder of our own, as the device daemon has it: `ios-studio/`, for a demo `ios-studio-demo/`, in
+    $XDG_RUNTIME_DIR, or in $IOSSTUDIO_RUNTIME_DIR when that is set. The listener closes this folder to everybody else and
+    deletes in it: it is never the folder that a variable names, which can hold what isn't ours."""
+    base = os.environ.get("IOSSTUDIO_RUNTIME_DIR") or os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
     return Path(base) / ("ios-studio-demo" if demo() else "ios-studio") / "calls.sock"
 
 

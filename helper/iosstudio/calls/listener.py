@@ -9,6 +9,7 @@ import asyncio
 import contextlib
 import logging
 import os
+import resource
 import shutil
 import signal
 import socket
@@ -22,7 +23,7 @@ from iosstudio.calls.mic import Microphone, Mute
 from iosstudio.calls.model import COMPUTER, IPHONE, RINGING, Phone, State
 from iosstudio.calls.phonebook import Phonebook
 from iosstudio.calls.popup import Popup
-from iosstudio.calls.server import Client, Server, prepare_dir
+from iosstudio.calls.server import MAX_PATH, Client, Server, prepare_dir
 from iosstudio.calls.tasks import where
 from iosstudio.core import appdirs, fileio
 from iosstudio.core.output import HelperError
@@ -30,7 +31,8 @@ from iosstudio.features.calls import unit
 
 log = logging.getLogger("calls")
 
-EXIT_BUSY, EXIT_RENEW, EXIT_NO_PYGOBJECT = 75, 76, 78
+# 78: something that trying again doesn't change. The unit doesn't start the listener again after it, and says so, once.
+EXIT_BUSY, EXIT_RENEW, EXIT_FOR_GOOD = 75, 76, 78
 STOP_TIMEOUT = 3.0      # for the iPhone and PipeWire to take back what we set; systemd gives us 10
 SWITCH = 0.001          # seconds a thread may keep Python from the calls: the contacts are parsed in one
 
@@ -71,7 +73,8 @@ class Listener:
         self.backend = backend_class(self.state, self.changed, self.audio_changed, self.lost)
         self.mute = Mute(self.state, mic, self.changed, self.server.tasks.start)
         self.phonebook = phonebook_class(path.parent, self.changed)
-        self.popup = Popup(popup, self.popup_failed, self.server.ping, {"IOSSTUDIO_RUNTIME_DIR": str(self.folder)})
+        # The popup looks where protocol.socket_path() says (services/CallSocket.qml has the rule again): in our folder's folder
+        self.popup = Popup(popup, self.popup_failed, self.server.ping, {"IOSSTUDIO_RUNTIME_DIR": str(self.folder.parent)})
         self.commands = Commands(self.state, self.backend, self.mute.command, self.set_sound,
                                  {**Lists(self.phonebook, self.set_contacts).handlers, **self.popup.handlers})
         self.stopping = asyncio.Event()
@@ -282,10 +285,28 @@ def notify_systemd(message: str) -> None:
             s.sendto(message.encode(), "\0" + address[1:] if address[0] == "@" else address)
 
 
+def no_core_dumps() -> None:
+    """A core dump of this process holds who is calling and, with contacts on, everybody the iPhone knows; one of the popup
+    holds the caller. The limit goes to every process that is started from here (the popup, pw-dump, pw-cli) and none of
+    them can raise it again. The unit says the same (LimitCORE=0), but a listener can be started without it: by a demo, or
+    by hand.
+
+    Not PR_SET_DUMPABLE on top of it. That would also keep a debugger and /proc/<pid>/mem of this process from other
+    programs of the same user, but such a program gets the same calls and contacts from the socket and from PipeWire
+    (SECURITY.md, "Who can use it"), the kernel takes the flag off again at every exec, so the popup, which shows the
+    caller, would never have it, and the owner couldn't look into a listener that hangs without root."""
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+
+
 def main() -> int:
+    no_core_dumps()                     # first: before anything about a person is in this process
     logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stderr)
     sys.excepthook = lambda _type, exc, _tb: log.error("%s", where(exc))
     demo, path = protocol.demo(), protocol.socket_path()
+    if len(os.fsencode(path)) > MAX_PATH:
+        # Nothing is made or removed on the way here. The next try would end the same way, so there is none.
+        log.error("the runtime folder's name is too long for a socket in it")
+        return EXIT_FOR_GOOD
     if demo:
         from iosstudio.calls.demo import DemoMicrophone, DemoPhone, DemoPhonebook
         backend, mic, phonebook = DemoPhone, DemoMicrophone(), DemoPhonebook
@@ -294,7 +315,7 @@ def main() -> int:
             from iosstudio.calls.telephony import Telephony
         except (ImportError, ValueError):
             log.error("PyGObject (python-gobject) isn't installed")
-            return EXIT_NO_PYGOBJECT
+            return EXIT_FOR_GOOD
         backend, mic, phonebook = Telephony, Microphone(), Phonebook
 
     async def run() -> Listener:

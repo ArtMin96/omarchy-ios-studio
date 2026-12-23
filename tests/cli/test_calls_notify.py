@@ -110,7 +110,7 @@ def listener(tmp_path, manager):
     for one in made:
         if one.proc:
             one.stop()
-        shutil.rmtree(one.runtime, ignore_errors=True)
+        shutil.rmtree(one.base, ignore_errors=True)
 
 
 # ---------------------------------------------------------------- the listener
@@ -184,6 +184,8 @@ class AsAUnit(ListenerProcess):
 
     def start(self) -> None:
         argv = self.systemd.argv(self.argv, self.env)
+        # The unit takes IOSSTUDIO_DEMO away, so that it is never a demo. This one is: the helper starts a demo's listener.
+        argv = [arg for arg in argv if not arg.startswith("--property=UnsetEnvironment=")]
         argv.insert(argv.index("--"), "--property=Type=notify")
         self.argv, self.env = argv, self.systemd.env
         super().start()

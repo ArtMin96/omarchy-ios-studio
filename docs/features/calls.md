@@ -188,7 +188,7 @@ Bluetooth that reads the contacts (`obexd`) is told not to leave a core dump fro
 
 PipeWire's Bluetooth support (run by WirePlumber) speaks the hands-free protocol to the iPhone and offers its calls to
 programs on the session bus. A small background service, the systemd user unit `ios-studio-calls.service`, listens
-there. It waits for events, so it does nothing between calls. When a call appears it starts the popup, a separate
+there. It waits for events, so it does nothing between calls, and it sends the popup and the window a new state only when something changed. When a call appears it starts the popup, a separate
 process that ends with the call. The popup and the window talk to the service over a socket only you can open:
 [calls-protocol.md](../calls-protocol.md).
 
@@ -216,10 +216,12 @@ refuses the Calls page too.
 Tests:
 
 - `tests/helper/test_calls_*.py`: the listener's parts in process (contacts and recent calls, the phone book's reads and
-  their limits, mute, the popup's watchdog, pictures, the notifications' texts)
+  their limits, mute, the popup's watchdog, pictures, the notifications' texts; where the socket is, that a state line
+  goes out only when something changed, and that a stop closes every connection)
 - `tests/cli/test_calls_*.py`: the helper's `calls` commands and the real listener as a process, against a fake PipeWire,
-  BlueZ and obexd on a private D-Bus; how the listener starts, restarts and stops; the units' limits under the real
-  systemd
+  BlueZ and obexd on a private D-Bus; how the listener starts, restarts and stops; the units' limits, PATH and
+  environment under the real systemd; no core dump of a listener that no unit started; how long the commands wait for
+  a systemd or a Bluetooth that hangs
 - `tests/cli/test_install_sh_uninstall_calls.py`: uninstalling turns phone calls off before anything is removed, and
   stops with a reason when it can't
 - The logic without a window, `tests/qml/tst_calls_*.qml`: `tests/qml/tst_calls_app.qml` and
