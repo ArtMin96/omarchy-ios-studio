@@ -24,6 +24,11 @@ Connecting for calls: PipeWire 1.6 (bluez5-dbus.c, reconnect_device_profiles) on
 computer that reconnects can end up connected without calls. Device1.Connect isn't the way out: with a phone that also
 does Bluetooth LE and has any profile connected, BlueZ takes it for a request about LE and answers at once (device.c,
 dev_connect). ConnectProfile names the profile, and it connects the phone as well when it isn't.
+
+BlueZ answers InProgress to a ConnectProfile while anything is being connected for that device (device.c,
+connect_profiles), and sends no signal when that other attempt fails. So there is one attempt of ours per iPhone at a
+time, shared by everyone who wants it (Attempt), and it asks again while BlueZ is busy with somebody else's. BlueZ
+answers when the profile is connected; PipeWire shows the phone a moment later, and only then is the attempt over.
 """
 from __future__ import annotations
 
@@ -32,6 +37,7 @@ import contextlib
 import html
 import logging
 import threading
+from dataclasses import dataclass
 from typing import Any, Callable
 
 import gi
@@ -61,7 +67,15 @@ CONNECT_TIMEOUT = 30.0      # BlueZ gives up paging a phone that isn't there aft
 # How long an iPhone that is connected has to open hands-free itself. It normally does. PipeWire starts its own profiles
 # after 2 s, and BlueZ refuses a second request while one runs, so not before those. A choice, not a measured limit.
 GRACE = 5.0
+BUSY = "org.bluez.Error.InProgress"     # somebody connects the phone right now: we, PipeWire or a Bluetooth panel
+AGAIN = 1.0                 # seconds until BlueZ is asked again after it said that, for CONNECT_TIMEOUT at most
+# The list of phones can fail while the session is busy right after login. It is asked for again after 1, 5 and 25 s,
+# then not until the sound service starts again: a phone that connects later announces itself.
+RELIST, RELISTS = 1.0, 3
 ERROR = "org.pipewire.Telephony.Error."
+GONE = "org.freedesktop.DBus.Error.NameHasNoOwner"
+BLUETOOTH_OFF = "Bluetooth is off."
+NO_SOUND_SERVICE = "This computer's sound service isn't running, so it can't take calls right now."
 
 Reply = Callable[[Any, "Failure | None"], None]
 
@@ -108,6 +122,15 @@ class Failure(Exception):
         if name == ERROR + "InProgress":
             return Refused("failed", "Your iPhone is still busy with the last step. Try again in a moment.")
         return Refused("failed", self.reason or "Your iPhone refused. Try again, or use the iPhone.")
+
+
+@dataclass
+class Attempt:
+    """One try to connect an iPhone for calls, until it is there for calls, BlueZ says no, or `until`. Everyone who asks
+    while it runs gets its answer."""
+    until: float                                 # the loop's time
+    replies: list[Reply]
+    timer: asyncio.TimerHandle | None = None     # BlueZ was busy: when it is asked again. It said yes: when the wait is over
 
 
 class Bus:
@@ -164,7 +187,11 @@ class Telephony:
         self.owner = ""                       # the telephony service's unique name
         self.bluez: str | None = None
         self.bluetooth = Bluetooth()
-        self._helped: dict[str, asyncio.TimerHandle] = {}    # iPhones that are connected: when hands-free is tried, or was
+        # iPhones that are connected: when hands-free is tried, or None when it was
+        self._helped: dict[str, asyncio.TimerHandle | None] = {}
+        self._attempts: dict[str, Attempt] = {}              # by the iPhone's path at BlueZ
+        self._listed = False                  # the telephony service said which phones it has
+        self._relist: asyncio.TimerHandle | None = None
         self._switching: dict[str, asyncio.TimerHandle] = {}
         self._bluetooth_was: tuple = ()
         self._arrived = asyncio.Event()       # a phone is connected for calls
@@ -203,7 +230,8 @@ class Telephony:
 
     async def stop(self) -> None:
         self._stop = True
-        for timer in (*self._helped.values(), *self._switching.values()):
+        attempts = (attempt.timer for attempt in self._attempts.values())
+        for timer in filter(None, (*self._helped.values(), *self._switching.values(), self._relist, *attempts)):
             timer.cancel()
         GLib.MainContext.default().wakeup()
         if self._thread:
@@ -221,14 +249,16 @@ class Telephony:
         self.state.clear()
         for phone in gone:
             self._silent(phone)
-        for timer in self._helped.values():     # it ended the calls' connections: another chance for each
+        for timer in filter(None, (*self._helped.values(), self._relist)):
             timer.cancel()
-        self._helped.clear()
+        self._helped.clear()                    # it ended the calls' connections: another chance for each
+        for path in list(self._attempts):       # and nothing is left to wait for
+            self._end_attempt(path, Failure(GONE))
+        self._listed, self._relist = False, None
         if owner:
             self._subs = [self.session.subscribe(owner, OBJECTS_IFACE, None, None, self._objects_signal),
                           self.session.subscribe(owner, PROPS_IFACE, "PropertiesChanged", None, self._props_signal)]
-            self.session.request(owner, MANAGER_PATH, OBJECTS_IFACE, "GetManagedObjects", None,
-                                 lambda value, error: self._phones(owner, value, error))
+            self._list_phones(owner, 0)
         self._update_service()
 
     def _update_service(self) -> None:
@@ -236,6 +266,8 @@ class Telephony:
             self.state.service = NO_TELEPHONY
         elif self.bluetooth.known and not self.bluetooth.on and not self.state.phones:
             self.state.service = NO_BLUETOOTH
+        elif not self._listed and not self.state.phones:      # an iPhone may be connected for calls: nobody knows yet
+            self.state.service = NO_TELEPHONY
         else:
             self.state.service = READY
         self.state.computer = self.bluetooth.computer
@@ -252,34 +284,91 @@ class Telephony:
             self.state.iphone, path = self.bluetooth.nearest()
             self.state.iphone_name = self.bluetooth.name(path)
         self._help()
+        for path in [path for path in self._attempts if self._for_calls(path)]:
+            self._end_attempt(path, None)
+        self._update_connecting()
+
+    def _update_connecting(self) -> None:
+        """Whether we are connecting the iPhone that `iphone` is about for calls, or will in a moment."""
+        path = "" if self.state.phones else self.bluetooth.nearest()[1]
+        connecting = bool(path) and (self._helped.get(path) is not None or path in self._attempts)
+        if connecting is not self.state.connecting:
+            self.state.connecting = connecting
+            self.changed()
 
     def _help(self) -> None:
         """Once per connection: connect an iPhone for calls that only connected for other things."""
         there = self.bluetooth.iphones(connected=True)
         for path in self._helped.keys() - set(there):
-            self._helped.pop(path).cancel()
+            if timer := self._helped.pop(path):
+                timer.cancel()
         for path in there if self.owner else ():
             if path not in self._helped:
                 self._helped[path] = self._loop.call_later(GRACE, self._connect_for_calls, path)
 
     def _connect_for_calls(self, path: str) -> None:
+        self._helped[path] = None
+        if self.bluez and not self._for_calls(path):
+            self._connect_profile(path, lambda _value, _error: None)
+        self._update_connecting()
+
+    def _for_calls(self, path: str) -> bool:
         address = self.bluetooth.address(path)
-        if self.bluez and not any(p.address.upper() == address for p in self.state.phones.values()):
-            self._connect_profile(path, lambda _value, error: error and log.warning("bluetooth: connecting for calls failed: %s", error.name))
+        return bool(address) and any(p.address.upper() == address for p in self.state.phones.values())
 
     def _connect_profile(self, path: str, reply: Reply) -> None:
-        self.system.request(self.bluez, path, DEVICE, "ConnectProfile", GLib.Variant("(s)", (HANDSFREE,)), reply,
-                            timeout=CONNECT_TIMEOUT)
+        """Connect the iPhone at BlueZ's `path` for calls, or wait with those who already asked for it."""
+        if attempt := self._attempts.get(path):
+            attempt.replies.append(reply)
+            return
+        self._attempts[path] = Attempt(self._loop.time() + CONNECT_TIMEOUT, [reply])
+        self._ask_profile(path)
+        self._update_connecting()
 
-    def _phones(self, owner: str, value: Any, error: Failure | None) -> None:
+    def _ask_profile(self, path: str) -> None:
+        attempt = self._attempts[path]
+
+        def reply(_value, error):
+            if self._attempts.get(path) is not attempt:      # it is over: the iPhone is there for calls, or BlueZ left
+                return
+            left = attempt.until - self._loop.time()
+            if not error:                        # connected; PipeWire shows the phone a moment later (_update_iphone)
+                attempt.timer = self._loop.call_later(max(left, 0), self._end_attempt, path, Failure("timeout"))
+            elif error.name == BUSY and left > AGAIN:
+                attempt.timer = self._loop.call_later(AGAIN, self._ask_profile, path)
+            else:
+                self._end_attempt(path, Failure("timeout") if error.name == BUSY else error)
+        self.system.request(self.bluez, path, DEVICE, "ConnectProfile", GLib.Variant("(s)", (HANDSFREE,)), reply,
+                            timeout=max(attempt.until - self._loop.time(), AGAIN))
+
+    def _end_attempt(self, path: str, error: Failure | None) -> None:
+        attempt = self._attempts.pop(path)
+        if attempt.timer:
+            attempt.timer.cancel()
+        if error:
+            log.warning("bluetooth: connecting for calls failed: %s", error.name)
+        for reply in attempt.replies:
+            reply(None, error)
+        self._update_connecting()
+
+    def _list_phones(self, owner: str, tried: int) -> None:
+        self._relist = None
+        self.session.request(owner, MANAGER_PATH, OBJECTS_IFACE, "GetManagedObjects", None,
+                             lambda value, error: self._phones(owner, tried, value, error))
+
+    def _phones(self, owner: str, tried: int, value: Any, error: Failure | None) -> None:
         if owner != self.owner:
             return
         if error:
             log.warning("telephony: the list of phones failed: %s", error.name)
+            if tried < RELISTS:
+                self._relist = self._loop.call_later(RELIST * 5 ** tried, self._list_phones, owner, tried + 1)
             return
+        self._listed = True
         for path, ifaces in value[0].items():
             if PHONE_IFACE in ifaces and path not in self.state.phones:
                 self._add_phone(path, ifaces)
+        self._update_service()
 
     def _add_phone(self, path: str, ifaces: dict) -> None:
         phone = self.state.add_phone(path, str(ifaces[PHONE_IFACE].get("Address", "")))
@@ -396,6 +485,8 @@ class Telephony:
             self.system.conn.signal_unsubscribe(sub)
         self._bluez_subs = []
         self.bluez = owner
+        for path in list(self._attempts):        # whatever it was doing for us is over
+            self._end_attempt(path, Failure(GONE))
         self.bluetooth.clear(known=not owner)
         self._bluetooth_was = ()
         if owner:
@@ -468,20 +559,18 @@ class Telephony:
             raise failure.refused() from None
 
     async def connect(self) -> None:
-        """A paired iPhone, for calls. BlueZ answers when the profile is connected; PipeWire shows the phone a moment later."""
+        """A paired iPhone, for calls. Over when one is there for calls, the attempt failed, or after CONNECT_TIMEOUT."""
         state, path = self.bluetooth.nearest()
         if not self.bluez or not self.bluetooth.on:
-            raise Refused("failed", "Bluetooth is off.")
+            raise Refused("failed", BLUETOOTH_OFF)
         if not path:
             raise Refused("no-phone", "No iPhone is paired with this computer yet.")
         if not self.owner:
-            raise Refused("failed", "This computer's sound service isn't running, so it can't take calls right now.")
+            raise Refused("failed", NO_SOUND_SERVICE)
         failed: asyncio.Future = self._loop.create_future()
 
-        def reply(_value, error):
-            # In progress: our own attempt after GRACE, or the sound service's, is still running. Wait for what comes of it.
-            if error and error.name != "org.bluez.Error.InProgress" and not failed.done():
-                log.warning("bluetooth: connecting failed: %s", error.name)
+        def reply(_value, error):                # of the one attempt for this iPhone, also when it began before this
+            if error and not failed.done():
                 failed.set_result(error)
         self._connect_profile(path, reply)
         arrived = asyncio.ensure_future(self._arrived.wait())
@@ -491,6 +580,10 @@ class Telephony:
             arrived.cancel()
         if self.state.phones:
             return
+        if not self.bluez or not self.bluetooth.on:      # what went away while it waited is the reason
+            raise Refused("failed", BLUETOOTH_OFF)
+        if not self.owner:
+            raise Refused("failed", NO_SOUND_SERVICE)
         if not failed.done() or failed.result().name == "timeout":
             raise Refused("timeout", "Your iPhone didn't answer. Unlock it, keep it near this computer and try again.")
         if state == CONNECTED:

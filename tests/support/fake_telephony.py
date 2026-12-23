@@ -61,6 +61,8 @@ log = []           # every method call: [object, method, *args]
 held_back = set()  # methods that never answer ("the iPhone is out of range")
 waiting = []       # their invocations, kept so they aren't answered by being dropped
 failing = {}       # method -> [error name, text]
+busy = set()       # held-back methods that answer InProgress while one call for the same object waits, as BlueZ does
+scripted = {}      # method -> [[error name, text], ...] for its next calls, one each, before anything else counts
 
 
 def variants(props):
@@ -232,8 +234,12 @@ class Service:
         self.bus.own("org.pipewire.Telephony")
 
     def method(self, _conn, _sender, _path, _iface, name, _params, inv):
+        if scripted.get(name):
+            return inv.return_dbus_error(*scripted[name].pop(0))
         if name in held_back:
             return waiting.append(inv)
+        if name in failing:
+            return inv.return_dbus_error(*failing[name])
         inv.return_value(GLib.Variant("(a{oa{sa{sv}}})", ({p.path: p.interfaces() for p in self.phones.values()},)))
 
     def connect(self, address):
@@ -308,6 +314,10 @@ class Bluez:
     def connect(self, _conn, _sender, path, _iface, name, params, inv):
         address = path[-17:].replace("_", ":")
         log.append(["bluetooth", name, address, *params.unpack()])
+        if scripted.get(name):
+            return inv.return_dbus_error(*scripted[name].pop(0))
+        if name in busy and any(w.get_method_name() == name and w.get_object_path() == path for w in waiting):
+            return inv.return_dbus_error("org.bluez.Error.InProgress", "br-connection-busy")
         if name in held_back:
             return waiting.append(inv)
         if name in failing:
@@ -386,6 +396,29 @@ class Control:
     def op_hang(self, methods):
         held_back.clear()
         held_back.update(methods)
+
+    def op_busy(self, methods):
+        """Of these held-back methods only the first call for an object waits: later ones are told InProgress while it does."""
+        busy.clear()
+        busy.update(methods)
+
+    def op_appears(self, on):
+        """Off: a phone that ConnectProfile connected only shows up for calls with `connect`."""
+        self.bluez.on_connect = self.op_connect if on else lambda _address: None
+
+    def op_held(self):
+        """How many calls wait for an answer."""
+        return len(waiting)
+
+    def op_release(self, error):
+        """Answer every call that waits with [error name, text]."""
+        for inv in waiting:
+            inv.return_dbus_error(*error)
+        waiting.clear()
+
+    def op_script(self, method, errors):
+        """The next calls of `method` fail with these [error name, text], one each."""
+        scripted[method] = list(errors)
 
     def op_fail(self, methods):
         failing.clear()
