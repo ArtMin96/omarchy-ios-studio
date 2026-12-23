@@ -448,7 +448,8 @@ TestCase {
     open()
     app.broken = { code: "failed", message: "The helper didn't answer." }
     press("Check again")
-    compare(app.toasts.join(), "The helper didn't answer.")
+    verify(sees("The helper didn't answer."))                     // at the step: tst_calls_failures.qml
+    compare(app.toasts.length, 0)
     verify(!app.callSetup.acting)
     compare(step(), "1 bluetooth")
   }

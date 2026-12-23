@@ -235,8 +235,11 @@ PageFrame {
         busy: page.setup.acting
         computer: page.svc.computer
         arrived: page.arrived ? CallSetup.arrivedText(page.book.contacts.total, page.book.recents.total) : ""
+        app: page.app
+        error: page.guide ? page.setup.failureAt("page") : null      // what this step's button failed with
         onAction: page.setup.run(page.guide)
         onOther: page.setup.runOther(page.guide)
+        onFixed: function(fix) { page.setup.fixed(fix) }
         onLater: page.setup.notNow()
       }
     }
@@ -283,7 +286,7 @@ PageFrame {
       visible: !page.searching && page.tab === "recents" && page.lists
       source: page.book.recents
       describe: function(p) {
-        return { title: PhoneBook.title(p), level: p.kind === "missed" ? "error" : "",
+        return { title: Calls.past(p), level: p.kind === "missed" ? "error" : "",
                  detail: PhoneBook.recentLine(p, function(t) { return Model.relativeTime(t * 1000, page.now) }) }
       }
     }

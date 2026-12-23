@@ -104,7 +104,7 @@ Item {
     if (busy !== "recheck") return
     busy = ""
     tried = ""                                             // an update that isn't there yet can be started again
-    if (error) app.toastError(error)
+    if (error) _failed("check", error)
   }
   onWantedChanged: if (!wanted) silent = false
 
@@ -116,32 +116,57 @@ Item {
   }
   Connections {
     target: root.svc
-    function onConnectedChanged() { if (root.svc.connected) root.silent = false }
+    function onConnectedChanged() { if (root.svc.connected) root.silent = false; root._settle() }
+    function onContactsChanged() { root._settle() }
   }
+
+  // ---------------------------------------------------------------- what didn't work
+  // What the user asked for with a switch or a step's button and the helper refused: {what, error} (lib/CallSetup.js,
+  // "what didn't work"). Settings and the Calls page show it beside that control, with the error's button
+  // (failureAt). It stays until something is tried again or it has come true another way. Somebody who is elsewhere
+  // when it fails is told there.
+  property var failure: null
+  function _failed(what, e) {
+    if (!shown) app.toastError(e)
+    failure = { what: what, error: e }
+    _settle()
+  }
+  function _settle() {
+    if (failure && CallSetup.over(failure.what, info, { connected: svc.connected, contacts: svc.contacts }, !error)) failure = null
+  }
+  onInfoChanged: _settle()
+  onErrorChanged: _settle()
+  function failureAt(where) { return CallSetup.failureAt(failure, where, current) }
+  // The button of such an error that leads nowhere: one of run()'s actions (CallSetup.errorAt). After the button's own
+  // handler: running it takes the error away, which that handler still reads.
+  function fixed(fix) { if (fix && !fix.url && !fix.page && fix.action) Qt.callLater(run, { action: fix.action }) }
 
   function setEnabled(on) {
     if (root.busy !== "") return
     root.busy = "switch"
-    root._helper(on ? "enable" : "disable", function() { root.busy = "" })
+    root._helper(on ? "on" : "off", on ? "enable" : "disable", function() { root.busy = "" })
   }
   // On also installs the package it needs, so it is one click with one password.
   function setContacts(on) {
     if (root.busy !== "") return
     root.busy = "contacts"
     if (on) root.resume()
-    root._helper(["contacts", on ? "--on" : "--off"], function(d) {
+    root._helper(on ? "contacts-on" : "contacts-off", ["contacts", on ? "--on" : "--off"], function(d) {
       root.busy = ""
       if (!on) root.notNow()                               // the page doesn't ask for what was just switched off
       if (on && (d.requirements || []).some(function(r) { return r.id === "obex" && r.ok === false })) root._install()
     })
   }
   function _install() {
+    root.failure = null
     root.busy = "contacts-install"
     installer.start(["calls", "contacts", "--install"])
   }
-  function _helper(action, done) {
+  // One `calls` command for `what` (CallSetup.over). A new try: what the last one failed with is forgotten.
+  function _helper(what, action, done) {
+    root.failure = null
     root.app.cli.call(["calls"].concat(action), "", function(d) { root.silent = false; status_.set(d); done(d) },
-      function(e) { root.busy = ""; root.app.toastError(e); root.load(true) }, { timeout: 40000 })
+      function(e) { root.busy = ""; root._failed(what, e); root.load(true) }, { timeout: 40000 })
   }
 
   // ---------------------------------------------------------------- fixes
@@ -159,13 +184,13 @@ Item {
     if (step.action === "contacts-watch") { root._ask(root.watchable); return }
     if (step.action === "sound-help") { root.app.openPath(root.app.repoPath + "/docs/troubleshooting.md"); return }
     if (root.busy !== "") return
-    if (step.action === "recheck") { root.busy = "recheck"; root.load(true); return }
+    if (step.action === "recheck") { root.failure = null; root.busy = "recheck"; root.load(true); return }
     if (step.action === "enable") { root.setEnabled(true); return }
-    if (step.action === "contacts-on") { root.setContacts(true); return }
+    if (step.action === "contacts-on" || step.action === "contacts-retry") { root.setContacts(true); return }
     if (step.action === "contacts-install") { root._install(); return }
     if (step.action === "restart") {
       root.busy = "restart"
-      root._helper("disable", function() { root._helper("enable", function() { root.busy = "" }) })
+      root._helper("restart", "disable", function() { root._helper("restart", "enable", function() { root.busy = "" }) })
       return
     }
     const c = root._commands[step.action]
@@ -206,7 +231,7 @@ Item {
     onFinished: function(ok, data, error) {
       root.busy = ""
       if (ok) status_.set(data)
-      else if (!error || error.code !== "cancelled") { root.app.toastError(error); root.load(true) }
+      else if (!error || error.code !== "cancelled") { root._failed("install", error || { code: "failed", message: "Something went wrong." }); root.load(true) }
     }
     onExited: if (root.busy === "contacts-install") root.busy = ""
   }

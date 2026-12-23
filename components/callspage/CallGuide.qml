@@ -8,16 +8,21 @@ import "../../lib/Model.js" as Model
 // The Calls page until everything is there: the one step that is next, large, under the marks of the three. It says what to
 // do and ticks the step off by itself. What the steps are and say is in CallSetup.guide, for Settings too.
 //   CallGuide { guide: setup.guide; busy: setup.acting; onAction: setup.run(guide); onOther: setup.runOther(guide); onLater: setup.notNow() }
+// What the step's button failed with stands under it, as everywhere in the app (ErrorState):
+//   CallGuide { …; app: page.app; error: setup.failureAt("page"); onFixed: function(fix) { setup.fixed(fix) } }
 ColumnLayout {
   id: root
   property var guide: null
   property bool busy: false
+  property var app: null                         // where an error's button leads from
+  property var error: null                       // the helper's error for this step, null when there is none
   property string computer: ""
   property string arrived: ""                    // step 4: what came, "" while it is read
   readonly property int step: guide ? guide.step : 0
   signal action()
   signal other()                                 // the step's second, quieter button (guide.other)
   signal later()
+  signal fixed(var fix)                          // the error's button was pressed
   spacing: 0
 
   Row {
@@ -103,6 +108,16 @@ ColumnLayout {
       target: root.guide ? root.guide.id : null
       onClicked: root.other()
     }
+  }
+  ErrorState {
+    Layout.fillWidth: true
+    Layout.topMargin: Theme.gapXxl
+    visible: !!root.error
+    banner: true
+    showRetry: false                             // the step's own button is the way to try again
+    app: root.app
+    error: root.error
+    onFixed: function(fix) { root.fixed(fix) }
   }
   Row {
     id: waiting
