@@ -6,7 +6,7 @@ import "../lib/CallSetup.js" as CallSetup
 // Phone calls as Settings and the Calls page see them: is the feature on, what is missing, and the one-click fixes.
 // `guide` is the step to show, for both.
 // The calls themselves come from app.calls (CallService, the listener's socket), which connects only while `wanted`:
-// the feature is on and a page that shows calls is on screen.
+// the feature is on and a page that shows calls is on screen, or the Calls page is and nothing is known yet (`early`).
 Item {
   id: root
   required property var app
@@ -18,13 +18,22 @@ Item {
   property bool pageShown: false                           // the Calls page is on screen
   property bool sectionShown: false                        // Settings › Phone calls is on screen
   readonly property bool shown: sectionShown || pageShown  // both look at the window too: nothing runs behind a hidden one
-  readonly property bool wanted: enabled_ && shown
+  // `calls status` is a process and takes 0.2 to 1 s; the listener's socket is there or not, and answers in a few
+  // milliseconds. So the Calls page doesn't make the one wait for the other: while the helper hasn't answered, the socket
+  // is tried as well. A helper that can't be run ends the trying, but not a connection that is there.
+  readonly property bool early: pageShown && !info && (!error || svc.connected)
+  readonly property bool wanted: (enabled_ && shown) || early
+  // The listener alone says that everything is there, before the helper has said anything: calls are on (it runs only
+  // then), an iPhone is connected for calls and its lists are read. The page shows them at once. Everything else has its
+  // reasons with the helper (what this computer lacks, whether contacts are on), so the page waits for it then, and
+  // claims nothing meanwhile. Once the helper has answered, it is who knows (`info`).
+  readonly property bool proven: !info && svc.connected && svc.phones.length > 0 && svc.contacts === "ready"
   property string busy: ""                                 // "switch" | "contacts" | a fix's action while it runs
   property bool connecting: false                          // `connect` runs, up to 35 s; it holds nothing else up
 
   readonly property var svc: app.calls
   property bool silent: false                              // the listener had time to answer and didn't
-  readonly property bool ready: enabled_ && svc.connected && svc.phones.length > 0
+  readonly property bool ready: (enabled_ || !info) && svc.connected && svc.phones.length > 0
   readonly property string connectedText: ready ? CallSetup.connectedText(svc.phones) : ""
   readonly property bool contactsOn: !!info && info.contacts === true
 
@@ -111,7 +120,7 @@ Item {
   Timer {                                                  // the limit for a listener that never answers
     objectName: "silent"
     interval: 5000
-    running: root.wanted && !root.svc.connected && root.busy === ""
+    running: root.enabled_ && root.shown && !root.svc.connected && root.busy === ""      // not while calls may as well be off
     onTriggered: { root.silent = true; root.load(true) }
   }
   Connections {

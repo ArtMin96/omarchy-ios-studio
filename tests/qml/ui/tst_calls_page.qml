@@ -571,6 +571,41 @@ TestCase {
 
   // ------------------------------------------------------------ keys the window passes on, and the keypad
   function pass(k, text) { const e = { key: k, text: text || "", modifiers: 0, isAutoRepeat: false, accepted: false }; const took = page.handleKey(e); frame(); return took }
+  // A list builds its rows when it is first seen, not with the page: the tab that is open doesn't pay for the other one.
+  function lists(from, all) {
+    all = all || []
+    const kids = (from || page).children
+    for (let i = 0; i < kids.length; i++) { if (kids[i].describe !== undefined && kids[i].rowHeight !== undefined) all.push(kids[i]); else lists(kids[i], all) }
+    return all
+  }
+  function built(list) { return list.contentItem.children.filter(r => r.person !== undefined).length }
+  function test_a_list_that_isnt_seen_builds_no_rows() {
+    const people = []
+    for (let i = 0; i < 40; i++) people.push({ name: "Test Person " + String(i).padStart(2, "0"), numbers: ["+1415555" + (1000 + i)] })
+    svc.change(people)
+    frame()
+    const all = lists(), recents = all.find(l => l.source === app.phoneBook.recents), contacts = all.find(l => l.source === app.phoneBook.contacts), results = all.find(l => l.source === app.phoneBook.results)
+    compare(all.length, 3)
+    compare(app.phoneBook.contacts.total, 40)                     // known ahead: the tab opens with its people
+    verify(built(recents) >= 11, built(recents) + " rows of recent calls")
+    compare(built(contacts), 0)
+    compare(built(results), 0)
+    page.setTab("contacts")
+    frame()
+    verify(built(contacts) >= 11, built(contacts) + " rows of contacts")
+    verify(row("Test Person 03") !== null)
+    compare(built(results), 0)
+    contacts.positionViewAtIndex(20, ListView.Beginning)
+    const at = contacts.contentY
+    page.setTab("recents")                                        // and back: both keep their rows and their place
+    frame()
+    verify(built(contacts) >= 11)
+    page.setTab("contacts")
+    frame()
+    compare(contacts.contentY, at)
+    search("test person 1")
+    verify(built(results) >= 10, built(results) + " results")
+  }
   function test_left_and_right_switch_the_list() {
     compare(pass(Qt.Key_Right), true)
     compare(page.tab, "contacts")
